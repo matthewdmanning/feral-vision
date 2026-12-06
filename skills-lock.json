@@ -199,6 +199,12 @@
       "skillPath": "plugins/terraform/skills/refactor-module/SKILL.md",
       "computedHash": "08139a8310403095fafbe92ee1a0ceee6736d179fd235fb6ef1c434925b8cb0b"
     },
+    "refine": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/refine/SKILL.md",
+      "computedHash": "22baa11f1af99662ee5cf0546c87dfacc121aabc02e5882dfd24e365e11fe381"
+    },
     "reflect": {
       "source": "sharpdeveye/maestro",
       "sourceType": "github",
