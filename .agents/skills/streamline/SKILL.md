@@ -12,7 +12,6 @@ user-invocable: true
 Invoke /agent-workflow — it contains workflow principles, anti-patterns, and the **Context Gathering Protocol**. Follow the protocol before proceeding — if no workflow context exists yet, you MUST run /teach-maestro first.
 Consult the agent-architecture reference in the agent-workflow skill for complexity assessment and topology simplification.
 
-
 ---
 
 Reduce complexity without reducing capability. Every component should earn its place.
@@ -63,7 +62,7 @@ For each recommendation:
 ### Complexity Score
 
 | Component | Current | Minimal Viable | Action |
-|-----------|---------|---------------|--------|
+| ----------- | --------- | --------------- | -------- |
 | Pipeline steps | ? | ? | Remove/merge ? |
 | Tools | ? | ? | Consolidate ? |
 | Config params | ? | ? | Remove ? |
@@ -83,8 +82,8 @@ After streamlining, run `/evaluate` to verify functionality is preserved, then `
 
 **NEVER**:
 
-- Remove error handling in the name of simplicity
+- Remove error handling in the name of simplicity. Only make suggestions to user.
 - Streamline without verifying the golden test set still passes
-- Remove logging or observability
+- Remove logging or observability. Only make suggestions to user.
 - Simplify below the level of correctness
 - Remove safety guardrails
