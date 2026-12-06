@@ -25,8 +25,13 @@ Existing MLflow metadata keys remain unchanged for persisted-run compatibility.
 
 ```bash
 uv sync
+git config core.hooksPath .githooks
 uv run python -m pytest
 ```
+
+The Git hooks in `.githooks/` need [gitleaks](https://github.com/gitleaks/gitleaks)
+on `PATH`. They scan staged changes for secrets, run Ruff on staged Python files,
+and check Conventional Commit messages.
 
 The project is not published as a package. See the repository documentation for
 dataset preparation, local development, and Docker/GCE training guidance.
