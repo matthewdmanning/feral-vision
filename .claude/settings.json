@@ -1,0 +1,22 @@
+{
+  "worktree": {
+    "bgIsolation": "none"
+  },
+  "enabledPlugins": {},
+  "permissions": {
+    "deny": [
+      "Read(.env.local)",
+      "Read(.venv/**)",
+      "Edit(.venv/**)",
+      "Read(**/__pycache__/**)",
+      "Edit(**/__pycache__/**)",
+      "Read(**/*.pyc)",
+      "Read(**/*.pyo)",
+      "Edit(**/*.pyc)",
+      "Edit(**/*.pyo)"
+    ],
+    "allow": [
+      "mcp__codegraph__*"
+    ]
+  }
+}
