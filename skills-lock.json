@@ -67,6 +67,30 @@
       "skillPath": "skills/cloud/cloud-logging-configuration-basics/SKILL.md",
       "computedHash": "7c317c0ed9506b62b1a361aba6640917cf7ff575fbb84d0e624a7705a643ba65"
     },
+    "compute-log-troubleshooting": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-log-troubleshooting/SKILL.md",
+      "computedHash": "fafc2a11553bd1f472cf58c29b12ce8456d47ee4fbe9e966503c82e3ae5356f8"
+    },
+    "compute-on-demand-reservations": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-on-demand-reservations/SKILL.md",
+      "computedHash": "77b2686a279a420f10a9070a3e336fc0139d4d5ecfa87198c8bf066a0e87698d"
+    },
+    "compute-spot-capacity-advice": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-spot-capacity-advice/SKILL.md",
+      "computedHash": "19ff969cb2ac97d234dcaace79a6a7f4f9303f4d36f30cc9aa44464c2da35f55"
+    },
+    "compute-vm-creation": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-vm-creation/SKILL.md",
+      "computedHash": "a97ea5f2f07623c24d98b1eae9491d2e563a00812cf8f356c98fc733561699cd"
+    },
     "diagnose": {
       "source": "sharpdeveye/maestro",
       "sourceType": "github",
@@ -103,6 +127,12 @@
       "skillPath": "skills/cloud/gcloud/SKILL.md",
       "computedHash": "8c6ef3bac2e79d70a48010c9637eef9b7a0c871361a2ded9b2bdc97c9047a83f"
     },
+    "google-cicd-terraform": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cicd-terraform/SKILL.md",
+      "computedHash": "d8fb901b387c3578f168756a452de00435e6fe1a9818872b7ddfc24b099d0826"
+    },
     "google-cloud-recipe-auth": {
       "source": "google/skills",
       "sourceType": "github",
@@ -120,6 +150,12 @@
       "sourceType": "github",
       "skillPath": "skills/cloud/google-cloud-storage-bucket-architect/SKILL.md",
       "computedHash": "489bed1345207eb08c9abf896adacd22aef1087e89dcaf518a24b88a8cb72e3d"
+    },
+    "google-cloud-storage-diagnostic": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cloud-storage-diagnostic/SKILL.md",
+      "computedHash": "9ae1387ab48a2e41dc6f03a574f238491916ab6e90a0d2d94241f90d95e7f259"
     },
     "iam-helper-for-policy-management": {
       "source": "google/skills",
@@ -276,6 +312,12 @@
       "sourceType": "github",
       "skillPath": "plugins/packer/skills/windows-builder/SKILL.md",
       "computedHash": "b6e37e9e8c544f8b11149729408092c908e2382811a8d1610baef4bb69445524"
+    },
+    "writing-for-agents": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
+      "computedHash": "95da47fc97af998e85b7d7e6d57b3ac76727c1e290cfe9ea09005aacb826959f"
     }
   }
 }

@@ -92,14 +92,16 @@ apply its requirements to the actual operation, not merely mention its name.
 
 Before any cloud resource attempt, use the applicable repository documentation,
 existing configurations, workspace context, and available non-cloud tools to
-establish the intended behavior and prerequisites. Do not use live cloud calls
-as discovery; proceed decisively only after that local investigation supports
-the action.
+establish the intended behavior and prerequisites.
 
-The one sanctioned live read is the training-image check. Before you say that
-the training image is missing, or build it, run
-[`feral-vision/scripts/cloud/check_training_image.sh`](../../feral-vision/scripts/cloud/check_training_image.sh).
-See [Check for an existing image first](cloudops.md#check-for-an-existing-image-first).
+### Live cloud access
+
+| Agent | Live access |
+| --- | --- |
+| [`google-cloud-engineer`](../../.claude/agents/google-cloud-engineer.md) | CLI and MCP tools for Google Cloud services. Writes follow the confirmation rules of Google's skills. |
+| [`terraform-engineer`](../../.claude/agents/terraform-engineer.md) | [`check_training_image.sh`](../../feral-vision/scripts/cloud/check_training_image.sh), before a new Docker image upload. See [Check for an existing image first](cloudops.md#check-for-an-existing-image-first). |
+
+Other agents route live cloud work to `google-cloud-engineer`.
 
 ## Agent references
 
@@ -116,6 +118,7 @@ See [Check for an existing image first](cloudops.md#check-for-an-existing-image-
 | Hydra or model configuration | [Configuration](configuration.md) | Recipe and reproducibility requirements. Tool ownership: **Hydra**. |
 | locating a Hydra configuration concern | [Hydra configuration index](hydra.md) | Configuration README index by concern. Tool ownership: **Hydra**. |
 | Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |
+| live Google Cloud checks or changes: Artifact Registry, Compute Engine, Cloud Storage, IAM, Cloud Logging | [`google-cloud-engineer` agent](../../.claude/agents/google-cloud-engineer.md) | Run reads; run writes under Google's skill confirmation rules. |
 | cloud identity, image builds, VMs, or cloud training | [Cloud Operations](cloudops.md) | Cloud-service credentials and operational entrypoints. Tool ownership: **Scripts and source code**. |
 | **a claim that the training image is or is not built, or a decision to build it** | [Check for an existing image first](cloudops.md#check-for-an-existing-image-first) | **Run `feral-vision/scripts/cloud/check_training_image.sh` first.** |
 | Git, GitHub Issues, pull requests, or publishing | [GitHub workflow](github.md) | Session checks, authentication, issue tracking, and branch/PR hygiene. |
