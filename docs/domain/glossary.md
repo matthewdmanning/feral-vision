@@ -253,8 +253,8 @@ The record Terraform uses to manage Cloud Resources.
 
 #### Feral Vision backend
 
-State is kept in protected operations storage. The detection run module uses a
-GCS backend under `feral-vision-operations-us-east4/terraform/runs/detection`.
+The detection run module keeps state locally in
+`feral-vision/terraform/runs/detection/terraform.tfstate`.
 
 _Avoid_: Run Record, Data Lineage link
 
