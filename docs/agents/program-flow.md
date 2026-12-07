@@ -129,5 +129,5 @@ for Artifact Registry using the VM identity, pulls the exact digest, verifies
 the Dataset Artifact, and confirms CUDA from inside the real training image.
 VM creation or RUNNING status is not training success.
 
-[Cloud Operations](cloudops.md) · [Terraform](terraform.md) ·
+[Cloud Operations](cloudops.md) · [Terraform roots](../../.claude/agents/terraform-engineer/roots.md) ·
 [Configuration](configuration.md) · [Training guide](../guide/training.rst)

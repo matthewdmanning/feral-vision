@@ -2,7 +2,7 @@
 
 This is the canonical agent reference for cloud-service configuration, identity,
 image builds, VM operations, and GPU training operations. For Terraform state,
-plans, and lifecycle ownership, see [Terraform](terraform.md). See
+plans, and lifecycle ownership, see [Terraform roots](../../.claude/agents/terraform-engineer/roots.md). See
 [Data and ingestion](data.md) for dataset publication details.
 
 ## Training script scope
