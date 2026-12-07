@@ -45,6 +45,22 @@ by the VM.
 
 From the `feral-vision/` production folder:
 
+Commands resolve through `PATH`, including the `gcloud.cmd` launcher on Windows.
+
+Preflight reads `TRAINING_DATA_BUCKET_URI` from the repository-root `.env.local`
+and removes `gs://` and an optional trailing slash for the dataset bucket.
+This setting supplies Terraform's `bucket_name` dataset input, overriding
+any bucket name supplied in a variable file or command-line variable.
+`TRAINING_OUTPUT_BUCKET_URI` from the same file supplies the output bucket;
+preflight sets `artifact_prefix` to that URI plus `/runs/detection`, overriding
+older output settings in variable files or command-line variables. Both bucket
+values are redacted from reports, checkpoint output, and recorded commands.
+The URI must name a bucket without an object path. Terraform uses the local
+`terraform/runs/detection/terraform.tfstate` file under the production folder.
+Initialization uses `-reconfigure`; it does not migrate remote state.
+The bucket value is redacted from checkpoint output and recorded commands.
+Local state, `.terraform/`, and saved plans are private generated files.
+
 ```bash
 python terraform/preflight/preflight.py \
   --var-file /path/to/run.tfvars
@@ -55,11 +71,9 @@ Individual Terraform variables may also be supplied directly:
 ```bash
 python terraform/preflight/preflight.py \
   --var 'run_id=run-20260926-a' \
+  --var 'run_parameter=fv-run-dev' \
   --var 'project_id=my-project' \
   --var 'service_account_email=trainer@my-project.iam.gserviceaccount.com' \
-  --var 'training_image=us-east4-docker.pkg.dev/my-project/repo/trainer@sha256:<digest>' \
-  --var 'dataset_artifact_prefix=datasets/coco/train2017/variant-a' \
-  --var 'source_annotation_generation=1756000000000001' \
   --var 'artifact_prefix=gs://my-operations-bucket/runs/detection'
 ```
 

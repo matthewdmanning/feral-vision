@@ -34,17 +34,26 @@ override_data {
   }
 }
 
+override_data {
+  target = data.google_parameter_manager_parameter_version.run
+  values = {
+    parameter_data = yamlencode({
+      training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
+      source_annotation_generation = "1756000000000001"
+    })
+  }
+}
+
 variables {
-  gcs_uri_prefix               = var.test_gcs_uri_prefix
-  bucket_name                  = "test-dataset-bucket"
-  bucket_project_id            = "test-project"
-  run_id                       = "run-20260921-abc"
-  project_id                   = "test-project"
-  service_account_email        = "trainer@test-project.iam.gserviceaccount.com"
-  training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-  dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
-  source_annotation_generation = "1756000000000001"
-  artifact_prefix              = "${var.gcs_uri_prefix}feral-vision-operations-us-east4/runs/detection"
+  gcs_uri_prefix        = var.test_gcs_uri_prefix
+  bucket_name           = "test-dataset-bucket"
+  bucket_project_id     = "test-project"
+  run_id                = "run-20260921-abc"
+  run_parameter         = "fv-run-test"
+  project_id            = "test-project"
+  service_account_email = "trainer@test-project.iam.gserviceaccount.com"
+  artifact_prefix       = "${var.gcs_uri_prefix}test-operations-bucket/runs/detection"
 }
 
 run "single_gpu_trainer_shape_is_fixed" {
@@ -112,7 +121,7 @@ run "single_gpu_trainer_shape_is_fixed" {
   }
 
   assert {
-    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}feral-vision-operations-us-east4/runs/detection/run-20260921-abc"
+    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/run-20260921-abc"
     error_message = "Run artifact URI must be scoped to run_id."
   }
 
@@ -182,33 +191,54 @@ run "rejects_a_mutable_training_image_tag" {
   command = plan
   module { source = "../runs/detection" }
 
-  variables {
-    training_image = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer:latest"
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer:latest"
+        dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
+        source_annotation_generation = "1756000000000001"
+      })
+    }
   }
 
-  expect_failures = [var.training_image]
+  expect_failures = [google_compute_instance.trainer]
 }
 
-run "rejects_a_gs_uri_as_the_dataset_prefix" {
+run "rejects_a_bucket_qualified_dataset_prefix" {
   command = plan
   module { source = "../runs/detection" }
 
-  variables {
-    dataset_artifact_prefix = "${var.gcs_uri_prefix}test-dataset-bucket/datasets/coco/train2017/variant-a"
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "test-dataset-bucket/datasets/coco/train2017/variant-a"
+        source_annotation_generation = "1756000000000001"
+      })
+    }
   }
 
-  expect_failures = [var.dataset_artifact_prefix]
+  expect_failures = [google_compute_instance.trainer]
 }
 
 run "rejects_an_unpinned_annotation_generation" {
   command = plan
   module { source = "../runs/detection" }
 
-  variables {
-    source_annotation_generation = "latest"
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
+        source_annotation_generation = "latest"
+      })
+    }
   }
 
-  expect_failures = [var.source_annotation_generation]
+  expect_failures = [google_compute_instance.trainer]
 }
 
 run "rejects_a_container_mount_that_does_not_match_the_host_mount" {
@@ -277,8 +307,17 @@ run "rejects_an_artifact_uri_without_a_bucket" {
 run "rejects_a_trailing_dataset_slash" {
   command = plan
   module { source = "../runs/detection" }
-  variables { dataset_artifact_prefix = "datasets/coco/variant/" }
-  expect_failures = [var.dataset_artifact_prefix]
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "datasets/coco/variant/"
+        source_annotation_generation = "1756000000000001"
+      })
+    }
+  }
+  expect_failures = [google_compute_instance.trainer]
 }
 
 run "rejects_an_ssd_mount_outside_mnt" {
@@ -306,14 +345,23 @@ run "custom_inputs_reach_the_vm_and_startup" {
   command = plan
   module { source = "../runs/detection" }
   variables {
-    local_ssd_mount_dir          = "/mnt/custom-ssd"
-    dataset_host_mount_dir       = "/mnt/custom-ssd/nested/dataset"
-    dataset_container_mount_dir  = "/data/nested/dataset"
-    service_account_email        = "alternate@test-project.iam.gserviceaccount.com" # gitleaks:allow -- fictional mocked service account
-    instance_tags                = ["custom-training"]
-    source_annotation_generation = "1756000000000999"
-    mlflow_tracking_uri          = "https://tracking.example.invalid"
-    max_run_duration_seconds     = 600
+    local_ssd_mount_dir         = "/mnt/custom-ssd"
+    dataset_host_mount_dir      = "/mnt/custom-ssd/nested/dataset"
+    dataset_container_mount_dir = "/data/nested/dataset"
+    service_account_email       = "alternate@test-project.iam.gserviceaccount.com" # gitleaks:allow -- fictional mocked service account
+    instance_tags               = ["custom-training"]
+    mlflow_tracking_uri         = "https://tracking.example.invalid"
+    max_run_duration_seconds    = 600
+  }
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
+        source_annotation_generation = 1756000000000999
+      })
+    }
   }
   assert {
     condition = (

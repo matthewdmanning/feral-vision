@@ -3,9 +3,51 @@
 from __future__ import annotations
 
 from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+from unittest.mock import patch
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 ROOT = REPOSITORY_ROOT / "feral-vision"
+
+
+def test_preflight_command_redacts_bucket_and_keeps_stderr() -> None:
+    """Use this function to guard preflight command logging of backend secrets.
+
+    Notes
+    -----
+    No inputs; exercises Reporter with a mocked subprocess result.
+    """
+    namespace = runpy.run_path(str(ROOT / "terraform" / "preflight" / "preflight.py"))
+    reporter = namespace["Reporter"]()
+    reporter.secrets = ("private-test-bucket", "private-output-bucket")
+    completed = subprocess.CompletedProcess(
+        [], 1, stdout="Initializing backend", stderr="private-test-bucket: denied"
+    )
+    with patch.object(subprocess, "run", autospec=True, return_value=completed):
+        reporter.command(
+            "CHECK",
+            "init",
+            ["terraform", "-backend-config=bucket=private-test-bucket"],
+            required=False,
+        )
+    result = reporter.results[-1]
+    assert "Initializing backend" in result.detail
+    assert "<redacted>: denied" in result.detail
+    assert "private-test-bucket" not in str(result)
+    with tempfile.TemporaryDirectory() as report_dir:
+        reporter.write(
+            Path(report_dir),
+            {
+                "dataset_uri": "gs://private-test-bucket/data",
+                "artifact_uri": "gs://private-output-bucket/runs/detection",
+            },
+        )
+        report = (Path(report_dir) / "preflight-report.json").read_text()
+        assert "private-test-bucket" not in report
+        assert "gs://<redacted>/data" in report
+        assert "private-output-bucket" not in report
 
 
 def test_only_one_complete_training_recipe_exists() -> None:

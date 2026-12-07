@@ -9,6 +9,16 @@ by the generic training runner.
 Run in a temporary VM
 ---------------------
 
+For the Terraform detection deployment, preflight reads the dataset bucket from
+``TRAINING_DATA_BUCKET_URI`` in the repository-root ``.env.local``. Use a
+``gs://`` bucket URI without an object path. Preflight removes the URI scheme
+and passes the bucket name to Terraform. State is a local ``terraform.tfstate``
+file in ``feral-vision/terraform/runs/detection/``. Keep state and saved plans
+private. The bucket value is redacted in checkpoints.
+Set ``TRAINING_OUTPUT_BUCKET_URI`` in the same file to the separate output
+bucket URI. Preflight places training outputs under its ``runs/detection``
+prefix and redacts both bucket values in reports and checkpoint output.
+
 Start inside a prepared Compute Engine container with ``sightkit_learn`` and
 the runner files installed. Assume the selected data, model, DVC files and
 configs already exist in Cloud Storage. Download them using Google SDKs or

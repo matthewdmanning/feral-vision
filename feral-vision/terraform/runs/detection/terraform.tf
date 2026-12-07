@@ -1,9 +1,8 @@
 terraform {
   required_version = "~> 1.16"
 
-  backend "gcs" {
-    bucket = "feral-vision-operations-us-east4"
-    prefix = "terraform/runs/detection"
+  backend "local" {
+    path = "terraform.tfstate"
   }
 
   required_providers {
