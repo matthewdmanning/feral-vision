@@ -13,6 +13,13 @@ data "google_storage_bucket" "dataset" {
   project = var.bucket_project_id
 }
 
+# Per-run settings live in one Parameter Manager version named after the run.
+# Pinning the version to run_id keeps a reviewed plan tied to fixed settings.
+data "google_parameter_manager_parameter_version" "run" {
+  parameter            = var.run_parameter
+  parameter_version_id = var.run_id
+}
+
 # The data source does not expose the VPC mode. terraform/preflight/preflight.py
 # enforces that network_name is an auto-mode VPC before every apply.
 data "google_compute_network" "training" {
@@ -44,9 +51,9 @@ resource "google_compute_instance" "trainer" {
 
   metadata_startup_script = templatefile("${path.module}/templates/trainer_startup.sh.tftpl", {
     run_id                       = var.run_id
-    training_image               = var.training_image
+    training_image               = local.training_image
     dataset_base_uri             = local.dataset_base_uri
-    source_annotation_generation = var.source_annotation_generation
+    source_annotation_generation = local.source_annotation_generation
     run_artifact_uri             = local.run_artifact_uri
     local_ssd_mount_dir          = var.local_ssd_mount_dir
     dataset_host_mount_dir       = var.dataset_host_mount_dir
@@ -100,6 +107,21 @@ resource "google_compute_instance" "trainer" {
     precondition {
       condition     = length(local.vm_name) <= 63
       error_message = "Generated Compute Engine VM name exceeds the 63-character resource-name limit."
+    }
+
+    precondition {
+      condition     = can(regex("^[a-z0-9][a-z0-9._/@:-]*@sha256:[0-9a-f]{64}$", local.training_image))
+      error_message = "run_parameter training_image must be a lowercase, digest-pinned container image reference."
+    }
+
+    precondition {
+      condition     = can(regex("^datasets/[A-Za-z0-9._/-]*[A-Za-z0-9._-]$", local.dataset_artifact_prefix))
+      error_message = "run_parameter dataset_artifact_prefix must be a datasets/ prefix without a gs:// URI or a trailing slash."
+    }
+
+    precondition {
+      condition     = can(regex("^[0-9]+$", local.source_annotation_generation))
+      error_message = "run_parameter source_annotation_generation must be a Cloud Storage object generation number."
     }
   }
 }

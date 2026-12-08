@@ -35,8 +35,15 @@ keywords = ["secret_access_key", "access_key_id", "credentialpath", "password", 
 [[rules]]
 id = "blocked-gcs-uri"
 description = "GCS bucket URI"
-regex = '''gs://'''
+# A bucket name after the scheme. The bare scheme, "${...}" interpolation, and
+# "<placeholder>" text do not match.
+regex = '''gs://[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]'''
 keywords = ["gs://"]
+
+    [[rules.allowlists]]
+    description = "Fictional placeholder buckets in tests and docs"
+    regexTarget = "match"
+    regexes = ['''^gs://(my-|example|private-test-|private-output-)''']
 
 [[rules]]
 id = "blocked-github-token"

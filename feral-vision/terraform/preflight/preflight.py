@@ -24,6 +24,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from uuid import uuid4
 
+from dotenv import dotenv_values
+
 CLOUD_PLATFORM_SCOPES = {
     "cloud-platform",
     "https://www.googleapis.com/auth/cloud-platform",
@@ -54,6 +56,7 @@ class Reporter:
     def __init__(self) -> None:
         self.started_at = datetime.now(UTC)
         self.results: list[CheckResult] = []
+        self.secrets: tuple[str, ...] = ()
 
     @staticmethod
     def _redact_command(command: Iterable[str]) -> list[str]:
@@ -79,6 +82,10 @@ class Reporter:
         duration: float = 0.0,
         command: Iterable[str] | None = None,
     ) -> None:
+        for secret in self.secrets:
+            detail = detail.replace(secret, "<redacted>")
+            if command:
+                command = [part.replace(secret, "<redacted>") for part in command]
         result = CheckResult(
             checkpoint=checkpoint,
             name=name,
@@ -113,7 +120,7 @@ class Reporter:
     ) -> subprocess.CompletedProcess[str]:
         start = time.monotonic()
         completed = subprocess.run(
-            command,
+            [shutil.which(command[0]) or command[0], *command[1:]],
             cwd=cwd,
             text=True,
             capture_output=True,
@@ -121,7 +128,7 @@ class Reporter:
             check=False,
         )
         duration = time.monotonic() - start
-        output = (completed.stdout or completed.stderr).strip()
+        output = "\n".join(filter(None, (completed.stdout, completed.stderr))).strip()
         detail = output[-1200:] if output else f"exit={completed.returncode}"
         if completed.returncode == 0:
             self.record(
@@ -158,9 +165,10 @@ class Reporter:
             "metadata": metadata,
             "results": [asdict(result) for result in self.results],
         }
-        (report_dir / "preflight-report.json").write_text(
-            json.dumps(payload, indent=2, sort_keys=True) + "\n"
-        )
+        report_json = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+        for secret in self.secrets:
+            report_json = report_json.replace(secret, "<redacted>")
+        (report_dir / "preflight-report.json").write_text(report_json)
         lines = [
             f"Terraform GPU deployment preflight: {payload['status'].upper()}",
             f"Started:  {payload['started_at']}",
@@ -283,13 +291,14 @@ def _startup_checks(script: str, inputs: dict[str, Any], reporter: Reporter) -> 
         Blocking preflight checkpoint recorder.
     """
     syntax = subprocess.run(
-        ["bash", "-n"], input=script, text=True, capture_output=True, check=False
+        ["bash", "-n"], input=script.encode("utf-8"), capture_output=True, check=False
     )
     reporter.assertion(
         "PLAN_CHECKS",
         "startup_bash_syntax",
         syntax.returncode == 0,
-        syntax.stderr.strip() or "rendered startup parses with bash -n",
+        syntax.stderr.decode("utf-8", errors="replace").strip()
+        or "rendered startup parses with bash -n",
     )
     paths = {}
     for name in (
@@ -926,6 +935,39 @@ def main() -> int:
     }
 
     try:
+        env_path = repository_root.parent / ".env.local"
+        settings = dotenv_values(env_path, interpolate=False)
+        bucket_uri = settings.get("TRAINING_DATA_BUCKET_URI")
+        if not bucket_uri or not re.fullmatch(
+            r"gs://[a-z0-9][a-z0-9._-]+[a-z0-9]/?", bucket_uri
+        ):
+            raise PreflightFailure(
+                "TRAINING_DATA_BUCKET_URI in .env.local must be a gs:// bucket URI without an object path"
+            )
+        dataset_bucket = bucket_uri.removeprefix("gs://").rstrip("/")
+        reporter.secrets = (bucket_uri, dataset_bucket)
+        output_uri = settings.get("TRAINING_OUTPUT_BUCKET_URI")
+        if not output_uri or not re.fullmatch(
+            r"gs://[a-z0-9][a-z0-9._-]+[a-z0-9]/?", output_uri
+        ):
+            raise PreflightFailure(
+                "TRAINING_OUTPUT_BUCKET_URI in .env.local must be a gs:// bucket URI without an object path"
+            )
+        output_bucket = output_uri.removeprefix("gs://").rstrip("/")
+        reporter.secrets += (output_uri, output_bucket)
+        artifact_prefix = f"{output_uri.rstrip('/')}/runs/detection"
+        reporter.record(
+            "LOCAL_TOOLING",
+            "output_bucket_source",
+            "PASS",
+            "TRAINING_OUTPUT_BUCKET_URI from repository .env.local; outputs under runs/detection; value redacted",
+        )
+        reporter.record(
+            "LOCAL_TOOLING",
+            "dataset_bucket_source",
+            "PASS",
+            "TRAINING_DATA_BUCKET_URI from repository .env.local; gs:// removed; value redacted",
+        )
         checkpoint = "LOCAL_TOOLING"
         for tool in ("terraform", "gcloud"):
             location = shutil.which(tool)
@@ -972,7 +1014,13 @@ def main() -> int:
         reporter.command(
             "STATIC_TERRAFORM",
             "init",
-            ["terraform", f"-chdir={terraform_dir}", "init", "-input=false"],
+            [
+                "terraform",
+                f"-chdir={terraform_dir}",
+                "init",
+                "-input=false",
+                "-reconfigure",
+            ],
         )
         reporter.command(
             "STATIC_TERRAFORM",
@@ -995,6 +1043,8 @@ def main() -> int:
             plan_cmd.append(f"-var-file={args.var_file.resolve()}")
         for value in args.var:
             plan_cmd.extend(["-var", value])
+        plan_cmd.extend(["-var", f"bucket_name={dataset_bucket}"])
+        plan_cmd.extend(["-var", f"artifact_prefix={artifact_prefix}"])
         reporter.command("TERRAFORM_PLAN", "saved_plan", plan_cmd)
         shown = reporter.command(
             "TERRAFORM_PLAN",

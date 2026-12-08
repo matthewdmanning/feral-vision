@@ -79,7 +79,7 @@ readonly expected_run_id="$(read_manifest run_id)"
 readonly expected_dataset_sha256="$(read_manifest dataset_artifact_sha256)"
 readonly expected_training_image="$(read_manifest training_image)"
 test -f "$plan_path"
-actual_plan_sha256="$(sha256sum "$plan_path" | awk '{print $1}')"
+actual_plan_sha256="$(sha256sum < "$plan_path" | awk '{print $1}')"
 if [ "$actual_plan_sha256" != "$expected_plan_sha256" ]; then
   echo "Saved Terraform plan changed after preflight." >&2
   echo "expected=$expected_plan_sha256 actual=$actual_plan_sha256" >&2

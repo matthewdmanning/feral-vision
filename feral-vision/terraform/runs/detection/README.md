@@ -20,13 +20,34 @@ policy may select the VM through `instance_tags`.
 
 | Variable | Meaning |
 | --- | --- |
-| `run_id` | Scopes VM/evidence names; 3–40 characters |
-| `project_id` | Project that owns the VM |
+| `run_id` | Scopes VM/evidence names; 3–40 characters. Also the `run_parameter` version to read |
+| `run_parameter` | Global Parameter Manager YAML parameter that holds the run settings |
+| `project_id` | Project that owns the VM and `run_parameter` |
 | `service_account_email` | Existing reviewed VM identity |
+| `artifact_prefix` | Writable non-dataset `gs://` evidence prefix |
+
+## Run settings in Parameter Manager
+
+Each run reads one version of `run_parameter`. The version ID is the `run_id`.
+The version holds these keys:
+
+| Key | Meaning |
+| --- | --- |
 | `training_image` | Digest-pinned canonical training image |
 | `dataset_artifact_prefix` | `datasets/...` prefix holding payload + `dataset-artifact.json` |
 | `source_annotation_generation` | Retained generation of `payload/annotations/instances.json` |
-| `artifact_prefix` | Writable non-dataset `gs://` evidence prefix |
+
+To start a new run, add a version, then plan with the new `run_id`:
+
+```bash
+gcloud parametermanager parameters versions create RUN_ID \
+  --parameter=RUN_PARAMETER --location=global --project=PROJECT_ID \
+  --payload-data-from-file=run-settings.yaml
+```
+
+The operator who runs `terraform plan` needs `parametermanager.parameterVersions.get`
+on the project. Terraform reads the raw version, so `__REF__` links stay
+unresolved and no secret value reaches state.
 
 Machine/GPU/SSD shape and the training recipe are deliberately not variables.
 The only supported recipe is `conf/runs/detection.yaml`.
