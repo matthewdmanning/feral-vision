@@ -1,33 +1,19 @@
 #!/bin/sh
-# Block commit if secret, lint, or format checks fail.
+# Block the commit if staged changes contain secrets or fail Ruff checks.
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
 
-echo "[pre-commit] Scanning staged changes for secrets..."
 if ! command -v gitleaks >/dev/null 2>&1; then
-  echo "[pre-commit] gitleaks is not installed — install it, then re-commit."
+  echo "pre-commit: gitleaks is not on PATH. Install it, then commit again." >&2
   exit 1
 fi
-gitleaks git --staged --redact --no-banner
-status=$?
-if [ $status -ne 0 ]; then
-  echo "[pre-commit] Possible secret found — remove it from the staged changes, then re-commit."
-  exit 1
-fi
-echo "[pre-commit] No secrets found."
+gitleaks git --pre-commit --staged --redact --no-banner
 
-echo "[pre-commit] Running linter..."
-uv run ruff check src tests
-status=$?
-if [ $status -ne 0 ]; then
-  echo "[pre-commit] Lint errors found — run 'uv run ruff check --fix src tests' to fix, then re-commit."
-  exit 1
-fi
-echo "[pre-commit] Linter passed."
+# Check only staged Python files; repository paths contain no spaces.
+py_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+[ -z "$py_files" ] && exit 0
 
-echo "[pre-commit] Running formatter check..."
-uv run ruff format --check src tests
-status=$?
-if [ $status -ne 0 ]; then
-  echo "[pre-commit] Formatting issues found — run 'uv run ruff format src tests' to fix, then re-commit."
-  exit 1
-fi
-echo "[pre-commit] Formatter passed."
+# shellcheck disable=SC2086
+uv run --frozen ruff check --force-exclude $py_files
+# shellcheck disable=SC2086
+uv run --frozen ruff format --check --force-exclude $py_files

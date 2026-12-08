@@ -42,7 +42,6 @@ mlflow.db
 .dvc/cache/
 
 # Dev Files
-.claude/**
 .codex/config.toml
 .codex/hooks/github_auth.py
 

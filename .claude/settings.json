@@ -1,0 +1,40 @@
+{
+  "worktree": {
+    "bgIsolation": "none"
+  },
+  "enabledPlugins": {},
+  "skillOverrides": {
+    "cloud-build-basics": "user-invocable-only",
+    "cloud-logging-configuration-basics": "user-invocable-only",
+    "compute-log-troubleshooting": "user-invocable-only",
+    "compute-on-demand-reservations": "user-invocable-only",
+    "compute-spot-capacity-advice": "user-invocable-only",
+    "compute-vm-creation": "user-invocable-only",
+    "gcloud": "user-invocable-only",
+    "google-cicd-terraform": "user-invocable-only",
+    "google-cloud-recipe-auth": "user-invocable-only",
+    "google-cloud-storage-basics": "user-invocable-only",
+    "google-cloud-storage-bucket-architect": "user-invocable-only",
+    "google-cloud-storage-diagnostic": "user-invocable-only",
+    "iam-helper-for-policy-management": "user-invocable-only",
+    "iam-helper-for-troubleshooting": "user-invocable-only",
+    "terraform-style-guide": "user-invocable-only",
+    "terraform-test": "user-invocable-only"
+  },
+  "permissions": {
+    "deny": [
+      "Read(.env.local)",
+      "Read(.venv/**)",
+      "Edit(.venv/**)",
+      "Read(**/__pycache__/**)",
+      "Edit(**/__pycache__/**)",
+      "Read(**/*.pyc)",
+      "Read(**/*.pyo)",
+      "Edit(**/*.pyc)",
+      "Edit(**/*.pyo)"
+    ],
+    "allow": [
+      "mcp__codegraph__*"
+    ]
+  }
+}

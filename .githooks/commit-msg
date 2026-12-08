@@ -1,3 +1,4 @@
 #!/bin/sh
 # Validate the message with the project's Conventional Commit configuration.
-uv run cz check --commit-msg-file "$1"
+set -eu
+uv run --frozen cz check --commit-msg-file "$1"

@@ -121,6 +121,28 @@ description = "GCP Secret Manager resource path"
 regex = '''projects/[0-9]+/secrets/[A-Za-z0-9_-]+'''
 keywords = ["/secrets/"]
 
+# Keyless rule: a long random token with no known prefix and no key name.
+# Hex digests (git SHAs, SHA-256) never match: hex entropy is at most 4.0.
+[[rules]]
+id = "high-entropy-token"
+description = "Long high-entropy token without a known prefix or key name"
+regex = '''(?:^|[^A-Za-z0-9_+/=-])([A-Za-z0-9_+/-]{32,}={0,2})(?:[^A-Za-z0-9_+/=-]|$)'''
+secretGroup = 1
+entropy = 4.5
+[[rules.allowlists]]
+description = "Paths and constant names: words joined by / _ or -"
+regexes = ['''^(?:(?:[A-Z]?[a-z0-9]+)+|[A-Z0-9]+)(?:[/_-](?:(?:[A-Z]?[a-z0-9]+)+|[A-Z0-9]+))+/?$''']
+[[rules.allowlists]]
+description = "Lock files hold integrity hashes"
+paths = ['''(^|/)(uv\.lock|dvc\.lock|skills-lock\.json|\.terraform\.lock\.hcl)$''', '''\.dvc$''']
+
+# Placeholder bucket URI is not a secret.
+[[allowlists]]
+description = "gs://<bucket> is a placeholder, not a bucket name"
+targetRules = ["blocked-gcs-uri"]
+regexTarget = "line"
+regexes = ['''gs://<bucket>''']
+
 # Safe template files.
 [[allowlists]]
 description = "Example files hold placeholders only"
@@ -139,6 +161,28 @@ paths = [
   '''^\.agents/skills/google-cloud-storage-basics/references/data-transfer\.md$''',
   '''^\.agents/skills/google-cloud-storage-basics/references/high-performance-storage\.md$''',
   '''^\.agents/skills/google-cloud-storage-basics/references/storage-intelligence\.md$''',
+]
+
+# Upstream google-cloud-storage-diagnostic skill: example GCS URIs in docs.
+[[allowlists]]
+description = "google-cloud-storage-diagnostic skill docs hold example GCS URIs"
+targetRules = ["blocked-gcs-uri"]
+paths = [
+  '''^\.agents/skills/google-cloud-storage-diagnostic/SKILL\.md$''',
+  '''^\.agents/skills/google-cloud-storage-diagnostic/references/403_troubleshooting\.md$''',
+  '''^\.claude/skills/google-cloud-storage-diagnostic/SKILL\.md$''',
+  '''^\.claude/skills/google-cloud-storage-diagnostic/references/403_troubleshooting\.md$''',
+]
+
+# Upstream google-cicd-terraform skill: example Cloud Build bucket names in docs.
+[[allowlists]]
+description = "google-cicd-terraform skill docs hold example Cloud Build buckets"
+targetRules = ["blocked-cloudbuild-bucket"]
+paths = [
+  '''^\.agents/skills/google-cicd-terraform/SKILL\.md$''',
+  '''^\.agents/skills/google-cicd-terraform/references/troubleshooting-gcp\.md$''',
+  '''^\.claude/skills/google-cicd-terraform/SKILL\.md$''',
+  '''^\.claude/skills/google-cicd-terraform/references/troubleshooting-gcp\.md$''',
 ]
 
 # Upstream google-cloud-storage-basics skill: placeholder service account emails.

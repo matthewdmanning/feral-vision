@@ -1,6 +1,24 @@
 {
   "version": 1,
   "skills": {
+    "adapt-workflow": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/adapt-workflow/SKILL.md",
+      "computedHash": "92d1a5acca23deb81ff70b8f19627714be921b82a9c1ba893e81d306390e8bc5"
+    },
+    "agent-workflow": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/agent-workflow/SKILL.md",
+      "computedHash": "ca76cfe43ffb0c9686513715a80dae9cb17e6552768adb891a5d566aa3264a5f"
+    },
+    "amplify": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/amplify/SKILL.md",
+      "computedHash": "12beb1d5944e8eda34df59589eb5a91d8ccb0920382e65c35feb2185f9b7dded"
+    },
     "aws-ami-builder": {
       "source": "hashicorp/agent-skills",
       "sourceType": "github",
@@ -19,6 +37,24 @@
       "skillPath": "plugins/terraform/skills/azure-verified-modules/SKILL.md",
       "computedHash": "3b36357f6affdfb4397cdeaa57d1e94f1dd4e148c110fe360b8f17777e42ca8f"
     },
+    "calibrate": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/calibrate/SKILL.md",
+      "computedHash": "26be231da68ef2ad45a04af18956916c19d43350aef6769d4471a9f58d8bc16f"
+    },
+    "capture": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/capture/SKILL.md",
+      "computedHash": "df6768adcb3ba109d4d7e579077e244947f1530a7c85aa34d447f35626210d43"
+    },
+    "chain": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/chain/SKILL.md",
+      "computedHash": "d85c02862384eb9a6249064cbace519b6661c80720e44d57ec6c7d92f7341d12"
+    },
     "cloud-build-basics": {
       "source": "google/skills",
       "sourceType": "github",
@@ -31,11 +67,71 @@
       "skillPath": "skills/cloud/cloud-logging-configuration-basics/SKILL.md",
       "computedHash": "7c317c0ed9506b62b1a361aba6640917cf7ff575fbb84d0e624a7705a643ba65"
     },
+    "compute-log-troubleshooting": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-log-troubleshooting/SKILL.md",
+      "computedHash": "fafc2a11553bd1f472cf58c29b12ce8456d47ee4fbe9e966503c82e3ae5356f8"
+    },
+    "compute-on-demand-reservations": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-on-demand-reservations/SKILL.md",
+      "computedHash": "77b2686a279a420f10a9070a3e336fc0139d4d5ecfa87198c8bf066a0e87698d"
+    },
+    "compute-spot-capacity-advice": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-spot-capacity-advice/SKILL.md",
+      "computedHash": "19ff969cb2ac97d234dcaace79a6a7f4f9303f4d36f30cc9aa44464c2da35f55"
+    },
+    "compute-vm-creation": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/compute-vm-creation/SKILL.md",
+      "computedHash": "a97ea5f2f07623c24d98b1eae9491d2e563a00812cf8f356c98fc733561699cd"
+    },
+    "diagnose": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/diagnose/SKILL.md",
+      "computedHash": "7cf8202f14499a48f62a9dddb62bf64ebd2b42f8d796e32cd4732b964d54e08c"
+    },
+    "enrich": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/enrich/SKILL.md",
+      "computedHash": "d64447334c56ad96b11c5f97b1d1a53890ca707d800e31f5639201bea3b9753e"
+    },
+    "evaluate": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/evaluate/SKILL.md",
+      "computedHash": "9027d67ec62844d386b1750da1d303ac64b283ac41c73073219118422cb8de17"
+    },
+    "extract-pattern": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/extract-pattern/SKILL.md",
+      "computedHash": "0624b2c13212b44f2cfd9b7c26d0896c959836855797c3c072411002ab51047d"
+    },
+    "fortify": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/fortify/SKILL.md",
+      "computedHash": "1b533917d4548ebc84b528dd1491f7e93d64a091e268b0c465fbde0b9036c24b"
+    },
     "gcloud": {
       "source": "google/skills",
       "sourceType": "github",
       "skillPath": "skills/cloud/gcloud/SKILL.md",
       "computedHash": "8c6ef3bac2e79d70a48010c9637eef9b7a0c871361a2ded9b2bdc97c9047a83f"
+    },
+    "google-cicd-terraform": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cicd-terraform/SKILL.md",
+      "computedHash": "d8fb901b387c3578f168756a452de00435e6fe1a9818872b7ddfc24b099d0826"
     },
     "google-cloud-recipe-auth": {
       "source": "google/skills",
@@ -55,6 +151,12 @@
       "skillPath": "skills/cloud/google-cloud-storage-bucket-architect/SKILL.md",
       "computedHash": "489bed1345207eb08c9abf896adacd22aef1087e89dcaf518a24b88a8cb72e3d"
     },
+    "google-cloud-storage-diagnostic": {
+      "source": "google/skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cloud-storage-diagnostic/SKILL.md",
+      "computedHash": "9ae1387ab48a2e41dc6f03a574f238491916ab6e90a0d2d94241f90d95e7f259"
+    },
     "iam-helper-for-policy-management": {
       "source": "google/skills",
       "sourceType": "github",
@@ -72,6 +174,12 @@
       "sourceType": "github",
       "skillPath": "plugins/terraform/skills/new-terraform-provider/SKILL.md",
       "computedHash": "9fe1b7b4b0f5de81ac8b8017c9cd8d8bc5104b55f5b15dfd5e3da3bd0cb5c03c"
+    },
+    "onboard-agent": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/onboard-agent/SKILL.md",
+      "computedHash": "ebfaf4fd6266f0929a04db3b5c0d44302c0395dd81fff793e32cc7b693fa0a06"
     },
     "provider-actions": {
       "source": "hashicorp/agent-skills",
@@ -127,11 +235,47 @@
       "skillPath": "plugins/terraform/skills/refactor-module/SKILL.md",
       "computedHash": "08139a8310403095fafbe92ee1a0ceee6736d179fd235fb6ef1c434925b8cb0b"
     },
+    "refine": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/refine/SKILL.md",
+      "computedHash": "22baa11f1af99662ee5cf0546c87dfacc121aabc02e5882dfd24e365e11fe381"
+    },
+    "reflect": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/reflect/SKILL.md",
+      "computedHash": "eefe5c504192d2e7ae838211e98a9eb5a899a37efec4f1338e5534f147b25af9"
+    },
     "run-acceptance-tests": {
       "source": "hashicorp/agent-skills",
       "sourceType": "github",
       "skillPath": "plugins/terraform/skills/run-acceptance-tests/SKILL.md",
       "computedHash": "c8f2023c6a357b2e6b25d82c321c11d600a5cb5c355a751c83820fd093167bc9"
+    },
+    "specialize": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/specialize/SKILL.md",
+      "computedHash": "b68d21a8a5c66ffbabe127e1d03726e6dc1bab973d57ca77928c952c2d957e4b"
+    },
+    "streamline": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/streamline/SKILL.md",
+      "computedHash": "3958fe2fcab8aafbaec26dc96b99f153d7c4af28549a2ca6792c247928a4dbe6"
+    },
+    "teach-maestro": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/teach-maestro/SKILL.md",
+      "computedHash": "ea2bf5f81921a6f113eb91938cfb2cd50c1bd6021446eb2077cef80fc0d17858"
+    },
+    "temper": {
+      "source": "sharpdeveye/maestro",
+      "sourceType": "github",
+      "skillPath": "source/skills/temper/SKILL.md",
+      "computedHash": "334b89fd5e7a7e57fd0a4712c1630a8451caa2d8160fa0dd30051c7c1c0a792b"
     },
     "terraform-policy": {
       "source": "hashicorp/agent-skills",
@@ -168,6 +312,12 @@
       "sourceType": "github",
       "skillPath": "plugins/packer/skills/windows-builder/SKILL.md",
       "computedHash": "b6e37e9e8c544f8b11149729408092c908e2382811a8d1610baef4bb69445524"
+    },
+    "writing-for-agents": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
+      "computedHash": "95da47fc97af998e85b7d7e6d57b3ac76727c1e290cfe9ea09005aacb826959f"
     }
   }
 }
