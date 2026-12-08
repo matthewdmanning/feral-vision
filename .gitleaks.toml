@@ -129,6 +129,13 @@ regexes = ['''^(?:(?:[A-Z]?[a-z0-9]+)+|[A-Z0-9]+)(?:[/_-](?:(?:[A-Z]?[a-z0-9]+)+
 description = "Lock files hold integrity hashes"
 paths = ['''(^|/)(uv\.lock|dvc\.lock|skills-lock\.json|\.terraform\.lock\.hcl)$''', '''\.dvc$''']
 
+# Placeholder bucket URI is not a secret.
+[[allowlists]]
+description = "gs://<bucket> is a placeholder, not a bucket name"
+targetRules = ["blocked-gcs-uri"]
+regexTarget = "line"
+regexes = ['''gs://<bucket>''']
+
 # Safe template files.
 [[allowlists]]
 description = "Example files hold placeholders only"
