@@ -78,9 +78,9 @@ Docs: [Claude Code on the web][web] (environments, setup scripts, network).
 | --- | --- | --- |
 | `model-inspector` | `.mcp.json`: `uv run --frozen python mcp/server/main.py` | On. Needs the synced venv. |
 | `codegraph` | `.mcp.json`: `codegraph serve --mcp` | Off unless `codegraph` is on `PATH`. On for local clones with an index. |
-| Context7, memory, claude-code-remote, artifacts, Claude Docs | Account and platform | On. |
-| Google Drive, Docs, Sheets | claude.ai connectors | On. |
-| Gmail, Google Calendar, Indeed | claude.ai connectors | Denied by `deniedMcpServers` (`serverName`). |
+| Context7, memory, claude-code-remote | Account and platform | On. |
+| claude-artifacts, Claude Docs | Account and platform | Denied by `deniedMcpServers` (`serverName`). |
+| Gmail, Google Calendar, Google Drive, Docs, Sheets, Indeed | claude.ai connectors | Denied by `deniedMcpServers` (`serverName`). |
 | Slack, Figma, Linear, Asana, Atlassian, Notion, Intercom, monday, ClickUp | design and productivity plugins | Denied by `deniedMcpServers` (`serverUrl`), and their plugins are off. |
 
 `deniedMcpServers` in the committed `.claude/settings.json` applies everywhere,
