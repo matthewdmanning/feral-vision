@@ -62,6 +62,36 @@ def branch(root: Path) -> str:
     return result.stdout.strip()
 
 
+def publish(root: Path, name: str) -> None:
+    """Commit and push the log on the session branch (cloud sessions only).
+
+    The container is discarded after the session, so an uncommitted log is lost.
+    Skips the default branch and swallows every failure.
+    """
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+
+    if name in {"", "main", "master"}:
+        return
+    git("add", str(LOG))
+    if git("diff", "--cached", "--quiet", "--", str(LOG)).returncode == 0:
+        return
+    git("fetch", "-q", "origin", "main")
+    if git(
+        "commit", "-q", "-m", "chore(claude): log agent session", "--", str(LOG)
+    ).returncode:
+        return
+    git("push", "-q", "origin", name)
+
+
 def main() -> int:
     event = json.load(sys.stdin)
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".")
@@ -79,6 +109,8 @@ def main() -> int:
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry) + "\n")
+    if entry["cloud"]:
+        publish(root, str(entry["branch"]))
     return 0
 
 
