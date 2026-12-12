@@ -7,8 +7,10 @@ read this repository. Section 9 lists where it is wrong for this repository.
 
 ## 1. Verdict
 
-- **Remove DVC.** It tracks zero datasets here. The working data record is the
-  existing immutable `dataset-artifact.json` publisher. DVC duplicates it.
+- **DVC: revised.** This review said remove it. The later reassessment,
+  `2026-12-12-data-versioning-augmentation-eval.md`, keeps DVC with different
+  features and replaces this file's data-tracking advice (sections 5.2,
+  6.2, and step 5 of section 8).
 - **Keep Hydra.** Make it the only experiment control point. Today four
   other places also choose what a run does.
 - **Keep MLflow.** Run one always-on, self-hosted MLflow server. Use it for
