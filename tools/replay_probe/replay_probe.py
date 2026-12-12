@@ -40,31 +40,63 @@ OVERRIDES = {
 }
 # Transforms that need inputs this probe does not supply.
 SKIP = {
-    "AtLeastOneBBoxRandomCrop", "BBoxSafeRandomCrop", "RandomCropNearBBox",
-    "RandomSizedBBoxSafeCrop", "FDA", "HistogramMatching",
-    "PixelDistributionAdaptation", "Mosaic", "OverlayElements", "TextImage",
-    "Lambda", "ConstrainedCoarseDropout", "MaskDropout", "FromFloat", "ToFloat",
-    "Normalize", "ToRGB", "NoOp", "Transform3D", "CenterCrop3D", "CoarseDropout3D",
-    "Pad3D", "PadIfNeeded3D", "RandomCrop3D", "CubicSymmetry",
+    "AtLeastOneBBoxRandomCrop",
+    "BBoxSafeRandomCrop",
+    "RandomCropNearBBox",
+    "RandomSizedBBoxSafeCrop",
+    "FDA",
+    "HistogramMatching",
+    "PixelDistributionAdaptation",
+    "Mosaic",
+    "OverlayElements",
+    "TextImage",
+    "Lambda",
+    "ConstrainedCoarseDropout",
+    "MaskDropout",
+    "FromFloat",
+    "ToFloat",
+    "Normalize",
+    "ToRGB",
+    "NoOp",
+    "Transform3D",
+    "CenterCrop3D",
+    "CoarseDropout3D",
+    "Pad3D",
+    "PadIfNeeded3D",
+    "RandomCrop3D",
+    "CubicSymmetry",
 }
 COMPOSITES = {
     "repo_photometric": [  # conf/augmentation/coco_animals_detection_augmented.yaml
         ("Downscale", {"scale_range": (0.25, 0.5), "p": 0.4}),
-        ("RandomBrightnessContrast", {"brightness_limit": (-0.35, -0.1),
-                                      "contrast_limit": (-0.3, 0), "p": 0.7}),
+        (
+            "RandomBrightnessContrast",
+            {"brightness_limit": (-0.35, -0.1), "contrast_limit": (-0.3, 0), "p": 0.7},
+        ),
         ("GaussianBlur", {"blur_limit": (3, 7), "p": 0.4}),
     ],
     "noise_stack": [
-        ("GaussNoise", {}), ("ISONoise", {}), ("MultiplicativeNoise", {}),
-        ("ShotNoise", {}), ("SaltAndPepper", {}), ("AdditiveNoise", {}),
+        ("GaussNoise", {}),
+        ("ISONoise", {}),
+        ("MultiplicativeNoise", {}),
+        ("ShotNoise", {}),
+        ("SaltAndPepper", {}),
+        ("AdditiveNoise", {}),
     ],
     "weather_stack": [
-        ("RandomRain", {}), ("RandomFog", {}), ("RandomSnow", {}),
-        ("RandomShadow", {}), ("RandomSunFlare", {}), ("Spatter", {}),
+        ("RandomRain", {}),
+        ("RandomFog", {}),
+        ("RandomSnow", {}),
+        ("RandomShadow", {}),
+        ("RandomSunFlare", {}),
+        ("Spatter", {}),
     ],
     "distortion_stack": [
-        ("ElasticTransform", {}), ("GridDistortion", {}), ("OpticalDistortion", {}),
-        ("PiecewiseAffine", {}), ("ThinPlateSpline", {}),
+        ("ElasticTransform", {}),
+        ("GridDistortion", {}),
+        ("OpticalDistortion", {}),
+        ("PiecewiseAffine", {}),
+        ("ThinPlateSpline", {}),
     ],
     "geometric_stack": [
         ("Affine", {"rotate": (-20, 20), "scale": (0.8, 1.2)}),
@@ -143,7 +175,9 @@ def synthetic_mask(shape: tuple[int, int]) -> np.ndarray:
     """Draw a fixed two-class mask for images without annotations."""
     height, width = shape
     mask = np.zeros((height, width), np.uint8)
-    cv2.ellipse(mask, (width // 2, height // 2), (width // 4, height // 3), 15, 0, 360, 1, -1)
+    cv2.ellipse(
+        mask, (width // 2, height // 2), (width // 4, height // 3), 15, 0, 360, 1, -1
+    )
     cv2.rectangle(mask, (width // 10, height // 10), (width // 3, height // 4), 2, -1)
     return mask
 
@@ -184,7 +218,9 @@ def environment() -> dict:
         "os": platform.platform(),
         "cpu_flags_sha256": hashlib.sha256(flags.encode()).hexdigest(),
         "cv2_version": cv2.__version__,
-        "cv2_build_sha256": hashlib.sha256(cv2.getBuildInformation().encode()).hexdigest(),
+        "cv2_build_sha256": hashlib.sha256(
+            cv2.getBuildInformation().encode()
+        ).hexdigest(),
         "cv2_cpu_features_line": cv2.getCPUFeaturesLine(),
         "cv2_threads": cv2.getNumThreads(),
         "cv2_use_optimized": cv2.useOptimized(),
@@ -193,8 +229,14 @@ def environment() -> dict:
         ),
         "packages": {
             p: version(p)
-            for p in ("albumentations", "albucore", "numpy", "scipy",
-                      "opencv-python", "opencv-python-headless")
+            for p in (
+                "albumentations",
+                "albucore",
+                "numpy",
+                "scipy",
+                "opencv-python",
+                "opencv-python-headless",
+            )
         },
         "python": platform.python_version(),
     }
@@ -223,8 +265,12 @@ def main() -> None:
     root = args.out / args.label
     root.mkdir(parents=True, exist_ok=True)
     items = list(load_items(args.images, args.masks, args.limit))
-    report = {"label": args.label, "environment": environment(),
-              "items": [i for i, _, _ in items], "recipes": {}}
+    report = {
+        "label": args.label,
+        "environment": environment(),
+        "items": [i for i, _, _ in items],
+        "recipes": {},
+    }
     for name, ops in recipes().items():
         try:
             pipeline = build(ops)
@@ -255,9 +301,13 @@ def main() -> None:
                 stem = Path(item_id).stem
                 np.save(full / f"{stem}.image.npy", out["image"])
                 np.save(full / f"{stem}.mask.npy", out["mask"])
-                (full / f"{stem}.params.json").write_text(json.dumps(params, sort_keys=True))
-        report["recipes"][name] = {"ops": [[n, jsonable(k)] for n, k in ops],
-                                   "results": results}
+                (full / f"{stem}.params.json").write_text(
+                    json.dumps(params, sort_keys=True)
+                )
+        report["recipes"][name] = {
+            "ops": [[n, jsonable(k)] for n, k in ops],
+            "results": results,
+        }
     (root / "report.json").write_text(json.dumps(report, sort_keys=True))
     print(root / "report.json")
 
