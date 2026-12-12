@@ -54,7 +54,23 @@
     "terraform-policy": "off",
     "terraform-search-import": "off",
     "refactor-module": "off",
-    "agent-doc-path-audit:agent-doc-path-audit": "off"
+    "agent-doc-path-audit:agent-doc-path-audit": "off",
+    "adapt-workflow": "user-invocable-only",
+    "agent-workflow": "user-invocable-only",
+    "amplify": "user-invocable-only",
+    "calibrate": "user-invocable-only",
+    "chain": "user-invocable-only",
+    "diagnose": "user-invocable-only",
+    "enrich": "user-invocable-only",
+    "evaluate": "user-invocable-only",
+    "extract-pattern": "user-invocable-only",
+    "fortify": "user-invocable-only",
+    "onboard-agent": "user-invocable-only",
+    "refine": "user-invocable-only",
+    "specialize": "user-invocable-only",
+    "streamline": "user-invocable-only",
+    "teach-maestro": "user-invocable-only",
+    "temper": "user-invocable-only"
   },
   "permissions": {
     "deny": [
@@ -146,6 +162,17 @@
             "type": "command",
             "command": "if command -v python3 >/dev/null 2>&1; then P=python3; else P=python; fi; \"$P\" -I \"$CLAUDE_PROJECT_DIR/.githooks/ruff_edit.py\"",
             "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then P=python3; else P=python; fi; \"$P\" -I \"$CLAUDE_PROJECT_DIR/.githooks/session_log.py\"",
+            "timeout": 10
           }
         ]
       }
