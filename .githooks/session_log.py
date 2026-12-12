@@ -1,8 +1,7 @@
 """Claude Code SessionEnd hook: log one summary line per session.
 
-Creates one JSON file per session in the private ``agents`` repo via the GitHub
-API (fallback:
-``.claude/session_log.jsonl``) with the session id, end
+POSTs one JSON entry per session to the private log endpoint (fallback:
+``.claude/session_log.jsonl``, gitignored) with the session id, end
 reason, branch, and counts parsed from the transcript (tool calls, tool errors,
 skills invoked). The weekly ``reflect`` task reads this file to find ways to
 improve the agent and its workflow.
@@ -12,11 +11,11 @@ Never blocks: any failure exits 0. Standard library only.
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import subprocess
 import sys
+import urllib.request
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -65,35 +64,31 @@ def branch(root: Path) -> str:
     return result.stdout.strip()
 
 
-LOG_REPO = "matthewdmanning/agents"
-
-
 def publish(entry: dict[str, object]) -> bool:
-    """Create one file per session in the private log repo through the API.
+    """POST the entry to the private log endpoint.
 
-    No clone and no rebase: each session writes a unique path, so parallel
-    sessions never conflict. Returns False on any failure so the caller can
-    fall back to the local log.
+    ``AGENT_LOG_URL`` is the function URL. In cloud sessions the network proxy
+    replaces the ``X-Log-Key`` header with the saved network secret, so the
+    placeholder is enough; local sessions set ``AGENT_LOG_KEY``.
+    Returns False on any failure so the caller can fall back to the local log.
     """
-    path = f"session-logs/feral-vision/{entry['session_id']}.json"
-    content = base64.b64encode(json.dumps(entry, indent=2).encode()).decode()
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            "-X",
-            "PUT",
-            f"repos/{LOG_REPO}/contents/{path}",
-            "-f",
-            "message=chore(logs): add feral-vision session",
-            "-f",
-            f"content={content}",
-        ],
-        capture_output=True,
-        check=False,
-        timeout=30,
+    url = os.environ.get("AGENT_LOG_URL")
+    if not url:
+        return False
+    request = urllib.request.Request(  # noqa: S310 - URL comes from our own env
+        url,
+        data=json.dumps(entry).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Log-Key": os.environ.get("AGENT_LOG_KEY", "proxy-replaces-this"),
+        },
+        method="POST",
     )
-    return result.returncode == 0
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
+            return 200 <= response.status < 300
+    except (OSError, ValueError):
+        return False
 
 
 def main() -> int:
