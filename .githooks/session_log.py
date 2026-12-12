@@ -1,6 +1,7 @@
 """Claude Code SessionEnd hook: log one summary line per session.
 
-Appends a JSON line to ``.claude/session_log.jsonl`` with the session id, end
+Writes one JSON file per session to the private ``agents`` repo (fallback:
+``.claude/session_log.jsonl``) with the session id, end
 reason, branch, and counts parsed from the transcript (tool calls, tool errors,
 skills invoked). The weekly ``reflect`` task reads this file to find ways to
 improve the agent and its workflow.
@@ -62,34 +63,51 @@ def branch(root: Path) -> str:
     return result.stdout.strip()
 
 
-def publish(root: Path, name: str) -> None:
-    """Commit and push the log on the session branch (cloud sessions only).
+LOG_REPO_URL = "https://github.com/matthewdmanning/agents"
+LOG_REPO_DIR = Path(os.environ.get("AGENT_LOG_REPO", "~/agents")).expanduser()
 
-    The container is discarded after the session, so an uncommitted log is lost.
-    Skips the default branch and swallows every failure.
+
+def git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run git in ``repo`` without ever raising on a non-zero exit."""
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def publish(entry: dict[str, object]) -> bool:
+    """Write the entry to the private log repo and push it to its main branch.
+
+    One file per session avoids merge conflicts between parallel sessions.
+    Returns False when the repo is unavailable, so the caller can fall back.
     """
-
-    def git(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["git", *args],
-            cwd=root,
+    repo = LOG_REPO_DIR
+    if not (repo / ".git").is_dir():
+        clone = subprocess.run(
+            ["git", "clone", "-q", "--depth", "1", LOG_REPO_URL, str(repo)],
             capture_output=True,
-            text=True,
             check=False,
-            timeout=60,
+            timeout=120,
         )
-
-    if name in {"", "main", "master"}:
-        return
-    git("add", str(LOG))
-    if git("diff", "--cached", "--quiet", "--", str(LOG)).returncode == 0:
-        return
-    git("fetch", "-q", "origin", "main")
+        if clone.returncode:
+            return False
+    path = repo / "session-logs" / "feral-vision" / f"{entry['session_id']}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
+    git(repo, "add", str(path))
     if git(
-        "commit", "-q", "-m", "chore(claude): log agent session", "--", str(LOG)
+        repo, "commit", "-q", "-m", "chore(logs): add feral-vision session"
     ).returncode:
-        return
-    git("push", "-q", "origin", name)
+        return False
+    for _ in range(3):
+        git(repo, "pull", "-q", "--rebase", "origin", "main")
+        if git(repo, "push", "-q", "origin", "HEAD:main").returncode == 0:
+            return True
+    return False
 
 
 def main() -> int:
@@ -105,12 +123,11 @@ def main() -> int:
     transcript = Path(event.get("transcript_path") or "")
     if transcript.is_file():
         entry.update(scan(transcript))
-    log = root / LOG
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry) + "\n")
-    if entry["cloud"]:
-        publish(root, str(entry["branch"]))
+    if not publish(entry):
+        log = root / LOG
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
     return 0
 
 
