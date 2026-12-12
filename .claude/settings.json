@@ -19,7 +19,23 @@
     "iam-helper-for-policy-management": "user-invocable-only",
     "iam-helper-for-troubleshooting": "user-invocable-only",
     "terraform-style-guide": "user-invocable-only",
-    "terraform-test": "user-invocable-only"
+    "terraform-test": "user-invocable-only",
+    "docx": "user-invocable-only",
+    "pptx": "user-invocable-only",
+    "xlsx": "user-invocable-only",
+    "pdf": "user-invocable-only",
+    "docs": "user-invocable-only",
+    "doc-coauthoring": "user-invocable-only",
+    "google-workspace": "user-invocable-only",
+    "google-drive:google-drive-api": "user-invocable-only",
+    "morning": "user-invocable-only",
+    "artifact-emulator": "user-invocable-only",
+    "built-in-browser": "user-invocable-only",
+    "chrome-browser": "user-invocable-only",
+    "computer-use": "user-invocable-only",
+    "frontend-design:frontend-design": "user-invocable-only",
+    "dataviz": "user-invocable-only",
+    "import-memory": "user-invocable-only"
   },
   "permissions": {
     "deny": [
@@ -73,6 +89,21 @@
     },
     {
       "serverName": "Google_Calendar"
+    },
+    {
+      "serverName": "claude-artifacts"
+    },
+    {
+      "serverName": "Claude_Docs"
+    },
+    {
+      "serverName": "Google_Docs"
+    },
+    {
+      "serverName": "Google_Drive"
+    },
+    {
+      "serverName": "Google_Sheets"
     }
   ],
   "hooks": {
