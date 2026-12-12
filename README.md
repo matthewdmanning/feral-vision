@@ -30,8 +30,19 @@ uv run python -m pytest
 ```
 
 The Git hooks in `.githooks/` need [gitleaks](https://github.com/gitleaks/gitleaks)
-on `PATH`. They scan staged changes for secrets, run Ruff on staged Python files,
-and check Conventional Commit messages.
+on `PATH`.
+
+- `pre-commit` scans staged changes for secrets and blocks protected files
+  (`.env*`, Terraform state, `*.tfvars`). It runs `uv lock --check` when
+  `pyproject.toml` or `uv.lock` is staged, and Ruff on staged Python files.
+- `commit-msg` checks the Conventional Commit message.
+- `pre-push` checks every commit message and changed Python file since
+  `origin/main` (override with `PUSH_BASE`). This catches commits that skipped
+  the other hooks.
+
+Claude Code uses the same rules through `.claude/settings.json`.
+`protected_paths.py` denies edits to protected files and `uv.lock`, and blocks
+`--no-verify`. `ruff_edit.py` formats and lints each Python file after an edit.
 
 The project is not published as a package. See the repository documentation for
 dataset preparation, local development, and Docker/GCE training guidance.

@@ -36,5 +36,31 @@
     "allow": [
       "mcp__codegraph__*"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then P=python3; else P=python; fi; \"$P\" -I \"$CLAUDE_PROJECT_DIR/.githooks/protected_paths.py\" claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then P=python3; else P=python; fi; \"$P\" -I \"$CLAUDE_PROJECT_DIR/.githooks/ruff_edit.py\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
   }
 }

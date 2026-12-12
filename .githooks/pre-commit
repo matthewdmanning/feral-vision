@@ -1,5 +1,6 @@
 #!/bin/sh
-# Block the commit if staged changes contain secrets or fail Ruff checks.
+# Block the commit if staged changes contain secrets or protected files, leave
+# uv.lock out of step with pyproject.toml, or fail Ruff checks.
 # Enable once per clone: git config core.hooksPath .githooks
 set -eu
 
@@ -8,6 +9,15 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   exit 1
 fi
 gitleaks git --pre-commit --staged --redact --no-banner
+
+# .env files, Terraform state and tfvars. Same rules as the Claude Code hook.
+if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=python; fi
+"$PY" -I .githooks/protected_paths.py staged
+
+# A dependency change must ship with a lock file that matches it.
+if git diff --cached --name-only -- uv.lock pyproject.toml | grep -q .; then
+  uv lock --check
+fi
 
 # Check only staged Python files; repository paths contain no spaces.
 py_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
