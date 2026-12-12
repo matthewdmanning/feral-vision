@@ -187,16 +187,18 @@ instead, in a sidecar file next to the certificate:
 | item ID and SHA-256 | ~100 B | exact-match check |
 | final annotations (boxes, classes, masks as RLE) | small | exact box and label deltas |
 | per-channel mean, std, min, max | ~50 B | quick drift summary |
-| 16 × 16 grayscale thumbnail | 256 B | mean absolute error and PSNR estimate |
+| 256-bin histogram per channel | ~1.5 KB | value-distribution drift |
 | applied parameters (`save_applied_params`) | ~200 B | shows which sampled values changed |
 
 For COCO-scale sets this is kilobytes per thousand images. It is not a copy
 of the variant.
 
 A rebuild then reports, per item and in total: identical or not; largest
-box-coordinate change; label changes; thumbnail mean absolute error and
-PSNR; changed applied parameters; and any software or hardware differences
-from the reference. This tells the user how different the data is, not
+box-coordinate change; mask pixels changed; label changes; histogram
+distance; changed applied parameters; and any software or hardware
+differences from the reference. The replay test showed thumbnails average
+away real differences, so they were dropped. Exact pixel differences need
+both full images: rebuild on the reference hardware for an audit. This tells the user how different the data is, not
 just that it differs.
 
 ### 4.7 Recipe depth and "squash"
@@ -230,10 +232,11 @@ any other Source.
 
 | Risk | Why it matters | Mitigation |
 | --- | --- | --- |
-| Replay is not byte-identical | OpenCV may round differently on other CPU types or builds. | Accepted. Hardware is recorded; the value report (4.6) shows the size of the difference. Run a two-machine test once to learn typical values. |
+| Replay is not byte-identical | OpenCV may round differently on other CPU types or builds. | Measured: at most ±1 grey level on ≤ 0.05 % of pixels across x86 generations and ARM64 (emulated). Hardware is recorded and reported, never refused. |
 | Project Sources can disappear | Retention is "Unlocked" with a retain-until date. A recipe is only as durable as its Sources. | Retain project Sources as long as their recipes matter. Storage is not a constraint. |
 | External Sources can move or change | Community hosts change URLs or rehost files. | The recorded SHA-256 detects any change. Point the reference at a mirror if a URL dies; the checksum still proves it is the same data. |
-| Fingerprints are approximate | A 16 × 16 thumbnail misses fine detail. | It is a drift signal, not proof. Exact checks still use SHA-256 and full annotations. |
+| Fingerprints are approximate | Histograms miss where pixels changed. | It is a drift signal, not proof. Exact checks still use SHA-256 and full annotations. |
+| Two OpenCV builds in the lock | `opencv-python` 5.0 and `opencv-python-headless` 4.13 both install `cv2`; install order picks one. 4.13 vs 5.0 changed geometric outputs by up to 17 grey levels. | Pin one OpenCV. Record the runtime `cv2` version in the certificate. See `2026-12-12-replay-two-machine-test.md`. |
 | Replay costs GPU-VM time | Only when augmenting for one specific run. | Default data work runs on CPU machines. On a GPU VM, use all CPU cores before training starts. |
 | Custom code to maintain | One user, no community fixes. | Keep it small: about 300–500 lines (estimate). Use standard formats: in-toto shape, canonical JSON, Albumentations `to_dict`. Test with the two-machine check and an add/remove/augment round trip. |
 | Albumentations 2.0.8 is frozen | No bug fixes. | Pin it. Freezing helps replay. The certificate pins the version, so a change is visible. |
@@ -276,14 +279,14 @@ any other Source.
 
 ## 9. Decisions for the owner
 
-1. Image tolerance that stops a rebuild: for example thumbnail PSNR below a
-   set value. It would be a Hydra setting. Propose a value after the
-   two-machine test.
-2. Thumbnail size: 16 × 16 is a guess. Larger gives better estimates at
-   still-tiny cost.
+1. Which OpenCV to keep: `opencv-python-headless` 4.13 (required by
+   Albumentations) or `opencv-python` 5.0. Pinning one is required.
+2. Stop rule. Proposed after the replay test: stop on differing item sets,
+   annotations or runtime OpenCV version; otherwise report and continue.
 
 Settled this session: CPU by default; no byte identity; hardware recorded;
-community datasets referenced, not retained; chains allowed, squashed for replay.
+community datasets referenced, not retained; chains allowed, squashed for
+replay; thumbnails replaced by histograms after the replay test.
 
 ## 10. Sources
 
