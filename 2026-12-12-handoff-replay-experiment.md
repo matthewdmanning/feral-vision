@@ -191,6 +191,8 @@ results change them.
 
 ## Open decisions for the owner
 
+Settled 2026-12-12: see section 7 of the results document.
+
 1. Which OpenCV to keep. Albumentations needs the headless 4.13 package.
    `ultralytics` and `pyproject.toml` ask for `opencv-python` 5.0. A uv
    dependency override could unify them (unverified).

@@ -293,11 +293,19 @@ any other Source.
 
 ## 9. Decisions for the owner
 
-1. Which OpenCV to keep: `opencv-python-headless` 4.13 (required by
-   Albumentations) or `opencv-python` 5.0. Pinning one is required.
-2. Stop rule. Proposed after the sensitivity test (4.6): stop on differing
-   item sets, labels, sampled scalar parameters or runtime OpenCV version, or
-   mask changes above a Hydra tolerance; otherwise report and continue.
+Decided 2026-12-12 from the sensitivity test
+(`2026-12-12-replay-sensitivity-results.md`, section 7):
+
+1. **OpenCV: keep `opencv-python-headless` 4.13 as the only `cv2`.**
+   Remove `opencv-python` 5.0 from `pyproject.toml` and exclude the
+   `opencv-python` that `ultralytics` pulls in with a uv
+   `override-dependencies` entry. Not yet applied; it changes the training
+   image and needs its own change and a `uv lock` check.
+2. **Stop rule** as in 4.6: stop on differing item sets, labels, sampled
+   scalar parameters or runtime OpenCV version, or mask changes above a
+   Hydra tolerance; otherwise report and continue.
+3. **No separate real-machine test before adopting the design.** The first
+   replay on a cloud VM doubles as that check (results doc, section 7).
 
 Settled this session: CPU by default; no byte identity; hardware recorded;
 community datasets referenced, not retained; chains allowed, squashed for

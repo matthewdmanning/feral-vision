@@ -226,7 +226,32 @@ and 9) in the same change.
 5. **Pin one OpenCV**: still required. OpenCV 5.0 changes 13 recipes on
    every item.
 
-## 7. Reproduce
+## 7. Decisions
+
+The two open decisions from the handoff are settled by this data.
+
+1. **Keep `opencv-python-headless` 4.13; drop `opencv-python` 5.0.**
+   - Albumentations 2.0.8 and albucore require the headless package, and
+     they call 102 OpenCV functions. 5.0 is the one change here that moves
+     13 recipes on every item, masks included.
+   - `ultralytics` and `pyproject.toml` need only the `cv2` module, which
+     the headless package provides; servers and VMs need no GUI build.
+   - To apply: remove `opencv-python==5.0.0.93` from `pyproject.toml`; add
+     `[tool.uv] override-dependencies = ["opencv-python; sys_platform == 'never'"]`
+     so `ultralytics` no longer pulls it; run `uv lock` and check that only
+     `opencv-python-headless` remains. This changes the training image, so
+     it is a separate change, not made here.
+2. **No separate real-machine test before adopting the design.**
+   - Hardware is recorded and never refuses a rebuild, so emulation errors
+     cannot block anything; they can only mislabel a report.
+   - The emulated ARM results match on two realistic CPU models, and every
+     x86 difference was reproduced natively by switching one dispatch layer
+     off.
+   - The first replay on a GCP VM serves as the check: run
+     `matmul_check.py` there, and `compare.py` against a reference build of
+     the same recipe.
+
+## 8. Reproduce
 
 Environment set-up (Linux x86-64; paths relative to a scratch directory
 `$WORK`):
