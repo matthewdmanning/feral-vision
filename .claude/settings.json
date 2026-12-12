@@ -72,7 +72,7 @@
       "serverName": "Gmail"
     },
     {
-      "serverName": "Google Calendar"
+      "serverName": "Google_Calendar"
     }
   ],
   "hooks": {
