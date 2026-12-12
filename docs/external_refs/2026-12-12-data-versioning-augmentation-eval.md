@@ -17,9 +17,13 @@ the earlier version of this file (see Git history), which kept DVC.
   2. a canonical hash, the **certificate**;
   3. a replayer that rebuilds a dataset from its recipe;
   4. a verifier that checks the rebuilt files against the certificate.
-- Raw sources are stored once, immutable, with the existing publisher.
-  Augmented variants are never stored. They are rebuilt before training and
-  checked against the certificate's output digest.
+- Project sources are stored once, immutable, with the existing publisher.
+  Community-standard datasets (for example COCO) are referenced by their
+  canonical URL and checksum instead. Augmented variants are never stored.
+- Data operations run on CPU by default. Augmentation runs on the training
+  or inference VM only when it is built for that specific run.
+- Rebuilds need not be byte-identical. The certificate names the reference
+  hardware. A rebuild reports how far its values differ from the reference.
 - **Remove DVC.** It is 42 direct dependencies (including Celery and a
   telemetry client) for a model that does not fit. Its 782-line wrapper goes too.
 - **Still the blocker:** cloud training has no fixed validation set (F1).
@@ -69,7 +73,8 @@ certificate and the replay check still have to be written by hand.
 
 | Object | What it is | Where it lives | Identity |
 | --- | --- | --- | --- |
-| **Source** | A published, immutable root dataset: raw acquisition, or inference output | GCS prefix + `dataset-artifact.json` (existing publisher) | SHA-256 of the manifest |
+| **Source (published)** | A project dataset: raw acquisition, or inference output | GCS prefix + `dataset-artifact.json` (existing publisher) | SHA-256 of the manifest |
+| **Source (external)** | A community-standard dataset, not retained by the project | Canonical URL + expected SHA-256 per archive or file + licence, in Git | SHA-256 of that reference record |
 | **Recipe** | Parent + ordered ops + seed + pinned environment | Hydra YAML under `feral-vision/conf/dataset/`, resolved and committed as JSON | SHA-256 of canonical JSON = **recipe ID** |
 | **Certificate** | Recipe ID + expected output digest + build environment | `data/certificates/<recipe-id>.json` in Git | its own SHA-256 |
 
@@ -98,9 +103,13 @@ removed, op parameters changed and package versions changed.
   hand-written op list. `A.from_dict()` rebuilds it (S4).
 - Record `save_applied_params=True` output during the reference build. Store
   its digest in the certificate, not the full list. This is a check, not data.
-- Pin the environment: training image digest, `uv.lock` SHA-256, Python
-  version, and installed versions of `albumentations`, `opencv-python`,
-  `numpy`, `pycocotools`. Replay refuses a different environment.
+- Pin the software: image digest, `uv.lock` SHA-256, Python version, and the
+  installed versions of `albumentations`, `opencv-python`, `numpy`,
+  `pycocotools`. A different software environment is reported, not refused.
+- Record the reference hardware: machine type, CPU model and instruction-set
+  flags, OS, OpenCV build-information hash and thread count. Rounding in
+  OpenCV can differ across these. They explain value differences; they are
+  not part of the recipe ID.
 - Canonical JSON: sorted keys, no spaces, UTF-8, finite floats only. That is
   enough for one producer. RFC 8785 is the standard if needed later.
 
@@ -135,12 +144,17 @@ SLSA v1 spec before writing code (S5).
 ```
 
 - **Recipe ID** = SHA-256 of `buildDefinition`. Known before any build.
+- `runDetails` holds the reference hardware and software. It is excluded from
+  the recipe ID, so the same recipe built on other hardware keeps its identity.
 - **Output digest** = SHA-256 over the sorted lines `path\tsha256` of the
-  rebuilt files. Recorded on the first build. Checked on every later build.
+  reference build. An equal digest means an identical rebuild. A different
+  digest triggers the value report in 4.7.
 
 ### 4.5 Workflow
 
-All data commands run outside training, on any CPU machine.
+Data commands run on CPU by default, outside training: a workstation or a
+small CPU VM. The one exception is augmentation built for one specific
+training or inference run. It runs on that run's VM, before the job starts.
 
 ```text
 author   conf/dataset/<name>.yaml                 (Hydra: parent, ops, seed)
@@ -151,16 +165,61 @@ replay   rebuild from certificate into a scratch directory, verify digest
 
 On the GPU VM, before training:
 
-1. Copy the Sources named in the certificate (they are immutable).
-2. `replay` the recipe on the VM's CPUs. Verify the output digest. Stop on
-   mismatch.
+1. Copy the Sources named in the certificate. Check each against its
+   SHA-256, whether it is published or external.
+2. `replay` the recipe on the VM's CPUs. Write the value report (4.7) and
+   log it to MLflow. Stop only if item sets or annotations differ, or if
+   image differences exceed a tolerance set in Hydra.
 3. Train. MLflow logs the certificate as an artifact. It logs the recipe ID
    as the dataset digest with `MetaDataset(digest=…)`. Runs are then
    searchable by `datasets.digest`.
 
 Nothing augmented is uploaded or kept.
 
-### 4.6 Inference-made data (D11)
+### 4.6 Value report instead of byte identity
+
+The variant images are not stored, so differences cannot be measured
+against them. The reference build stores a small **fingerprint** per item
+instead, in a sidecar file next to the certificate:
+
+| Fingerprint field | Size | Used for |
+| --- | --- | --- |
+| item ID and SHA-256 | ~100 B | exact-match check |
+| final annotations (boxes, classes, masks as RLE) | small | exact box and label deltas |
+| per-channel mean, std, min, max | ~50 B | quick drift summary |
+| 16 × 16 grayscale thumbnail | 256 B | mean absolute error and PSNR estimate |
+| applied parameters (`save_applied_params`) | ~200 B | shows which sampled values changed |
+
+For COCO-scale sets this is kilobytes per thousand images. It is not a copy
+of the variant.
+
+A rebuild then reports, per item and in total: identical or not; largest
+box-coordinate change; label changes; thumbnail mean absolute error and
+PSNR; changed applied parameters; and any software or hardware differences
+from the reference. This tells the user how different the data is, not
+just that it differs.
+
+### 4.7 Recipe depth and "squash"
+
+A recipe's parent can be another recipe. That forms a chain:
+`COCO → r1 (remove 40 items) → r2 (augment) → r3 (add 200 items)`.
+Rebuilding r3 means replaying r1, r2 and r3 in order.
+
+"One recipe level" meant forbidding chains. That is the wrong rule. Keep
+chains for authoring, because each step's diff stays small and readable.
+Then **squash for replay**, much like a Git squash:
+
+- `certify` resolves the chain into one flat build plan: Source plus every
+  step in order. The plan is stored in the certificate.
+- Each step keeps its own seed and parameters. The steps are listed, not
+  merged, because augmenting twice is not one augmentation.
+- Item adds and removes resolve to one final item list.
+- The certificate lists every ancestor recipe ID, so lineage survives.
+- Git keeps every recipe file. Nothing is lost; only the replay is flattened.
+
+Replay then runs one pass over the plan, without reading the ancestors.
+
+### 4.8 Inference-made data (D11)
 
 Do not replay inference. Publish its predictions as a new immutable
 **Source**. Put the MLflow model URI (`models:/name/version`) and the
@@ -171,12 +230,14 @@ any other Source.
 
 | Risk | Why it matters | Mitigation |
 | --- | --- | --- |
-| Replay is not byte-identical | OpenCV may round differently on other CPU types or builds. Then the digest check fails. | Replay only inside the pinned training image. Run a two-machine test first: two VM types, same certificate, compare digests. If they differ, record the reference machine type in the certificate. |
-| Sources can disappear | Retention is "Unlocked" with a retain-until date. After it, objects can be deleted. A recipe is only as durable as its Sources. | Set retention far longer than any experiment's life, or lock a bucket retention policy. Storage is not a constraint. |
-| Replay costs GPU-VM time | Augmentation runs on CPU while the GPU waits. | Use the VM's CPUs in parallel. If too slow, replay on a cheap CPU VM into a scratch prefix with a short lifecycle rule. That is a cache, not a record. |
+| Replay is not byte-identical | OpenCV may round differently on other CPU types or builds. | Accepted. Hardware is recorded; the value report (4.6) shows the size of the difference. Run a two-machine test once to learn typical values. |
+| Project Sources can disappear | Retention is "Unlocked" with a retain-until date. A recipe is only as durable as its Sources. | Retain project Sources as long as their recipes matter. Storage is not a constraint. |
+| External Sources can move or change | Community hosts change URLs or rehost files. | The recorded SHA-256 detects any change. Point the reference at a mirror if a URL dies; the checksum still proves it is the same data. |
+| Fingerprints are approximate | A 16 × 16 thumbnail misses fine detail. | It is a drift signal, not proof. Exact checks still use SHA-256 and full annotations. |
+| Replay costs GPU-VM time | Only when augmenting for one specific run. | Default data work runs on CPU machines. On a GPU VM, use all CPU cores before training starts. |
 | Custom code to maintain | One user, no community fixes. | Keep it small: about 300–500 lines (estimate). Use standard formats: in-toto shape, canonical JSON, Albumentations `to_dict`. Test with the two-machine check and an add/remove/augment round trip. |
 | Albumentations 2.0.8 is frozen | No bug fixes. | Pin it. Freezing helps replay. The certificate pins the version, so a change is visible. |
-| Recipe chains get long | Replay cost grows with depth. | Allow at most one recipe level on top of a Source. To go deeper, materialize and publish a new Source. |
+| Recipe chains get long | Replay would re-run every ancestor. | Squash for replay (4.7). Authoring chains stay as long as needed. |
 | Hand-edited JSON drifts from Hydra | Two sources of truth. | Recipes are authored only in Hydra. `certify` writes the JSON. Never edit it. |
 
 ## 6. Size against today
@@ -215,10 +276,14 @@ any other Source.
 
 ## 9. Decisions for the owner
 
-1. Where does replay run: on the GPU VM (simplest), or a CPU VM with a
-   short-lived scratch cache (faster GPU start)?
-2. Source retention: how long must raw Sources outlive their recipes?
-3. Recipe depth: allow only one recipe level on a Source? This keeps replay short.
+1. Image tolerance that stops a rebuild: for example thumbnail PSNR below a
+   set value. It would be a Hydra setting. Propose a value after the
+   two-machine test.
+2. Thumbnail size: 16 × 16 is a guess. Larger gives better estimates at
+   still-tiny cost.
+
+Settled this session: CPU by default; no byte identity; hardware recorded;
+community datasets referenced, not retained; chains allowed, squashed for replay.
 
 ## 10. Sources
 
