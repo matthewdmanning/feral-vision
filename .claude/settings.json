@@ -35,7 +35,26 @@
     "computer-use": "user-invocable-only",
     "frontend-design:frontend-design": "user-invocable-only",
     "dataviz": "user-invocable-only",
-    "import-memory": "user-invocable-only"
+    "import-memory": "user-invocable-only",
+    "new-terraform-provider": "off",
+    "provider-actions": "off",
+    "provider-configuration": "off",
+    "provider-docs": "off",
+    "provider-ephemeral-resources": "off",
+    "provider-framework-migration": "off",
+    "provider-resources": "off",
+    "provider-test-patterns": "off",
+    "run-acceptance-tests": "off",
+    "aws-ami-builder": "off",
+    "azure-image-builder": "off",
+    "azure-verified-modules": "off",
+    "windows-builder": "off",
+    "push-to-registry": "off",
+    "terraform-stacks": "off",
+    "terraform-policy": "off",
+    "terraform-search-import": "off",
+    "refactor-module": "off",
+    "agent-doc-path-audit:agent-doc-path-audit": "off"
   },
   "permissions": {
     "deny": [
