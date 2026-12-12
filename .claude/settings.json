@@ -37,6 +37,44 @@
       "mcp__codegraph__*"
     ]
   },
+  "deniedMcpServers": [
+    {
+      "serverUrl": "https://mcp.slack.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.figma.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.linear.app/*"
+    },
+    {
+      "serverUrl": "https://mcp.asana.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.atlassian.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.notion.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.intercom.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.monday.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.clickup.com/*"
+    },
+    {
+      "serverName": "Indeed"
+    },
+    {
+      "serverName": "Gmail"
+    },
+    {
+      "serverName": "Google Calendar"
+    }
+  ],
   "hooks": {
     "PreToolUse": [
       {
