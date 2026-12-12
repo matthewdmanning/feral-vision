@@ -1,7 +1,7 @@
 # Handoff: augmentation replay experiment
 
 Date: 2026-12-12
-Branch: `dev/busy-johnson-48tqx0` (pushed). Last commit: `8702f9a` (work in progress).
+Branch: `dev/busy-johnson-48tqx0` (pushed). Probe commit: `e60d44e`.
 State: the broad experiment was stopped by the owner before its first run finished.
 No results exist for it yet.
 
@@ -70,7 +70,7 @@ augmentations. Run more recipes and more images."
 
 ### Harness
 
-`tools/replay_probe/replay_probe.py` (committed in `8702f9a`):
+`tools/replay_probe/replay_probe.py` (committed in `e60d44e`):
 
 - Runs every 2D Albumentations transform **alone** with `p=1`
   (`single_<Name>` recipes). 25 transforms are skipped in `SKIP` because they
