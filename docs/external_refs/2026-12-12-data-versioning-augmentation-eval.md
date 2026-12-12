@@ -1,280 +1,233 @@
-# Data versioning and augmentation tracking: reassessment
+# Data versioning and augmentation: recipe-first reassessment
 
-Date: 2026-12-12. Scope: research and recommendation only. No code changed.
+Date: 2026-12-12. Scope: research and design recommendation. No code changed.
 This replaces the data-tracking parts (sections 5.2, 6.2 and step 5 of
-section 8) of `2026-12-12-mlops-stack-adversarial-eval.md`. That review
-treated data tracking as "freeze a folder". It missed the data lifecycle
-in `docs/data_flow_audit/instructions.md`.
+section 8) of `2026-12-12-mlops-stack-adversarial-eval.md`. It also replaces
+the earlier version of this file (see Git history), which kept DVC.
 
 ## 1. Verdict
 
-- **Keep DVC, but use different parts of it.** The project uses the
-  weakest part (`dvc add` into an opaque cache) and wraps it in 782 lines.
-  It skips the parts that fit: version-aware GCS imports, `dvc.yaml` stages,
-  `matrix` variants, `dvc.lock` and `dvc params diff`.
-- Used that way, DVC covers versioning and augmentation lineage. Git is the
-  free, shared catalogue. No server is needed.
-- **The runner-up is DataChain.** It has better lineage and agent-ready docs.
-  Its shared catalogue needs the paid DataChain Studio. That is lock-in for
-  any team of more than one person.
-- **Comparing augmentation experiments does not work today, with any tool.**
-  Cloud training runs no validation. The best checkpoint is picked by
-  training loss on the augmented data itself. A fixed, unaugmented
-  evaluation dataset must come first. See F1.
-- Training stays on the GPU VM. No data tool runs there. The VM copies
-  files listed in a DVC record and checks them.
+- **Yes. A small recipe ledger is more effective here than DVC, DataChain
+  or lakeFS.** All three identify a dataset by a *snapshot of its output
+  files*. The requirement is the opposite: identify a dataset by the *exact
+  recipe that rebuilds it*, and do not keep the output.
+- Do not build a "Git for data". Use Git itself for history, diff, tags and
+  branches. The custom part is only:
+  1. a recipe schema, written as Hydra config;
+  2. a canonical hash, the **certificate**;
+  3. a replayer that rebuilds a dataset from its recipe;
+  4. a verifier that checks the rebuilt files against the certificate.
+- Raw sources are stored once, immutable, with the existing publisher.
+  Augmented variants are never stored. They are rebuilt before training and
+  checked against the certificate's output digest.
+- **Remove DVC.** It is 42 direct dependencies (including Celery and a
+  telemetry client) for a model that does not fit. Its 782-line wrapper goes too.
+- **Still the blocker:** cloud training has no fixed validation set (F1).
+  No versioning design makes two augmentation experiments comparable until
+  that is fixed.
 
 ## 2. Requirements
 
-From the user, this session and `docs/data_flow_audit/instructions.md`:
-
-| ID | Requirement |
-| --- | --- |
-| D1 | Each dataset has a unique, one-to-one identity. |
-| D2 | Root sources can be located from the identity. |
-| D3 | Lineage: one link to the parent dataset. |
-| D4 | Lineage: the changes applied to each item. |
-| D5 | Data made by model inference records the model's identity. |
-| D6 | Data lives in GCS. Training VMs are ephemeral and always copy data in. |
-| D7 | The records travel with staged data. MLflow records which data trained a model. |
-| D8 | Two augmentation experiments and their models are easy to compare. |
-| D9 | Git-like version control: history, diff, tags. |
-| D10 | Versioning and augmentation run apart from training. Training uses a GPU. |
-| D11 | Free. No vendor lock-in. One package per function. |
-| D12 | Documentation an agent can follow without drifting into cookbook patterns. |
-
-## 3. What the repository does today
-
-| Lifecycle step | Current mechanism | Gap |
+| ID | Requirement | Source |
 | --- | --- | --- |
-| Acquire and register | `publish_dataset_artifact` writes immutable GCS objects and `dataset-artifact.json` | Not under version control. No DVC record. |
-| Register (DVC) | `register.sh` (`dvc add` + `dvc push`) and `dvc_vm_environ/` | No remote configured. Zero `.dvc` files in Git. |
-| Augment | `materialize_detection_variant.sh` calls `materialize_detection_variant` | Script imports a publisher that does not exist. Writes YOLO; preflight needs COCO. Per-item parameters not recorded. |
-| Parent link | `source_artifact_uri` plus recipe in the variant manifest | Planned in the broken script only. |
-| Stage to GPU | `gcloud` copy of payload + manifest; SHA-256 of the manifest checked | Files are not checked against the manifest. |
-| Record in MLflow | Manifest SHA-256 as a param, manifest as an artifact | Silent when missing. Not a searchable MLflow dataset. |
-| Compare experiments | Not possible. See F1 | |
+| D1 | Each dataset has a unique, one-to-one identity. | data_flow_audit |
+| D2 | Root sources can be located from the identity. | data_flow_audit |
+| D3 | Lineage: one link to the parent, plus the change applied. | data_flow_audit |
+| D4 | The record is the exact recipe: seeds and package versions included, with a hashed certificate. | owner, this session |
+| D5 | The diff between versions is a recipe: augment, add items, remove items. | owner |
+| D6 | Do not save every augmented version. | owner |
+| D7 | One user. Storage cost is never a constraint. | owner |
+| D8 | MIT Albumentations 2.0.8 stays. No AlbumentationsX. | owner |
+| D9 | No GCS Object Versioning. | owner |
+| D10 | Training is separate and runs on the GPU. MLflow records which data trained a model. | owner |
+| D11 | Inference-made data records the model's identity. | data_flow_audit |
+| D12 | Free, no lock-in, one tool per function, agent-readable. | owner |
 
-## 4. Failure modes found in this pass
+## 3. Why the packages miss
 
-| # | Sev | Failure mode | Evidence |
-| --- | --- | --- | --- |
-| F1 | **H** | Cloud training runs no validation. `run_outputs.train` calls `trainer.fit(train_loader)` with no validation set. The checkpoint monitor falls back to `train_loss`. Variants A and B are then scored on different, augmented data. Their models cannot be compared. | `feral-vision/scripts/runs/run_outputs.py:193`; `src/sightkit_learn/training/trainer.py:267-272` |
-| F2 | **H** | `DataConfig.val_split` exists but nothing reads it. A split from an augmented variant would still be augmented, and would differ by variant. | `src/sightkit_learn/config/schema.py:26`; no other references |
-| F3 | H | DVC is used only through `dvc add`. Its remote is content-addressed and unreadable without DVC. So the project wrote `dvc_vm_environ` (782 lines) to stage data on VMs. DVC's version-aware GCS mode avoids this. | `dvc_vm_environ/workflow.py`; DVC import-url docs (S1) |
-| F4 | H | Per-item augmentation parameters are lost. Only the recipe and a base seed are kept. The pinned Albumentations 2.0.8 can record them (`save_applied_params=True`). | `augmentations.py:560-620`; 2.0.8 wheel `core/composition.py:116` |
-| F5 | M | The augmentation library is frozen. MIT Albumentations ended at 2.0.8 (May 2025). Its successor, AlbumentationsX, is AGPL-3.0 (2.7.4 on PyPI). | PyPI; S7 |
-| F6 | M | The dataset bucket has Object Versioning off. DVC's version-aware mode on GCS requires it. | `docs/agents/data.md`; S2 |
-| F7 | M | Two augmentation code paths. `run_augment_stage` is image-only and ignores annotations. `materialize_detection_variant` handles boxes. | `augmentations.py:516-558` vs `560-622` |
-| F8 | M | Earlier agents followed DVC cookbook examples into wrong workflows. The user flagged infinite-loop risks. This is a documentation cost, not a tool defect. | `docs/data_flow_audit/instructions.md` |
-
-## 5. DVC capabilities, reassessed
-
-Checked against DVC 3.67.1 docs (S1–S4) and its wheel (S5).
-
-| Capability | Command or file | Used here? | Meets |
-| --- | --- | --- | --- |
-| Track a folder in Git | `dvc add` → `.dvc` with MD5 `.dir` hash | Wrapped, never committed | D1, D9 |
-| Track data in place in GCS, per-file generation | `dvc import-url --version-aware --no-download gs://…` records `relpath`, `etag`, `size`, `version_id` per file; nothing is copied to a remote | No | D2, D6 |
-| Write tracked outputs to GCS under readable paths | Remote options `version_aware` and `worktree` (in the 3.67.1 config schema) | No | D6 |
-| Parent link and recipe for derived data | `dvc.yaml` stage `deps` + `params` + `outs`; `dvc.lock` stores their hashes and values | No | D3 |
-| One stage per augmentation variant | `matrix:` stages, e.g. `augment@heavy` | No | D8 |
-| Track params from any YAML file | `params: - feral-vision/conf/augmentation/heavy.yaml:` (whole file) | No | D3, D11 (no second composer) |
-| Recipe diff between versions | `dvc params diff`, `git diff dvc.lock` | No | D8, D9 |
-| Rerun only what changed | `dvc repro` | No | D10 |
-| Import from another Git repo with a locked revision | `dvc import` records `repo.url` and `rev_lock` | No | D2, D3 |
-| Free-form metadata | `meta:` in `.dvc` files | `dvc_vm_environ` only | D5 |
-| DataChain datasets as dependencies | `dvc dataset add --dc NAME` | No | interop |
-| Experiments, Studio, model registry (`dvc exp`, GTO) | — | No | Not needed. MLflow owns runs and models |
-
-What DVC cannot do:
-
-- Per-item changes. It hashes files; it does not know what was done to them.
-  Write `applied_params.jsonl` as a stage output instead (F4).
-- A queryable catalogue. Lineage lives in Git history and `dvc.lock`. Answer
-  questions with `git log`, `dvc params diff` and MLflow search.
-- Training metrics. GPU training happens elsewhere. MLflow holds them.
-
-DVC failure modes that remain:
-
-- **Agent docs.** Fix with a short project command contract: the eight
-  commands in section 8, and nothing else. Forbid `dvc exp`, Hydra
-  composition and Studio.
-- **Maintenance.** Last release 3.67.1 on 2026-03-31. The repository is
-  moving to the lakeFS organisation (S6). Pin it. The records are plain
-  YAML, so leaving DVC later loses no data.
-- **Git coupling.** Records mean nothing until committed. Cloud Build
-  publication must commit, or hand the record back to a human to commit.
-- **Bucket versioning.** Version-aware mode needs Object Versioning on (F6).
-  Objects here are never overwritten, so it adds little cost.
-
-## 6. Alternatives
-
-### 6.1 Discovery and quick filter
-
-Versions from PyPI, read 2026-12-12.
-
-| Tool | Latest | Decision |
-| --- | --- | --- |
-| DVC | 3.67.1, Apache-2.0 | **Survivor** |
-| DataChain | 0.63.3 (2026-12-09), Apache-2.0 | **Survivor** |
-| lakeFS | server; SDK 1.88.0 lists BUSL-1.1 on PyPI | **Survivor**, licence to confirm |
-| Manifest + MLflow lineage runs | project code | **Survivor** (the previous recommendation) |
-| Oxen | `oxenai` 0.70.2 | Discard. Self-hosted server stores data on its own disk; its release notes say S3 is not yet in open source. Fails D6 |
-| git-annex | 10.20261208, AGPL | Discard. No pipeline lineage. GCS only through add-ons. Docs harder than DVC's |
-| Git LFS | — | Discard. Needs an LFS host; not GCS. No lineage |
-| Hugging Face Hub / Xet | `hf-xet` 1.8.2 | Discard. Hosted by one vendor |
-| Pachyderm | SDK 2.12.2 (2025-01) | Discard. Kubernetes; stale |
-| Quilt | 8.1.0 | Discard. S3-first |
-| Dolt, Delta Lake, Lance | — | Discard. Table formats, not image folders |
-| ClearML Data, W&B Artifacts | — | Discard. SSPL server or paid SaaS |
-| FiftyOne | 1.22.1, Apache | Not a versioner. Kept as an optional viewer (section 7) |
-
-### 6.2 Survivors compared
-
-✔ meets, ◐ partly, ✘ fails.
-
-| Need | DVC (re-scoped) | DataChain | lakeFS | Manifest + MLflow |
+| Need | DVC | DataChain | lakeFS | Recipe ledger |
 | --- | --- | --- | --- | --- |
-| D1 identity | ✔ `.dir` MD5 + stage name | ✔ `name@version` | ✔ commit ID | ✔ manifest SHA-256 |
-| D2 root sources | ✔ URL + generation per file | ✔ `File.source/path/version/etag` | ✔ zero-copy import | ◐ free-text fields |
-| D3 parent link | ✔ `dvc.lock` deps | ✔ recorded automatically | ◐ commit metadata by hand | ◐ tags by convention |
-| D4 per-item changes | ◐ extra output file | ✔ columns on each row | ✘ | ◐ extra artifact |
-| D5 inference model | ◐ `meta:` | ✔ column | ◐ metadata | ◐ field |
-| D6 data in GCS, no copies | ✔ with version-aware mode | ✔ indexes in place | ✔ | ✔ |
-| D7 GPU VM needs no tool | ✔ read YAML, `gcloud` copy by generation | ✔ export a file list | ✘ needs `lakectl` or S3 gateway | ✔ |
-| D9 history, diff, tags | ✔ Git | ◐ immutable versions; script/dependency diffs; no branches | ✔ branches, merge, diff | ✘ |
-| Shared catalogue, free | ✔ Git | ✘ local SQLite; sharing needs paid Studio | ✔ but runs a server + database | ✔ on the MLflow server |
-| D11 free, no lock-in | ✔ | ◐ fine for one user; lock-in for teams | ◐ licence conflict to resolve | ✔ |
-| D12 agent docs | ✘ cookbook-heavy; needs a contract | ✔ ships agent docs and skills | ◐ | n/a (own code) |
-| Health | ◐ slowing releases | ✔ very active, but 0.x and changing | ✔ active | own code |
-| Running cost | none | none (one user) | always-on server + Postgres | none extra |
+| Identity from recipe, not output (D4, D6) | ✘ hashes outputs; recipe only as `params` | ◐ stores the producing script and dependencies; identity is the saved version | ✘ commits snapshot files | ✔ by design |
+| Seeds and package versions in the certificate (D4) | ◐ only as a hash of `uv.lock` listed as a dependency | ✘ not captured as data (not found in docs read) | ✘ | ✔ explicit |
+| Item-level add/remove as the diff (D5) | ✘ folder snapshots | ◐ via filters in code | ◐ file diffs | ✔ explicit ops |
+| Works without object versioning (D9) | ✔ with cached copies; ✘ in place | ✔ only if objects are never overwritten | ✔ | ✔ sources are immutable |
+| Stores no variants (D6) | ◐ `cache: false` outputs | ◐ if `map` writes no files | ✘ | ✔ |
+| Weight | 42 direct deps; `dvc-gs` adds `gcsfs` | 38 direct deps, including `litellm`, `huggingface_hub`, Azure and S3 clients | server + database | stdlib + existing deps |
+| Agent docs | poor (owner) | good | fair | one schema page we write |
+| One user (D7) | fine | fine; its paid shared registry is not needed | overkill | fine |
 
-### 6.3 Reading the table
+Counts are the non-optional `requires_dist` entries on PyPI, 2026-12-12.
+lakeFS is out: a server and a database to store snapshots we do not want.
 
-- **DVC** loses only on docs and release pace. Both are manageable. It is
-  the only option with free Git versioning *and* a free shared catalogue.
-- **DataChain** fits the lineage requirements best. Its catalogue is a local
-  SQLite file. Cloud Build and other ephemeral workers would have to fetch,
-  lock and return that file on each job. The shared registry is a paid
-  Studio feature. Choose it only if one person runs all data work.
-- **lakeFS** is the strongest "Git for data". It costs an always-on server
-  and database for a small project. The PyPI listing for its Python SDK
-  says BUSL-1.1, while its docs say Apache-2.0 (S8). Resolve that before use.
-- **Manifest + MLflow** is not version control. It fails D9.
+The deciding point: DVC and DataChain *can* be bent to store recipes. Then
+you carry a large package while using little of it. The recipe, the
+certificate and the replay check still have to be written by hand.
+
+## 4. The recipe ledger
+
+### 4.1 Objects
+
+| Object | What it is | Where it lives | Identity |
+| --- | --- | --- | --- |
+| **Source** | A published, immutable root dataset: raw acquisition, or inference output | GCS prefix + `dataset-artifact.json` (existing publisher) | SHA-256 of the manifest |
+| **Recipe** | Parent + ordered ops + seed + pinned environment | Hydra YAML under `feral-vision/conf/dataset/`, resolved and committed as JSON | SHA-256 of canonical JSON = **recipe ID** |
+| **Certificate** | Recipe ID + expected output digest + build environment | `data/certificates/<recipe-id>.json` in Git | its own SHA-256 |
+
+### 4.2 Recipe operations (the diff)
+
+| Op | Fields | Notes |
+| --- | --- | --- |
+| `add` | `source`: Source ID; `items`: list of relative paths, or `all` | Pulls items from another immutable Source |
+| `remove` | `items`: list of item IDs | Item ID = relative path; its SHA-256 is checked |
+| `augment` | `pipeline`: Albumentations `to_dict()` output; `bbox_params`; `seed`; `per_item: true` | Replaces items with augmented copies |
+| `map_labels` | `mapping`: class ID map | e.g. COCO → cat / not-cat |
+| `convert` | `format`: `coco` or `yolo` | Fixes the YOLO/COCO split (F7) |
+
+A recipe has exactly one parent: a Source or another recipe ID. A version
+diff is therefore "parent + these ops". `git diff` shows it as text.
+A `diff A B` command resolves both chains. It reports items added, items
+removed, op parameters changed and package versions changed.
+
+### 4.3 Determinism rules
+
+- **Per-item seeds, not per-position.** Seed each item with
+  `sha256(recipe_seed ‖ item_id)`. The current code uses `seed + index` over a
+  sorted file list (`augmentations.py:600`). Adding one image there shifts
+  every later image's augmentation. The diff would stop being local (F3).
+- Serialize pipelines with Albumentations `to_dict()`. Store that, not the
+  hand-written op list. `A.from_dict()` rebuilds it (S4).
+- Record `save_applied_params=True` output during the reference build. Store
+  its digest in the certificate, not the full list. This is a check, not data.
+- Pin the environment: training image digest, `uv.lock` SHA-256, Python
+  version, and installed versions of `albumentations`, `opencv-python`,
+  `numpy`, `pycocotools`. Replay refuses a different environment.
+- Canonical JSON: sorted keys, no spaces, UTF-8, finite floats only. That is
+  enough for one producer. RFC 8785 is the standard if needed later.
+
+### 4.4 Certificate format
+
+Use the public in-toto Statement / SLSA provenance shape. It is a well
+known JSON layout, so agents and tools already understand it. Do not sign it
+and do not add the `in-toto` package. Verify the field names against the
+SLSA v1 spec before writing code (S5).
+
+```json
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [{"name": "dataset/cat-vs-not-cat-heavy",
+               "digest": {"sha256": "<output tree digest>"}}],
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "feral-vision/dataset-recipe/v1",
+      "externalParameters": {"recipe": {"...": "resolved recipe"}},
+      "resolvedDependencies": [
+        {"uri": "gs://BUCKET/datasets/coco/raw/dataset-artifact.json",
+         "digest": {"sha256": "<source manifest>"}},
+        {"uri": "oci://REGISTRY/training@sha256:<image>"},
+        {"uri": "file:uv.lock", "digest": {"sha256": "<lock>"}},
+        {"uri": "git+https://github.com/OWNER/feral-vision@<commit>"}
+      ]
+    },
+    "runDetails": {"builder": {"id": "feral-vision/dataset-replay/v1"}}
+  }
+}
+```
+
+- **Recipe ID** = SHA-256 of `buildDefinition`. Known before any build.
+- **Output digest** = SHA-256 over the sorted lines `path\tsha256` of the
+  rebuilt files. Recorded on the first build. Checked on every later build.
+
+### 4.5 Workflow
+
+All data commands run outside training, on any CPU machine.
+
+```text
+author   conf/dataset/<name>.yaml                 (Hydra: parent, ops, seed)
+certify  build once, write certificate, git commit + tag data/<name>/<n>
+diff     compare two recipe IDs
+replay   rebuild from certificate into a scratch directory, verify digest
+```
+
+On the GPU VM, before training:
+
+1. Copy the Sources named in the certificate (they are immutable).
+2. `replay` the recipe on the VM's CPUs. Verify the output digest. Stop on
+   mismatch.
+3. Train. MLflow logs the certificate as an artifact. It logs the recipe ID
+   as the dataset digest with `MetaDataset(digest=…)`. Runs are then
+   searchable by `datasets.digest`.
+
+Nothing augmented is uploaded or kept.
+
+### 4.6 Inference-made data (D11)
+
+Do not replay inference. Publish its predictions as a new immutable
+**Source**. Put the MLflow model URI (`models:/name/version`) and the
+inference config in that Source's manifest. Recipes then build on it like
+any other Source.
+
+## 5. Adversarial review of the ledger
+
+| Risk | Why it matters | Mitigation |
+| --- | --- | --- |
+| Replay is not byte-identical | OpenCV may round differently on other CPU types or builds. Then the digest check fails. | Replay only inside the pinned training image. Run a two-machine test first: two VM types, same certificate, compare digests. If they differ, record the reference machine type in the certificate. |
+| Sources can disappear | Retention is "Unlocked" with a retain-until date. After it, objects can be deleted. A recipe is only as durable as its Sources. | Set retention far longer than any experiment's life, or lock a bucket retention policy. Storage is not a constraint. |
+| Replay costs GPU-VM time | Augmentation runs on CPU while the GPU waits. | Use the VM's CPUs in parallel. If too slow, replay on a cheap CPU VM into a scratch prefix with a short lifecycle rule. That is a cache, not a record. |
+| Custom code to maintain | One user, no community fixes. | Keep it small: about 300–500 lines (estimate). Use standard formats: in-toto shape, canonical JSON, Albumentations `to_dict`. Test with the two-machine check and an add/remove/augment round trip. |
+| Albumentations 2.0.8 is frozen | No bug fixes. | Pin it. Freezing helps replay. The certificate pins the version, so a change is visible. |
+| Recipe chains get long | Replay cost grows with depth. | Allow at most one recipe level on top of a Source. To go deeper, materialize and publish a new Source. |
+| Hand-edited JSON drifts from Hydra | Two sources of truth. | Recipes are authored only in Hydra. `certify` writes the JSON. Never edit it. |
+
+## 6. Size against today
+
+| Today | Lines (approx.) | After |
+| --- | --- | --- |
+| `dvc_vm_environ/` (code, docs, tests) | 1,554 | removed |
+| `register.sh`, DVC image build files, `test_dvc_registration.py` | ~500 | removed |
+| `dvc`, `dvc-gs` dependencies | 42 + 2 direct deps | removed |
+| `materialize_detection_variant.sh` (broken) | 100 | replaced by `replay` |
+| Recipe ledger | — | ~300–500 new (estimate) |
+| Existing publisher, manifest | kept | used for Sources |
 
 ## 7. Comparing two augmentation experiments and their models
 
-The tool does not fix this. The experiment design must allow it first.
+1. **Fix validation first (F1, F2).** Publish one unaugmented evaluation
+   Source. Every training run validates on it. Pick checkpoints on its metric.
+2. Write two recipes that differ only in the `augment` op. `diff` shows exactly that.
+3. Train each. MLflow logs recipe ID, certificate, augmentation parameters
+   and the evaluation Source ID.
+4. Compare in the MLflow compare view. Recipes: `diff`. Samples: the existing
+   `write_augmentation_preview_html`. Predictions, optional: FiftyOne, already
+   installed, as a viewer only.
 
-1. **Hold one evaluation dataset fixed.** Register an unaugmented split once,
-   with its own DVC record. Every training run validates on it (F1, F2).
-   Never derive it from a variant.
-2. **One DVC stage per variant.** `augment@<name>` reads the raw import and
-   the variant's Hydra YAML. It writes the variant and `applied_params.jsonl`.
-3. **Train each variant on the GPU.** The training run logs to MLflow:
-   - the variant's `dvc.lock` entry as an artifact;
-   - the variant's output MD5 as an MLflow dataset (`log_input`) with the
-     training context, and the evaluation set with an evaluation context;
-   - the augmentation recipe as params (`augmentation.name`, each op);
-   - the Git commit as a tag.
-4. **Compare.**
-   - Recipes: `dvc params diff` between the two variants.
-   - Samples: the existing `write_augmentation_preview_html`.
-   - Metrics: MLflow compare view on the two runs. All metrics come from the
-     same evaluation set.
-   - Predictions, optional: FiftyOne is already a dependency. It can show both
-     models' detections on the same evaluation images. Treat it as a viewer
-     only, not a record.
+## 8. Findings carried forward
 
-## 8. Proposed DVC contract (the only commands agents may use)
+| # | Sev | Finding | Evidence |
+| --- | --- | --- | --- |
+| F1 | **H** | Cloud training runs no validation. Checkpoints are chosen by training loss on augmented data. | `run_outputs.py:193`; `trainer.py:267-272` |
+| F2 | **H** | `DataConfig.val_split` is declared and never read. | `config/schema.py:26` |
+| F3 | H | Seeds are `seed + index` over a sorted list. Adding or removing one item changes every later item. | `augmentations.py:600` |
+| F4 | M | Per-item applied parameters are not recorded. 2.0.8 supports `save_applied_params`. | 2.0.8 wheel `core/composition.py:116` |
+| F5 | M | Two augmentation paths; `run_augment_stage` ignores annotations. | `augmentations.py:516-558` vs `560-622` |
+| F6 | M | `materialize_detection_variant.sh` imports a missing publisher and writes YOLO where preflight needs COCO. | `docs/agents/data.md` |
+| F7 | L | DVC sends usage analytics by default through `iterative-telemetry`. Moot if DVC is removed. | DVC `requires_dist` on PyPI |
 
-```bash
-# once: version-aware remote on the dataset bucket (needs Object Versioning on)
-dvc remote add -d datasets gs://BUCKET/dvc
-dvc remote modify datasets version_aware true
-dvc remote modify datasets worktree true      # verify on a trial bucket first
+## 9. Decisions for the owner
 
-# register a raw root source in place, per-file generations recorded
-dvc import-url --version-aware --no-download gs://BUCKET/raw/<source> data/raw/<source>
+1. Where does replay run: on the GPU VM (simplest), or a CPU VM with a
+   short-lived scratch cache (faster GPU start)?
+2. Source retention: how long must raw Sources outlive their recipes?
+3. Recipe depth: allow only one recipe level on a Source? This keeps replay short.
 
-# augment every variant; dvc.lock records parent hash + recipe + outputs
-dvc repro augment            # matrix stage: augment@<variant>
-
-# publish variant outputs; commit records; tag
-dvc push
-git add dvc.yaml dvc.lock data/raw/*.dvc && git commit -m "data: <variant>"
-git tag data/<variant>/v1
-
-# compare recipes
-dvc params diff data/<a>/v1 data/<b>/v1
-```
-
-Sketch of the stage. Hydra composes; DVC only tracks the file. The
-`cmd` needs a Hydra entrypoint that knows `feral-vision/conf/` and calls
-the annotation-aware path; today's `main` has neither (F7).
-
-```yaml
-stages:
-  augment:
-    matrix:
-      variant: [standard, coco_animals_detection_augmented]
-    cmd: python -m sightkit_learn.data.augmentations augmentation=${item.variant}
-    deps:
-      - data/raw/coco-animals
-      - src/sightkit_learn/data/augmentations.py
-    params:
-      - feral-vision/conf/augmentation/${item.variant}.yaml:
-    outs:
-      - data/variants/${item.variant}
-```
-
-The GPU VM reads the record and copies each file by generation with
-`gcloud storage cp gs://BUCKET/<path>#<generation>`. It checks each MD5,
-then trains. The image does not need DVC.
-
-Unverified, test on a trial bucket before adoption:
-
-- `worktree` remote behaviour on GCS for stage outputs, and whether their
-  records list per-file generations.
-- `${item…}` interpolation inside a `params` file path.
-- Versioning cost on the dataset bucket with the retention lock in place.
-
-## 9. What changes against the previous recommendation
-
-| Item | Before | Now |
-| --- | --- | --- |
-| DVC | Remove | Keep; replace `dvc_vm_environ`, `register.sh` and the custom manifest with plain DVC records |
-| Data record on the GPU VM | `dataset-artifact.json` | The DVC record (`.dvc` or `dvc.lock` entry) |
-| Augmentation lineage | Manifest fields | `dvc.lock` + `applied_params.jsonl` |
-| MLflow | Dataset digest = manifest SHA-256 | Dataset digest = DVC output MD5; record logged as an artifact |
-| New prerequisite | — | Fixed evaluation dataset and validation in cloud training |
-| Unchanged | Hydra as sole control point; one MLflow server; no pipeline framework for training | same |
-
-## 10. Decisions for the owner
-
-1. Turn on Object Versioning for the dataset bucket? DVC's version-aware
-   mode needs it. Terraform owns the bucket.
-2. Does more than one person run data work? If not, DataChain becomes a
-   strong alternative to DVC.
-3. Augmentation library: stay on the frozen MIT Albumentations 2.0.8, or
-   plan a move to Kornia (Apache-2.0, 0.9.2) or torchvision v2 (BSD)?
-   Kornia records sampled parameters for replay (S9). AlbumentationsX is AGPL.
-
-## 11. Sources
+## 10. Sources
 
 | # | Claim | Source |
 | --- | --- | --- |
-| S1 | `import-url --version-aware` records `version_id`, `etag`, `relpath` per file; pulls from source, pushes nothing | https://github.com/treeverse/dvc.org/blob/main/content/docs/command-reference/import-url.md |
-| S2 | GCS cloud versioning requires Object Versioning enabled | https://github.com/treeverse/dvc.org/blob/main/content/docs/user-guide/data-management/cloud-versioning.md |
-| S3 | `dvc.lock` records dep hashes and param values; `matrix` stages; params from custom files | https://github.com/treeverse/dvc.org/blob/main/content/docs/user-guide/project-structure/dvcyaml-files.md |
-| S4 | `dvc import` records `repo.url` and `rev_lock` | https://github.com/treeverse/dvc.org/blob/main/content/docs/command-reference/import.md |
-| S5 | `worktree`, `version_aware` remote options; `dvc dataset add --dc/--dvc/--url` | dvc 3.67.1 wheel from PyPI: `dvc/config_schema.py:126-128`, `dvc/commands/dataset.py` |
-| S6 | DVC repositories moving to Treeverse/lakeFS | https://dvc.org/blog/dvc-joins-lakefs-your-questions-answered/ |
-| S7 | MIT Albumentations ends at 2.0.8; AlbumentationsX is AGPL or commercial | https://albumentations.ai/blog/2025/01-albumentationsx-dual-licensing/ and https://albumentations.ai/docs/license/ |
-| S8 | lakeFS docs describe Apache-2.0 (older docs version) | https://docs.lakefs.io/v0.50/understand/licensing.html |
-| S9 | Kornia `AugmentationSequential` handles boxes and masks and records `_params` for replay | https://github.com/kornia/kornia/blob/main/docs/source/augmentation.container.rst |
-| S10 | DataChain: local SQLite dataset DB, immutable versions, automatic dependencies | https://github.com/datachain-ai/datachain/blob/main/README.md and `docs/guide/datasets.md` |
-| S11 | DataChain shared registry is a Studio (paid) feature | Third-party comparisons via web search; not confirmed by DataChain pricing |
-| S12 | Oxen open-source server lacks S3 storage | https://github.com/oxen-ai/oxen/releases |
-| S13 | Albumentations `save_applied_params` and `to_dict` | https://github.com/albumentations-team/albumentations/blob/main/_autodocs/api-reference/composition.md; confirmed in the 2.0.8 wheel |
+| S1 | Dependency counts for `dvc`, `dvc-gs`, `datachain` | PyPI JSON `requires_dist`, read 2026-12-12 |
+| S2 | DVC `dvc.lock` records dependency hashes and params; outputs are hashed | https://github.com/treeverse/dvc.org/blob/main/content/docs/user-guide/project-structure/dvcyaml-files.md |
+| S3 | DataChain records producing script and dependencies per version; local SQLite DB | https://github.com/datachain-ai/datachain/blob/main/README.md |
+| S4 | Albumentations `to_dict`/`from_dict`, `Compose(seed=…, save_applied_params=True)` | https://github.com/albumentations-team/albumentations/blob/main/_autodocs/api-reference/composition.md; confirmed in the 2.0.8 wheel |
+| S5 | in-toto Statement with SLSA provenance predicate (`buildDefinition`, `runDetails`) | https://slsa.dev/provenance/v1-rc2 and https://docs.docker.com/build/metadata/attestations/slsa-definitions/ |
+| S6 | MLflow `MetaDataset(source, name, digest, schema)`; search by `datasets.digest` | `docs/data_flow_audit/mlflow_dvc_findings.md`; https://mlflow.org/docs/latest/ml/search/search-runs/ |
+| S7 | MIT Albumentations ends at 2.0.8 | https://albumentations.ai/blog/2025/01-albumentationsx-dual-licensing/ |
