@@ -1,5 +1,7 @@
 # ML data versioning and experiment tracking: tool evaluation
 
+> Superseded by [2026-12-12-mlops-stack-adversarial-eval.md](2026-12-12-mlops-stack-adversarial-eval.md). This file did not read the repository; see its Section 9.
+
 Evidence file. Research date: December 2026. Versions come from PyPI JSON (read via curl). GitHub API access was blocked in this session, so commit activity was not checked. Release dates stand in for activity.
 
 ## 1. Verdict
