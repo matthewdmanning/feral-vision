@@ -4,6 +4,11 @@ Date: 2026-12-12. Tests the recipe-ledger design in
 `2026-12-12-data-versioning-augmentation-eval.md`. Harness:
 `tools/replay_probe/replay_probe.py` and `tools/replay_probe/compare.py`.
 
+**Extended by `2026-12-12-replay-sensitivity-results.md`**: every 2D
+transform, 64 images and 14 axes. Where the two disagree, that document wins.
+The harness and `compare.py` commands below have since changed; use the
+commands in that document.
+
 ## 1. Result
 
 - **Hardware barely matters.** Across CPU generations and across x86 and ARM,

@@ -105,11 +105,15 @@ removed, op parameters changed and package versions changed.
   its digest in the certificate, not the full list. This is a check, not data.
 - Pin the software: image digest, `uv.lock` SHA-256, Python version, and the
   installed versions of `albumentations`, `opencv-python`, `numpy`,
-  `pycocotools`. A different software environment is reported, not refused.
+  `simsimd`, `pycocotools`, plus the runtime `cv2` version. OpenCV, NumPy,
+  SimSIMD and OpenBLAS each dispatch on the CPU, so all four affect values.
+  A different software environment is reported; a different runtime OpenCV
+  version stops the replay (4.6).
 - Record the reference hardware: machine type, CPU model and instruction-set
-  flags, OS, OpenCV build-information hash and thread count. Rounding in
-  OpenCV can differ across these. They explain value differences; they are
-  not part of the recipe ID.
+  flags, OS, OpenCV build-information hash, and the OpenBLAS core type NumPy
+  selected. Rounding can differ across these. They explain value
+  differences; they are not part of the recipe ID. Thread count did not
+  change any output and need not be recorded.
 - Canonical JSON: sorted keys, no spaces, UTF-8, finite floats only. That is
   enough for one producer. RFC 8785 is the standard if needed later.
 
@@ -168,8 +172,7 @@ On the GPU VM, before training:
 1. Copy the Sources named in the certificate. Check each against its
    SHA-256, whether it is published or external.
 2. `replay` the recipe on the VM's CPUs. Write the value report (4.7) and
-   log it to MLflow. Stop only if item sets or annotations differ, or if
-   image differences exceed a tolerance set in Hydra.
+   log it to MLflow. Stop on the rule in 4.6; otherwise report and train.
 3. Train. MLflow logs the certificate as an artifact. It logs the recipe ID
    as the dataset digest with `MetaDataset(digest=…)`. Runs are then
    searchable by `datasets.digest`.
@@ -188,7 +191,8 @@ instead, in a sidecar file next to the certificate:
 | final annotations (boxes, classes, masks as RLE) | small | exact box and label deltas |
 | per-channel mean, std, min, max | ~50 B | quick drift summary |
 | 256-bin histogram per channel | ~1.5 KB | value-distribution drift |
-| applied parameters (`save_applied_params`) | ~200 B | shows which sampled values changed |
+| sampled scalar parameters (`save_applied_params`, scalars only) | ~200 B | exact-match check; these never changed across machines |
+| SHA-256 of computed parameter arrays (maps, patterns) | ~100 B | drift signal only; they differ in the last float32 bit |
 
 For COCO-scale sets this is kilobytes per thousand images. It is not a copy
 of the variant.
@@ -196,7 +200,17 @@ of the variant.
 A rebuild then reports, per item and in total: identical or not; largest
 box-coordinate change; mask pixels changed; label changes; histogram
 distance; changed applied parameters; and any software or hardware
-differences from the reference. The replay test showed thumbnails average
+differences from the reference. It also reports the share of differing
+pixels and the largest difference, measured against a reference rebuild when
+an audit needs them: `ShotNoise` and threshold-based stacks change a few
+pixels by up to 231 grey levels, which a histogram hides.
+
+**Stop rule** (from the sensitivity test,
+`2026-12-12-replay-sensitivity-results.md`): stop when the item set, labels
+or sampled scalar parameters differ, when the runtime OpenCV version differs,
+or when mask pixels changed exceed a tolerance set in Hydra (geometric
+resampling moved up to 4 mask pixels across CPUs). Otherwise report and
+continue. Pixel differences alone never stop a replay. The replay test showed thumbnails average
 away real differences, so they were dropped. Exact pixel differences need
 both full images: rebuild on the reference hardware for an audit. This tells the user how different the data is, not
 just that it differs.
@@ -232,7 +246,7 @@ any other Source.
 
 | Risk | Why it matters | Mitigation |
 | --- | --- | --- |
-| Replay is not byte-identical | OpenCV may round differently on other CPU types or builds. | Measured: at most ±1 grey level on ≤ 0.05 % of pixels across x86 generations and ARM64 (emulated). Hardware is recorded and reported, never refused. |
+| Replay is not byte-identical | OpenCV, OpenBLAS, SimSIMD and NumPy round differently on other CPU types or builds. | Measured over 97 recipes and 14 axes: 59 recipes identical everywhere; sampled parameters always identical; most changes ±1–8 grey levels. Threshold-based stacks and `ShotNoise` change ≤ 0.02 % of pixels by up to 231 levels. Hardware is recorded and reported, never refused. See `2026-12-12-replay-sensitivity-results.md`. |
 | Project Sources can disappear | Retention is "Unlocked" with a retain-until date. A recipe is only as durable as its Sources. | Retain project Sources as long as their recipes matter. Storage is not a constraint. |
 | External Sources can move or change | Community hosts change URLs or rehost files. | The recorded SHA-256 detects any change. Point the reference at a mirror if a URL dies; the checksum still proves it is the same data. |
 | Fingerprints are approximate | Histograms miss where pixels changed. | It is a drift signal, not proof. Exact checks still use SHA-256 and full annotations. |
@@ -281,8 +295,9 @@ any other Source.
 
 1. Which OpenCV to keep: `opencv-python-headless` 4.13 (required by
    Albumentations) or `opencv-python` 5.0. Pinning one is required.
-2. Stop rule. Proposed after the replay test: stop on differing item sets,
-   annotations or runtime OpenCV version; otherwise report and continue.
+2. Stop rule. Proposed after the sensitivity test (4.6): stop on differing
+   item sets, labels, sampled scalar parameters or runtime OpenCV version, or
+   mask changes above a Hydra tolerance; otherwise report and continue.
 
 Settled this session: CPU by default; no byte identity; hardware recorded;
 community datasets referenced, not retained; chains allowed, squashed for

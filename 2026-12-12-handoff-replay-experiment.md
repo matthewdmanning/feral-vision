@@ -2,8 +2,9 @@
 
 Date: 2026-12-12
 Branch: `dev/busy-johnson-48tqx0` (pushed). Last commit: `8702f9a` (work in progress).
-State: the broad experiment was stopped by the owner before its first run finished.
-No results exist for it yet.
+State: **done.** Results, analysis and design updates are in
+`docs/external_refs/2026-12-12-replay-sensitivity-results.md`. The text below
+is the original handoff, kept for reference.
 
 ## Read first
 
