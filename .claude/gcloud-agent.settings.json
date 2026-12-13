@@ -1,0 +1,17 @@
+{
+    "skillOverrides": {
+        "gcloud": "on",
+        "google-cloud-recipe-auth": "on",
+        "google-cloud-storage-basics": "on",
+        "google-cloud-storage-bucket-architect": "on",
+        "iam-helper-for-policy-management": "on",
+        "iam-helper-for-troubleshooting": "on",
+        "cloud-logging-configuration-basics": "on",
+        "cloud-build-basics": "on",
+        "compute-log-troubleshooting": "on",
+        "compute-on-demand-reservations": "on",
+        "compute-spot-capacity-advice": "on",
+        "compute-vm-creation": "on",
+        "google-cloud-storage-diagnostic": "on"
+    }
+}
