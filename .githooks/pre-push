@@ -1,0 +1,27 @@
+#!/bin/sh
+# Check everything this branch adds, over the same range CI sees. The
+# pre-commit and commit-msg hooks miss commits made elsewhere: merges,
+# cherry-picks, rebases with hooks off, or commits from another clone.
+#
+# Base defaults to origin/main; PUSH_BASE overrides it.
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+base="${PUSH_BASE:-origin/main}"
+if ! git rev-parse --verify --quiet "$base" >/dev/null; then
+  echo "pre-push: $base not found. Run \`git fetch origin main\`, or set PUSH_BASE." >&2
+  exit 1
+fi
+merge_base=$(git merge-base "$base" HEAD)
+
+# Commit messages on this branch.
+uv run --frozen cz check --rev-range "$merge_base..HEAD"
+
+# Ruff over Python files this branch changed; repository paths contain no spaces.
+py_files=$(git diff --name-only --diff-filter=ACMR "$merge_base" HEAD -- '*.py')
+[ -z "$py_files" ] && exit 0
+
+# shellcheck disable=SC2086
+uv run --frozen ruff check --force-exclude $py_files
+# shellcheck disable=SC2086
+uv run --frozen ruff format --check --force-exclude $py_files
