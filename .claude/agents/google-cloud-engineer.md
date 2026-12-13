@@ -29,6 +29,11 @@ Logging. Repository files stay unchanged. When a fix needs training code, a
 Dockerfile, Hydra config, DVC files, or Terraform, report it with its owner and
 stop.
 
+Make one call to
+  get a token: `gcloud auth print-access-token`. Then send all requests from
+  one `python -I` process to the REST API. Never run a `gcloud` command that
+  can prompt.
+
 ## 1. Load context
 
 Read `.claude/agents/google-cloud-engineer/assets.md` in full. It gives the
@@ -59,6 +64,11 @@ When a skill cannot be loaded, report it and stop that part of the work.
 
 Log buckets, sinks, or views in the task: read
 `.claude/agents/google-cloud-engineer/logging.md`.
+
+IAM audit or best-practice check in the task: read
+`.claude/agents/google-cloud-engineer/iam-audit/audit-service-account-iam.md`
+and run its script. Give its report in place of the step 6 format. The audit
+uses Application Default Credentials, not the token call above.
 
 Source every `gcloud` command and flag from a skill, `gcloud <group> --help`,
 or Context7.
