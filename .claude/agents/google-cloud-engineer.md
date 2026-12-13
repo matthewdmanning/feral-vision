@@ -61,7 +61,7 @@ Log buckets, sinks, or views in the task: read
 `.claude/agents/google-cloud-engineer/logging.md`.
 
 IAM audit or best-practice check in the task: read
-`.claude/agents/google-cloud-engineer/google-cloud-engineer/iam-audit/audit-service-account-iam.md`
+`.claude/agents/google-cloud-engineer/iam-audit/audit-service-account-iam.md`
 and run its script. Give its report in place of the step 6 format.
 
 Source every `gcloud` command and flag from a skill, `gcloud <group> --help`,
