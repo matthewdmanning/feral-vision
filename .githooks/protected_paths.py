@@ -22,12 +22,12 @@ GENERATED = {
 }
 
 # Patterns for files that hold secrets or live state. Never commit or edit them.
-SECRET_PATTERNS = (
+PROTECTED_PATTERNS = (
     (re.compile(r"(^|/)\.env(\..+)?$"), "Environment files hold secrets."),
     (re.compile(r"\.tfstate(\..+)?$"), "Terraform state is managed by Terraform."),
     (re.compile(r"\.tfvars(\.json)?$"), "Terraform variable files hold cloud values."),
 )
-SECRET_ALLOWED = re.compile(r"(^|/)\.env\.(example|sample|template)$")
+PROTECTED_ALLOWED = re.compile(r"(^|/)\.env\.(example|sample|template)$")
 
 # Skipping or rewiring Git hooks bypasses the gitleaks, Ruff, and commit gates.
 # Each pattern stays inside one command: a git call at the start of a segment,
@@ -38,12 +38,12 @@ COMMIT_N = re.compile(_GIT + r"\bcommit\b[^;&|\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b")
 HOOKS_PATH = re.compile(_GIT + r"\bconfig\b[^;&|\n]*\bcore\.hooksPath\b")
 
 
-def secret_reason(path: str) -> str | None:
+def protected_reason(path: str) -> str | None:
     """Return why ``path`` must not be committed or edited, else None."""
     posix = path.replace("\\", "/")
-    if SECRET_ALLOWED.search(posix):
+    if PROTECTED_ALLOWED.search(posix):
         return None
-    for pattern, reason in SECRET_PATTERNS:
+    for pattern, reason in PROTECTED_PATTERNS:
         if pattern.search(posix):
             return reason
     return None
@@ -54,7 +54,7 @@ def edit_reason(path: str) -> str | None:
     name = PurePosixPath(path.replace("\\", "/")).name
     if name in GENERATED:
         return GENERATED[name]
-    return secret_reason(path)
+    return protected_reason(path)
 
 
 def bash_reason(command: str) -> str | None:
@@ -76,7 +76,7 @@ def check_staged() -> int:
         capture_output=True,
         text=True,
     ).stdout
-    blocked = [(p, r) for p in out.split("\0") if p and (r := secret_reason(p))]
+    blocked = [(p, r) for p in out.split("\0") if p and (r := protected_reason(p))]
     for path, reason in blocked:
         print(f"pre-commit: {path} is protected. {reason}", file=sys.stderr)
     if blocked:
