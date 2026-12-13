@@ -18,7 +18,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 TOOL = "[iam-audit]"
-UA = "gcs-skills/1.0 (skill:google-cloud-storage-basics)"
+UA = "iam-audit/1.0"
 BASIC_ROLES = {"roles/owner", "roles/editor", "roles/viewer"}
 IMPERSONATION_ROLES = {
     "roles/iam.serviceAccountTokenCreator",
