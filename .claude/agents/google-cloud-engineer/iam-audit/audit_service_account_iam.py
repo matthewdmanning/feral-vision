@@ -13,7 +13,7 @@ import json
 import pathlib
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 import google.auth
@@ -194,7 +194,7 @@ class Labeler:
             base = f"<{kind}>"
         else:
             base = f"<{kind or 'member'}>"
-        label = self._new(base if base.endswith(">") else base + ">")
+        label = self._new(base)
         self.labels[member] = label
         return label
 
@@ -370,6 +370,15 @@ def collect(services: dict, project: str) -> Ctx:
 # ---------------------------------------------------------------- checks
 # Each check returns (problem_found | None, evidence, targets).
 # None means the input could not be read.
+# A rule's `Check` field names a registered check without its `check_` prefix.
+
+CHECKS: dict[str, Callable[[Ctx], tuple]] = {}
+
+
+def register_check(fn: Callable[[Ctx], tuple]) -> Callable[[Ctx], tuple]:
+    """Make ``fn`` available to rules under its name without ``check_``."""
+    CHECKS[fn.__name__.removeprefix("check_")] = fn
+    return fn
 
 
 def _group(pairs) -> list[str]:
@@ -391,6 +400,7 @@ def _count_by_who(targets: list[str]) -> str:
     )
 
 
+@register_check
 def check_user_keys(c: Ctx):
     # A disabled key cannot authenticate, so only enabled keys count.
     found = [
@@ -405,6 +415,7 @@ def check_user_keys(c: Ctx):
     return False, f"0 user-managed keys on {len(c.keys)} accounts", []
 
 
+@register_check
 def check_service_agent_roles(c: Ctx):
     hits = [
         (c.labeler.member(m), r.removeprefix("roles/"))
@@ -417,6 +428,7 @@ def check_service_agent_roles(c: Ctx):
     return False, "Only service agents hold service agent roles", []
 
 
+@register_check
 def check_basic_roles(c: Ctx):
     hits = [
         (c.labeler.member(m), f"{r} on {s}")
@@ -428,6 +440,7 @@ def check_basic_roles(c: Ctx):
     return False, "No service account holds Owner, Editor, or Viewer", []
 
 
+@register_check
 def check_default_sa_roles(c: Ctx):
     disabled = {a["email"] for a in c.accounts if a.get("disabled")}
     hits = [
@@ -441,6 +454,7 @@ def check_default_sa_roles(c: Ctx):
     return False, "Default service accounts hold no roles", []
 
 
+@register_check
 def check_project_level_storage(c: Ctx):
     hits = [
         (c.labeler.member(m), r.removeprefix("roles/"))
@@ -453,6 +467,7 @@ def check_project_level_storage(c: Ctx):
     return False, "All storage grants are on buckets", []
 
 
+@register_check
 def check_project_level_impersonation(c: Ctx):
     hits = [
         (c.labeler.member(m), r.removeprefix("roles/"))
@@ -465,6 +480,7 @@ def check_project_level_impersonation(c: Ctx):
     return False, "No impersonation roles on the project, except service agents", []
 
 
+@register_check
 def check_project_admin_roles(c: Ctx):
     hits = [
         (c.labeler.member(m), r.removeprefix("roles/"))
@@ -477,6 +493,7 @@ def check_project_admin_roles(c: Ctx):
     return False, "No service account holds a project admin role", []
 
 
+@register_check
 def check_redundant_bucket_roles(c: Ctx):
     hits = []
     for bucket in c.buckets:
@@ -506,6 +523,7 @@ def check_redundant_bucket_roles(c: Ctx):
     return False, "No redundant bucket grants", []
 
 
+@register_check
 def check_iam_recommendations(c: Ctx):
     if "recommendations" in c.errors:
         return None, c.errors["recommendations"], []
@@ -518,6 +536,7 @@ def check_iam_recommendations(c: Ctx):
     return False, "0 open role recommendations", []
 
 
+@register_check
 def check_bucket_ubla_pap(c: Ctx):
     if not c.buckets:
         return None, "No buckets read", []
@@ -532,6 +551,7 @@ def check_bucket_ubla_pap(c: Ctx):
     return False, f"All {len(c.buckets)} buckets: UBLA on, PAP enforced", []
 
 
+@register_check
 def check_public_members(c: Ctx):
     hits = [
         (m, f"{r.removeprefix('roles/')} on {s}")
@@ -543,6 +563,7 @@ def check_public_members(c: Ctx):
     return False, "No public members", []
 
 
+@register_check
 def check_data_access_logs(c: Ctx):
     types = {
         cfg.get("logType")
@@ -560,6 +581,7 @@ def check_data_access_logs(c: Ctx):
     return False, "DATA_READ and DATA_WRITE logged for Cloud Storage", []
 
 
+@register_check
 def check_vm_identity(c: Ctx):
     if "vms" in c.errors:
         return None, c.errors["vms"], []
@@ -572,13 +594,6 @@ def check_vm_identity(c: Ctx):
     if hits:
         return True, f"{len(hits)} VMs use a default account", _group(hits)
     return False, f"{len(c.vms)} VMs; none use a default account", []
-
-
-CHECKS = {
-    name.removeprefix("check_"): fn
-    for name, fn in globals().items()
-    if name.startswith("check_")
-}
 
 
 # ---------------------------------------------------------------- report
