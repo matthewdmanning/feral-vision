@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Read-only IAM audit. Usage:
 #   run_service_account_iam_audit.sh --project <project_id> --out-dir <scratch dir> [--reference <md>]
-# Makes one gcloud call for a token. All other reads are REST in one process.
+# Uses Application Default Credentials. All reads run in one Python process.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(git -C "$here" rev-parse --show-toplevel)"
 reference="$here/iam-best-practices.md"
 project="" out_dir=""
 while [[ $# -gt 0 ]]; do
@@ -16,12 +17,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$project" && -n "$out_dir" ]] || { echo "[iam-audit] FAIL ARGS --project and --out-dir are required" >&2; exit 2; }
-command -v gcloud >/dev/null || { echo "[iam-audit] FAIL TOOLING gcloud is not on PATH" >&2; exit 3; }
+command -v uv >/dev/null || { echo "[iam-audit] FAIL TOOLING uv is not on PATH" >&2; exit 3; }
 
 umask 077
 mkdir -p "$out_dir"
-token="$out_dir/.token"
-trap 'rm -f "$token"' EXIT
-printf '%s' "$(gcloud auth print-access-token | tr -d '\r')" > "$token"
-python -I "$here/audit_service_account_iam.py" --project "$project" --token-file "$token" \
-  --reference "$reference" --out-dir "$out_dir"
+uv run --frozen --project "$repo" python -I "$here/audit_service_account_iam.py" \
+  --project "$project" --reference "$reference" --out-dir "$out_dir"

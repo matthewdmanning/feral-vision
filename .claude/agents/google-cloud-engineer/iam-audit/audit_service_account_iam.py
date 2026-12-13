@@ -1,6 +1,7 @@
 """Read-only IAM audit of one project against iam-best-practices.md.
 
-Run through run_service_account_iam_audit.sh. Uses REST in one process, so no extra consoles open.
+Run through run_service_account_iam_audit.sh. Reads Google APIs in one process
+with Application Default Credentials, so no extra consoles open.
 Prints a redacted Markdown report. Writes raw data and the placeholder map to
 --out-dir; both hold real values and must stay out of the repository.
 """
@@ -12,13 +13,16 @@ import json
 import pathlib
 import re
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+import google.auth
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+
 TOOL = "[iam-audit]"
-UA = "iam-audit/1.0"
+SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
+RETRIES = 3
 BASIC_ROLES = {"roles/owner", "roles/editor", "roles/viewer"}
 IMPERSONATION_ROLES = {
     "roles/iam.serviceAccountTokenCreator",
@@ -106,55 +110,45 @@ def load_rules(path: pathlib.Path) -> list[Rule]:
 # ---------------------------------------------------------------- REST
 
 
-class ApiError(Exception):
-    """A Google API call returned an HTTP error."""
+def create_services(project: str) -> dict:
+    """Build one API client per service. ADC bills quota to ``project``."""
+    credentials, _ = google.auth.default(scopes=SCOPES, quota_project_id=project)
+    apis = {
+        "crm": ("cloudresourcemanager", "v1"),
+        "iam": ("iam", "v1"),
+        "storage": ("storage", "v1"),
+        "compute": ("compute", "v1"),
+        "recommender": ("recommender", "v1"),
+    }
+    return {
+        key: build(name, version, credentials=credentials, cache_discovery=False)
+        for key, (name, version) in apis.items()
+    }
 
 
-class Api:
-    def __init__(self, token: str, project: str):
-        self.token, self.project = token, project
-
-    def call(self, url: str, method: str = "GET", body: dict | None = None) -> dict:
-        data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(
-            url,
-            data=data,
-            method=method,
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "x-goog-user-project": self.project,
-                "Content-Type": "application/json",
-                "User-Agent": UA,
-            },
-        )
-        try:
-            with urllib.request.urlopen(request) as response:
-                return json.load(response)
-        except urllib.error.HTTPError as error:
-            try:
-                err = json.load(error).get("error", {})
-            except ValueError:
-                err = {"code": error.code}
-            raise ApiError(error_text(err)) from error
-
-    def list_all(self, url: str, field_name: str) -> list:
-        items, page = [], ""
-        sep = "&" if "?" in url else "?"
-        while True:
-            body = self.call(
-                f"{url}{sep}pageToken={urllib.parse.quote(page)}" if page else url
-            )
-            items += body.get(field_name, [])
-            page = body.get("nextPageToken", "")
-            if not page:
-                return items
+def execute(request) -> dict:
+    return request.execute(num_retries=RETRIES)
 
 
-def error_text(err: dict) -> str:
-    reasons = [d["reason"] for d in err.get("details", []) if "reason" in d]
-    return " ".join(
-        [str(err.get("code", "?")), err.get("status", ""), *reasons]
-    ).strip()
+def pages(collection, method: str, **params) -> Iterator[dict]:
+    """Yield every response page of a list method."""
+    request = getattr(collection, method)(**params)
+    while request is not None:
+        response = execute(request)
+        yield response
+        request = getattr(collection, f"{method}_next")(request, response)
+
+
+def list_all(collection, method: str, items_key: str, **params) -> list:
+    return [
+        item
+        for page in pages(collection, method, **params)
+        for item in page.get(items_key, [])
+    ]
+
+
+def error_text(error: HttpError) -> str:
+    return f"{error.status_code} {error.reason}"
 
 
 # ---------------------------------------------------------------- redaction
@@ -224,8 +218,10 @@ class Ctx:
     keys: dict[str, list]
     project_policy: dict
     buckets: list[dict]
-    vms: list[dict] | dict
-    recommendations: list[dict] | dict
+    vms: list[dict]
+    recommendations: list[dict]
+    # Reads that failed without stopping the audit: source -> message.
+    errors: dict[str, str] = field(default_factory=dict)
 
     @property
     def managed(self) -> set[str]:
@@ -253,18 +249,20 @@ class Ctx:
                         yield bucket["label"], b["role"], m, bool(b.get("condition"))
 
 
-def collect(api: Api, project: str) -> Ctx:
+def collect(services: dict, project: str) -> Ctx:
+    errors: dict[str, str] = {}
+
     log("CHECK", "PROJECT", "read project and IAM policy")
-    meta = api.call(
-        f"https://cloudresourcemanager.googleapis.com/v1/projects/{project}"
-    )
-    policy = api.call(
-        f"https://cloudresourcemanager.googleapis.com/v1/projects/{project}:getIamPolicy",
-        "POST",
-        {"options": {"requestedPolicyVersion": 3}},
-    )
-    if "error" in meta or "error" in policy:
-        log("FAIL", "PROJECT", error_text(meta if "error" in meta else policy))
+    crm = services["crm"].projects()
+    try:
+        meta = execute(crm.get(projectId=project))
+        policy = execute(
+            crm.getIamPolicy(
+                resource=project, body={"options": {"requestedPolicyVersion": 3}}
+            )
+        )
+    except HttpError as error:
+        log("FAIL", "PROJECT", error_text(error))
         log(
             "NEXT",
             "PROJECT",
@@ -274,42 +272,59 @@ def collect(api: Api, project: str) -> Ctx:
     number = str(meta.get("projectNumber", ""))
 
     log("CHECK", "ACCOUNTS", "list service accounts")
-    accounts = api.list_all(
-        f"https://iam.googleapis.com/v1/projects/{project}/serviceAccounts?pageSize=100",
-        "accounts",
-    )
-    if isinstance(accounts, dict):
-        log("FAIL", "ACCOUNTS", error_text(accounts))
+    sa_api = services["iam"].projects().serviceAccounts()
+    try:
+        accounts = list_all(
+            sa_api, "list", "accounts", name=f"projects/{project}", pageSize=100
+        )
+    except HttpError as error:
+        log("FAIL", "ACCOUNTS", error_text(error))
         sys.exit(3)
     labeler = Labeler(project, number, accounts)
-    keys = {}
+    keys: dict[str, list] = {}
+    unread_keys = 0
     for a in accounts:
-        body = api.call(
-            f"https://iam.googleapis.com/v1/projects/{project}/serviceAccounts/"
-            f"{a['email']}/keys?keyTypes=USER_MANAGED"
-        )
-        keys[a["email"]] = body.get("keys", []) if "error" not in body else body
+        name = f"projects/{project}/serviceAccounts/{a['email']}"
+        try:
+            body = execute(sa_api.keys().list(name=name, keyTypes="USER_MANAGED"))
+        except HttpError:
+            unread_keys += 1
+            continue
+        keys[a["email"]] = body.get("keys", [])
+    if unread_keys:
+        errors["keys"] = f"key list failed for {unread_keys} accounts"
     log("PASS", "ACCOUNTS", f"{len(accounts)} service accounts")
 
     log("CHECK", "BUCKETS", "list buckets and IAM policies")
-    raw_buckets = api.list_all(
-        f"https://storage.googleapis.com/storage/v1/b?project={project}"
-        "&maxResults=100&fields=items(name,iamConfiguration),nextPageToken",
-        "items",
-    )
-    buckets = []
-    if isinstance(raw_buckets, dict):
-        log("INFO", "BUCKETS", f"bucket list failed: {error_text(raw_buckets)}")
-        raw_buckets = []
-    for i, b in enumerate(raw_buckets, 1):
-        pol = api.call(
-            f"https://storage.googleapis.com/storage/v1/b/{b['name']}/iam"
-            "?optionsRequestedPolicyVersion=3"
+    bucket_api = services["storage"].buckets()
+    try:
+        raw_buckets = list_all(
+            bucket_api,
+            "list",
+            "items",
+            project=project,
+            maxResults=100,
+            fields="items(name,iamConfiguration),nextPageToken",
         )
+    except HttpError as error:
+        log("INFO", "BUCKETS", f"bucket list failed: {error_text(error)}")
+        raw_buckets = []
+    buckets = []
+    for i, b in enumerate(raw_buckets, 1):
+        label = f"<bucket_{i}>"
+        try:
+            pol = execute(
+                bucket_api.getIamPolicy(
+                    bucket=b["name"], optionsRequestedPolicyVersion=3
+                )
+            )
+        except HttpError as error:
+            log("INFO", "BUCKETS", f"{label} policy read failed: {error_text(error)}")
+            pol = {}
         buckets.append(
             {
                 "name": b["name"],
-                "label": f"<bucket_{i}>",
+                "label": label,
                 "iam": b.get("iamConfiguration", {}),
                 "policy": pol,
             }
@@ -317,27 +332,39 @@ def collect(api: Api, project: str) -> Ctx:
     log("PASS", "BUCKETS", f"{len(buckets)} buckets")
 
     log("CHECK", "VMS", "list VM service accounts")
-    vm_body = api.call(
-        f"https://compute.googleapis.com/compute/v1/projects/{project}/aggregated/instances"
-        "?maxResults=500&fields=items/*/instances(name,serviceAccounts)"
-    )
-    vms = (
-        vm_body
-        if "error" in vm_body
-        else [
-            inst
-            for zone in (vm_body.get("items") or {}).values()
-            for inst in zone.get("instances", [])
-        ]
-    )
+    vms: list[dict] = []
+    try:
+        for page in pages(
+            services["compute"].instances(),
+            "aggregatedList",
+            project=project,
+            maxResults=500,
+            fields="items/*/instances(name,serviceAccounts),nextPageToken",
+        ):
+            for zone in (page.get("items") or {}).values():
+                vms += zone.get("instances", [])
+    except HttpError as error:
+        errors["vms"] = f"VM read failed: {error_text(error)}"
 
-    log("CHECK", "RECOMMENDER", "list IAM role recommendations")
-    recs = api.list_all(
-        f"https://recommender.googleapis.com/v1/projects/{project}/locations/global/"
-        "recommenders/google.iam.policy.Recommender/recommendations?pageSize=100",
-        "recommendations",
-    )
-    return Ctx(project, labeler, accounts, keys, policy, buckets, vms, recs)
+    log("CHECK", "RECOMMENDER", "list active IAM role recommendations")
+    recs: list[dict] = []
+    try:
+        recs = list_all(
+            services["recommender"]
+            .projects()
+            .locations()
+            .recommenders()
+            .recommendations(),
+            "list",
+            "recommendations",
+            parent=f"projects/{project}/locations/global/recommenders/"
+            "google.iam.policy.Recommender",
+            pageSize=100,
+            filter='stateInfo.state:"ACTIVE"',
+        )
+    except HttpError as error:
+        errors["recommendations"] = f"Recommender read failed: {error_text(error)}"
+    return Ctx(project, labeler, accounts, keys, policy, buckets, vms, recs, errors)
 
 
 # ---------------------------------------------------------------- checks
@@ -365,14 +392,14 @@ def _count_by_who(targets: list[str]) -> str:
 
 
 def check_user_keys(c: Ctx):
-    unread = [e for e, k in c.keys.items() if isinstance(k, dict)]
+    # A disabled key cannot authenticate, so only enabled keys count.
     found = [
-        (c.labeler.member("serviceAccount:" + e), f"{len(k)} keys")
+        (c.labeler.member("serviceAccount:" + e), f"{len(enabled)} keys")
         for e, k in c.keys.items()
-        if isinstance(k, list) and k
+        if (enabled := [key for key in k if not key.get("disabled")])
     ]
-    if unread and not found:
-        return None, f"key list failed for {len(unread)} accounts", []
+    if "keys" in c.errors and not found:
+        return None, c.errors["keys"], []
     if found:
         return True, f"{len(found)} of {len(c.keys)} accounts have keys", _group(found)
     return False, f"0 user-managed keys on {len(c.keys)} accounts", []
@@ -480,8 +507,8 @@ def check_redundant_bucket_roles(c: Ctx):
 
 
 def check_iam_recommendations(c: Ctx):
-    if isinstance(c.recommendations, dict):
-        return None, f"Recommender read failed: {error_text(c.recommendations)}", []
+    if "recommendations" in c.errors:
+        return None, c.errors["recommendations"], []
     if c.recommendations:
         targets = [
             c.labeler.text(r.get("description", "recommendation"))
@@ -534,8 +561,8 @@ def check_data_access_logs(c: Ctx):
 
 
 def check_vm_identity(c: Ctx):
-    if isinstance(c.vms, dict):
-        return None, f"VM read failed: {error_text(c.vms)}", []
+    if "vms" in c.errors:
+        return None, c.errors["vms"], []
     hits = [
         (c.labeler.member("serviceAccount:" + s["email"]), "attached to a VM")
         for vm in c.vms
@@ -611,7 +638,7 @@ def build_report(rules: list[Rule], c: Ctx, reference: str) -> str:
         "## IAM audit: <project_id>",
         "",
         f"Scope: {len(c.accounts)} service accounts, {len(c.buckets)} buckets, "
-        f"{len(c.vms) if isinstance(c.vms, list) else '?'} VMs. Reference: `{reference}`, {len(rules)} rules.",
+        f"{'?' if 'vms' in c.errors else len(c.vms)} VMs. Reference: `{reference}`, {len(rules)} rules.",
         f"Summary: {counts['fail']} fail, {counts['warn']} warn, {counts['pass']} pass, "
         f"{counts['skip']} not checked.",
         "",
@@ -648,7 +675,6 @@ def build_report(rules: list[Rule], c: Ctx, reference: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True)
-    parser.add_argument("--token-file", required=True, type=pathlib.Path)
     parser.add_argument("--reference", required=True, type=pathlib.Path)
     parser.add_argument("--out-dir", required=True, type=pathlib.Path)
     args = parser.parse_args()
@@ -661,8 +687,7 @@ def main() -> int:
     if unknown:
         log("INFO", "REFERENCE", f"rules without a check: {', '.join(unknown)}")
 
-    api = Api(args.token_file.read_text().strip(), args.project)
-    ctx = collect(api, args.project)
+    ctx = collect(create_services(args.project), args.project)
     report = build_report(rules, ctx, args.reference.name)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -673,6 +698,7 @@ def main() -> int:
         "buckets": ctx.buckets,
         "vms": ctx.vms,
         "recommendations": ctx.recommendations,
+        "errors": ctx.errors,
     }
     (args.out_dir / "iam-audit-raw.json").write_text(json.dumps(raw, indent=1))
     (args.out_dir / "iam-audit-map.json").write_text(

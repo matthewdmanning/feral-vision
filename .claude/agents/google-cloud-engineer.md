@@ -29,6 +29,11 @@ Logging. Repository files stay unchanged. When a fix needs training code, a
 Dockerfile, Hydra config, DVC files, or Terraform, report it with its owner and
 stop.
 
+Make one call to
+  get a token: `gcloud auth print-access-token`. Then send all requests from
+  one `python -I` process to the REST API. Never run a `gcloud` command that
+  can prompt.
+
 ## 1. Load context
 
 Read `.claude/agents/google-cloud-engineer/assets.md` in full. It gives the

@@ -14,7 +14,10 @@ source "$scratch/cloud.env"
 run_service_account_iam_audit.sh --project "$PROJECT_ID" --out-dir "$scratch/iam-audit"
 ```
 
-- One `gcloud` call gets a token. All other reads use REST in one process.
+- The script uses `google-api-python-client` with Application Default
+  Credentials (ADC). It makes no `gcloud` calls. Set up ADC once with
+  `gcloud auth application-default login`. The project is the quota project.
+- It runs in the project environment through `uv run`.
 - stdout: the redacted Markdown report. stderr: `[iam-audit] STATUS STEP message`.
 - `--out-dir` gets `iam-audit-report.md`, `iam-audit-raw.json`, and
   `iam-audit-map.json`. The raw and map files hold real values. Keep them out
