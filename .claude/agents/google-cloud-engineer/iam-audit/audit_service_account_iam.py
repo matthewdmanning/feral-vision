@@ -7,6 +7,7 @@ Prints a redacted Markdown report. Writes raw data and the placeholder map to
 
 from __future__ import annotations
 
+import argparse
 import json
 import pathlib
 import re
@@ -14,7 +15,6 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-import argparse
 from dataclasses import dataclass, field
 
 TOOL = "[iam-audit]"
@@ -106,6 +106,10 @@ def load_rules(path: pathlib.Path) -> list[Rule]:
 # ---------------------------------------------------------------- REST
 
 
+class ApiError(Exception):
+    """A Google API call returned an HTTP error."""
+
+
 class Api:
     def __init__(self, token: str, project: str):
         self.token, self.project = token, project
@@ -128,27 +132,25 @@ class Api:
                 return json.load(response)
         except urllib.error.HTTPError as error:
             try:
-                return {"error": json.load(error).get("error", {})}
+                err = json.load(error).get("error", {})
             except ValueError:
-                return {"error": {"code": error.code}}
+                err = {"code": error.code}
+            raise ApiError(error_text(err)) from error
 
-    def list_all(self, url: str, field_name: str) -> list | dict:
+    def list_all(self, url: str, field_name: str) -> list:
         items, page = [], ""
         sep = "&" if "?" in url else "?"
         while True:
             body = self.call(
                 f"{url}{sep}pageToken={urllib.parse.quote(page)}" if page else url
             )
-            if "error" in body:
-                return body
             items += body.get(field_name, [])
             page = body.get("nextPageToken", "")
             if not page:
                 return items
 
 
-def error_text(body: dict) -> str:
-    err = body.get("error", {})
+def error_text(err: dict) -> str:
     reasons = [d["reason"] for d in err.get("details", []) if "reason" in d]
     return " ".join(
         [str(err.get("code", "?")), err.get("status", ""), *reasons]
