@@ -19,7 +19,58 @@
     "iam-helper-for-policy-management": "user-invocable-only",
     "iam-helper-for-troubleshooting": "user-invocable-only",
     "terraform-style-guide": "user-invocable-only",
-    "terraform-test": "user-invocable-only"
+    "terraform-test": "user-invocable-only",
+    "docx": "user-invocable-only",
+    "pptx": "user-invocable-only",
+    "xlsx": "user-invocable-only",
+    "pdf": "user-invocable-only",
+    "docs": "user-invocable-only",
+    "doc-coauthoring": "user-invocable-only",
+    "google-workspace": "user-invocable-only",
+    "google-drive:google-drive-api": "user-invocable-only",
+    "morning": "user-invocable-only",
+    "artifact-emulator": "user-invocable-only",
+    "built-in-browser": "user-invocable-only",
+    "chrome-browser": "user-invocable-only",
+    "computer-use": "user-invocable-only",
+    "frontend-design:frontend-design": "user-invocable-only",
+    "dataviz": "user-invocable-only",
+    "import-memory": "user-invocable-only",
+    "new-terraform-provider": "off",
+    "provider-actions": "off",
+    "provider-configuration": "off",
+    "provider-docs": "off",
+    "provider-ephemeral-resources": "off",
+    "provider-framework-migration": "off",
+    "provider-resources": "off",
+    "provider-test-patterns": "off",
+    "run-acceptance-tests": "off",
+    "aws-ami-builder": "off",
+    "azure-image-builder": "off",
+    "azure-verified-modules": "off",
+    "windows-builder": "off",
+    "push-to-registry": "off",
+    "terraform-stacks": "off",
+    "terraform-policy": "off",
+    "terraform-search-import": "off",
+    "refactor-module": "off",
+    "agent-doc-path-audit:agent-doc-path-audit": "off",
+    "adapt-workflow": "user-invocable-only",
+    "agent-workflow": "user-invocable-only",
+    "amplify": "user-invocable-only",
+    "calibrate": "user-invocable-only",
+    "chain": "user-invocable-only",
+    "diagnose": "user-invocable-only",
+    "enrich": "user-invocable-only",
+    "evaluate": "user-invocable-only",
+    "extract-pattern": "user-invocable-only",
+    "fortify": "user-invocable-only",
+    "onboard-agent": "user-invocable-only",
+    "refine": "user-invocable-only",
+    "specialize": "user-invocable-only",
+    "streamline": "user-invocable-only",
+    "teach-maestro": "user-invocable-only",
+    "temper": "user-invocable-only"
   },
   "permissions": {
     "deny": [
@@ -35,6 +86,96 @@
     ],
     "allow": [
       "mcp__codegraph__*"
+    ]
+  },
+  "deniedMcpServers": [
+    {
+      "serverUrl": "https://mcp.slack.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.figma.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.linear.app/*"
+    },
+    {
+      "serverUrl": "https://mcp.asana.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.atlassian.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.notion.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.intercom.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.monday.com/*"
+    },
+    {
+      "serverUrl": "https://mcp.clickup.com/*"
+    },
+    {
+      "serverName": "Indeed"
+    },
+    {
+      "serverName": "Gmail"
+    },
+    {
+      "serverName": "Google_Calendar"
+    },
+    {
+      "serverName": "claude-artifacts"
+    },
+    {
+      "serverName": "Claude_Docs"
+    },
+    {
+      "serverName": "Google_Docs"
+    },
+    {
+      "serverName": "Google_Drive"
+    },
+    {
+      "serverName": "Google_Sheets"
+    }
+  ],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then P=python3; else P=python; fi; \"$P\" -I \"$CLAUDE_PROJECT_DIR/.githooks/protected_paths.py\" claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then P=python3; else P=python; fi; \"$P\" -I \"$CLAUDE_PROJECT_DIR/.githooks/ruff_edit.py\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then P=python3; else P=python; fi; \"$P\" -I \"$CLAUDE_PROJECT_DIR/.githooks/session_log.py\"",
+            "timeout": 90
+          }
+        ]
+      }
     ]
   }
 }

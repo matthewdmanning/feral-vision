@@ -77,3 +77,6 @@ aug_preview/
 feral-vision/terraform/runs/detection/run.tfvars
 # Ephemeral first augmented detection-run evidence
 artifacts/*/
+
+# Agent session log fallback (real logs go to the private agents repo)
+.claude/session_log.jsonl
