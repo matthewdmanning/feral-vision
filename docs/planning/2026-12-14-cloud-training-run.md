@@ -1,0 +1,238 @@
+# Cloud training run workflow
+
+Status: planned, not run. This workflow adds no new scripts, Dockerfiles, Run
+Recipes, or Terraform roots. Each step calls an existing repository resource.
+
+## Scope
+
+Start one GPU detection training run on Compute Engine. Inputs are an existing
+published Dataset Artifact and the canonical training image. The run ends with
+terminal `training-evidence.json` and a reviewed Terraform destroy.
+
+Authoritative references: [Cloud Operations](../agents/cloudops.md),
+[detection root README](../../feral-vision/terraform/runs/detection/README.md),
+[preflight README](../../feral-vision/terraform/preflight/README.md), and
+[training guide](../guide/training.rst). If this plan disagrees with them,
+they win.
+
+## Resources used
+
+| Stage | Existing resource |
+| --- | --- |
+| Run Recipe | `feral-vision/conf/runs/detection.yaml` (the only supported recipe) |
+| Docker image definition | `feral-vision/deploy/Dockerfile.gcp`, entrypoint `scripts/runs/container_train.sh` |
+| Local Docker tests | `tools/docker_container_tests.sh` (also the pre-push hook) |
+| Image existence check | `feral-vision/scripts/cloud/check_training_image.sh` |
+| Image build | `feral-vision/scripts/cloud/build_training_image.sh` → `deploy/cloudbuild.training-image.yaml` |
+| Shared settings | `feral-vision/scripts/cloud/load_training_parameters.sh` + gitignored `load_training_parameters.local.sh` |
+| Run settings | Parameter Manager parameter `run_parameter`, version = `run_id` |
+| Infrastructure | Terraform root `feral-vision/terraform/runs/detection/` (one T4 VM, local state) |
+| Terraform offline tests | `feral-vision/terraform/tests/` and `terraform/tests/check_startup.sh` |
+| Deployment gate | `feral-vision/terraform/preflight/preflight.py` |
+| Apply and monitor | `feral-vision/scripts/runs/detection.sh` |
+
+## Roles
+
+- **Operator (the user):** runs every command that needs Google Cloud
+  credentials, Docker with a GPU, or approval for billed work.
+- **`google-cloud-engineer` agent:** live read checks and approved writes.
+- **`terraform-engineer` agent:** HCL changes and diagnosis of a failed
+  preflight, apply, or run from its report.
+
+The cloud session has no Google credentials or Terraform. Run the cloud steps
+on the operator's computer, or through a Remote Control session there.
+
+## Prerequisites (one-time)
+
+1. Tools: `gcloud`, Terraform 1.16+ (validated 1.16.6, Google provider 8.7.0),
+   Python 3, `uv`, and Docker. A GPU host is needed only for the Docker e2e test.
+2. Authentication:
+
+   ```bash
+   gcloud auth login && gcloud auth application-default login
+   ```
+
+3. Repository-root `.env.local` (gitignored) sets `TRAINING_DATA_BUCKET_URI`
+   and `TRAINING_OUTPUT_BUCKET_URI` as bucket-only `gs://` URIs.
+4. `feral-vision/scripts/cloud/load_training_parameters.local.sh` exports
+   `TRAINING_DATA_BUCKET_URI`, `PROJECT_NAME`, `GCS_URI_PREFIX`, `GCS_REGION`.
+5. `feral-vision/scripts/cloud/cloud.env.local` copied from
+   `cloud.env.example` and filled in.
+6. An existing VM service account, Parameter Manager parameter, and a
+   published Dataset Artifact under `datasets/...` with
+   `payload/annotations/instances.json`.
+
+## Workflow
+
+Run from the repository root unless a step says otherwise.
+
+### 1. Load settings and resolve the project ID
+
+```bash
+source feral-vision/scripts/cloud/load_training_parameters.sh && load_training_parameters && set -a && . feral-vision/scripts/cloud/cloud.env.local && set +a
+PROJECT_ID="$(gcloud projects list --filter="name=${PROJECT_NAME}" --limit=2 --format='value(projectId)' --quiet)" && echo "$PROJECT_ID"
+```
+
+Stop unless exactly one project ID prints.
+
+### 2. Check for an existing training image (read-only)
+
+```bash
+feral-vision/scripts/cloud/check_training_image.sh --project "$PROJECT_ID" --region "$GCP_REGION" --repository "$ARTIFACT_REPOSITORY" --image "$TRAINING_IMAGE_NAME"
+```
+
+- `IMAGE EXISTS` (exit 0): verify the printed digest supports the run's
+  entrypoint and runtime. Image age is not a rebuild reason. Skip to step 4.
+- `NO IMAGE FOUND` (exit 1): continue to step 3.
+
+### 3. Test and build the Docker image (only if needed)
+
+Billed Cloud Build run. Get approval first.
+
+Local Docker tests (prompts for approval; the GPU e2e needs an NVIDIA host):
+
+```bash
+sh tools/docker_container_tests.sh
+```
+
+Build and push from a clean checkout, with a new immutable tag:
+
+```bash
+feral-vision/scripts/cloud/build_training_image.sh --project "$PROJECT_ID" --region "$GCP_REGION" --repository "$ARTIFACT_REPOSITORY" --image "$TRAINING_IMAGE_NAME" --tag "$(git rev-parse --short HEAD)" --service-account "$BUILD_SERVICE_ACCOUNT"
+```
+
+Stdout's last line is the digest-pinned reference. Run step 2 again to
+confirm it.
+
+### 4. Confirm the Dataset Artifact and annotation generation (read-only)
+
+Replace `DATASET_ARTIFACT_PREFIX` with the reviewed `datasets/...` prefix:
+
+```bash
+gcloud storage ls -a "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/payload/annotations/instances.json" && gcloud storage cat "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/dataset-artifact.json" | head -40
+```
+
+Record the `#<generation>` suffix as `source_annotation_generation`.
+
+### 5. Create the run settings version
+
+Write `run-settings.yaml` (do not commit it):
+
+```yaml
+training_image: REGION-docker.pkg.dev/PROJECT/REPOSITORY/IMAGE@sha256:DIGEST
+dataset_artifact_prefix: datasets/SOURCE/SPLIT/ARTIFACT
+source_annotation_generation: "GENERATION"
+```
+
+Choose a new `run_id` (3–40 characters, e.g. `run-20261214-a`) and publish it:
+
+```bash
+gcloud parametermanager parameters versions create RUN_ID --parameter=RUN_PARAMETER --location=global --project="$PROJECT_ID" --payload-data-from-file=run-settings.yaml
+```
+
+### 6. Write the Terraform variables file
+
+`feral-vision/terraform/runs/detection/run.tfvars` (gitignored):
+
+```hcl
+run_id                = "RUN_ID"
+run_parameter         = "RUN_PARAMETER"
+project_id            = "PROJECT_ID"
+service_account_email = "TRAINER_SA@PROJECT_ID.iam.gserviceaccount.com"
+```
+
+Preflight sets `bucket_name` and `artifact_prefix` from `.env.local`.
+
+### 7. Offline Terraform checks
+
+From `feral-vision/`:
+
+```bash
+terraform -chdir=terraform/tests init && terraform -chdir=terraform/tests test
+```
+
+`terraform/tests/check_startup.sh` also needs `TF_VAR_test_gcs_uri_prefix`
+set (for example `gs://`) before it runs.
+
+### 8. Preflight
+
+From `feral-vision/`:
+
+```bash
+python3 terraform/preflight/preflight.py --var-file terraform/runs/detection/run.tfvars
+```
+
+Any `FAIL` blocks the run. Send the report directory to the
+`terraform-engineer` agent for diagnosis. Never downgrade a check to pass.
+
+### 9. Review the saved plan
+
+```bash
+terraform -chdir=terraform/runs/detection show terraform/preflight/reports/TIMESTAMP/deployment.tfplan
+```
+
+Expect exactly one VM create and nothing else. Do not run `terraform plan`
+again between review and apply.
+
+### 10. Apply and monitor
+
+Billed GPU VM. Get approval first. From `feral-vision/`:
+
+```bash
+scripts/runs/detection.sh --manifest terraform/preflight/reports/TIMESTAMP/deployment-manifest.json
+```
+
+The launcher rejects a changed plan, then waits for terminal evidence.
+`RUNNING` is not success. Startup stages: `mount_local_ssd`,
+`pull_training_image`, `verify_dataset_artifact`, `stage_dataset_payload`,
+`verify_staged_dataset`, `train`, `done`.
+
+### 11. Verify the result
+
+Success requires launcher exit 0 and `training_exit_code: 0` in
+`training-evidence.json`. Outputs are under
+`<artifact_prefix>/<run_id>/instances/<instance-id>/<attempt>/`. The manifest
+SHA-256 observed by the VM must match `deployment-manifest.json`.
+
+On failure, read `failed_stage` in the evidence and the serial log. Keep the VM
+until outputs are verified.
+
+### 12. Destroy the VM
+
+Only after outputs are verified. From `feral-vision/`:
+
+```bash
+terraform -chdir=terraform/runs/detection plan -destroy -out=destroy.tfplan && terraform -chdir=terraform/runs/detection show destroy.tfplan
+```
+
+Review it, then:
+
+```bash
+terraform -chdir=terraform/runs/detection apply destroy.tfplan
+```
+
+## Known blockers before the first run
+
+From [`ACTION_ITEMS.md`](../../ACTION_ITEMS.md):
+
+- **Annotation format.** Variant materialization emits per-image YOLO `.txt`
+  labels. Preflight and startup require `annotations/instances.json`. The same
+  small Artifact must pass preflight, staging, loading, and one batch.
+- **Docker and GPU checks.** Results of `tools/docker_container_tests.sh` and the
+  `sm_75` check on a T4 host are not yet recorded.
+- **Bucket configuration.** `TRAINING_DATA_BUCKET_URI` has not been verified
+  against the resolved project.
+
+## Documentation drift found
+
+- `ACTION_ITEMS.md` names `scripts/docker_container_tests.sh`; the file is
+  `tools/docker_container_tests.sh`.
+- The detection README's build example uses `--image feral-vision-training`
+  and omits `--service-account`. `cloud.env.example` and Cloud Operations use
+  `feral-vision-gcp`, and the script requires `--service-account`.
+
+## Done when
+
+- Step 11 shows `training_exit_code: 0` and a matching manifest SHA-256.
+- Outputs are verified in the output bucket.
+- The destroy plan is reviewed and applied.
