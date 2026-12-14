@@ -1,0 +1,39 @@
+{
+  "mcpServers": {
+    "codegraph": {
+      "command": "codegraph",
+      "args": [
+        "serve",
+        "--mcp"
+      ],
+      "tools": {
+        "codegraph_explore": {
+          "eager": true
+        }
+      }
+    },
+    "model-inspector": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--frozen",
+        "python",
+        "mcp/server/main.py"
+      ],
+      "env": {
+        "PROJECT_ROOT": "."
+      }
+    },
+    "context7": {
+      "serverUrl": "https://mcp.context7.com/mcp",
+      "tools": {
+        "resolve-library-id": {
+          "eager": true
+        },
+        "query-docs": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

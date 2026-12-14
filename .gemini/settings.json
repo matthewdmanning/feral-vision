@@ -7,6 +7,22 @@
         "serve",
         "--mcp"
       ]
+    },
+    "model-inspector": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--frozen",
+        "python",
+        "mcp/server/main.py"
+      ],
+      "env": {
+        "PROJECT_ROOT": "."
+      }
+    },
+    "context7": {
+      "httpUrl": "https://mcp.context7.com/mcp"
     }
   }
 }

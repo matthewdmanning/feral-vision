@@ -1,9 +1,10 @@
-"""Block changes to protected files, for Git hooks and Claude Code hooks.
+"""Block changes to protected files, for Git, Claude Code, and Antigravity hooks.
 
-One rule set serves both callers:
+One rule set serves all callers:
 
-    python3 -I .githooks/protected_paths.py staged   # Git pre-commit
-    python3 -I .githooks/protected_paths.py claude   # Claude Code PreToolUse
+    python3 -I .githooks/protected_paths.py staged       # Git pre-commit
+    python3 -I .githooks/protected_paths.py claude       # Claude Code PreToolUse
+    python3 -I .githooks/protected_paths.py antigravity  # Antigravity PreToolUse
 
 Standard library only, so it runs before ``uv sync``.
 """
@@ -28,6 +29,17 @@ PROTECTED_PATTERNS = (
     (re.compile(r"\.tfvars(\.json)?$"), "Terraform variable files hold cloud values."),
 )
 PROTECTED_ALLOWED = re.compile(r"(^|/)\.env\.(example|sample|template)$")
+
+# Workspace paths excluded from Antigravity read/write tools (matches Claude permissions.deny).
+WORKSPACE_DENY_PATTERNS = (
+    (re.compile(r"(^|/)\.venv(/|$)"), "Virtual environments are managed by `uv sync`."),
+    (re.compile(r"(^|/)__pycache__(/|$)"), "Python bytecode caches are generated."),
+    (re.compile(r"\.(pyc|pyo)$"), "Compiled Python files are generated."),
+)
+READ_DENY_PATTERNS = (
+    (re.compile(r"(^|/)\.env\.local$"), "Local environment files hold secrets."),
+    *WORKSPACE_DENY_PATTERNS,
+)
 
 # Skipping or rewiring Git hooks bypasses the gitleaks, Ruff, and commit gates.
 # Each pattern stays inside one command: a git call at the start of a segment,
@@ -102,6 +114,27 @@ def check_staged() -> int:
     return 1 if blocked else 0
 
 
+def _match_patterns(
+    path: str, patterns: tuple[tuple[re.Pattern[str], str], ...]
+) -> str | None:
+    """Return the first matching denial reason for ``path``, else None."""
+    posix = path.replace("\\", "/")
+    for pattern, reason in patterns:
+        if pattern.search(posix):
+            return reason
+    return None
+
+
+def read_deny_reason(path: str) -> str | None:
+    """Return why an agent must not read ``path``, else None."""
+    return _match_patterns(path, READ_DENY_PATTERNS)
+
+
+def write_deny_reason(path: str) -> str | None:
+    """Return why an agent must not edit or write ``path``, else None."""
+    return edit_reason(path) or _match_patterns(path, WORKSPACE_DENY_PATTERNS)
+
+
 def check_claude() -> int:
     """Claude Code PreToolUse mode: print a deny decision for a blocked call."""
     event = json.load(sys.stdin)
@@ -123,10 +156,53 @@ def check_claude() -> int:
     return 0
 
 
+def check_antigravity() -> int:
+    """Antigravity PreToolUse mode: emit protojson allow or deny decision."""
+    event = json.load(sys.stdin)
+    tool_call = event.get("toolCall") or {}
+    tool_name = tool_call.get("name") or ""
+    args = tool_call.get("args") or {}
+    reason: str | None = None
+
+    if tool_name == "run_command":
+        command = args.get("CommandLine") or args.get("command") or ""
+        reason = bash_reason(command)
+    elif tool_name == "read_file":
+        path = args.get("Path") or args.get("path") or args.get("file_path") or ""
+        if path:
+            reason = read_deny_reason(path)
+            if reason:
+                name = PurePosixPath(path.replace("\\", "/")).name
+                reason = f"{name} is protected. {reason}"
+    elif tool_name in ("edit_file", "write_file"):
+        path = (
+            args.get("Path")
+            or args.get("path")
+            or args.get("file_path")
+            or args.get("TargetFile")
+            or ""
+        )
+        if path:
+            reason = write_deny_reason(path)
+            if reason:
+                name = PurePosixPath(path.replace("\\", "/")).name
+                reason = f"{name} is protected. {reason}"
+
+    if reason:
+        print(json.dumps({"decision": "deny", "reason": reason}))
+    else:
+        print("{}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    modes = {"staged": check_staged, "claude": check_claude}
+    modes = {
+        "staged": check_staged,
+        "claude": check_claude,
+        "antigravity": check_antigravity,
+    }
     if len(argv) != 2 or argv[1] not in modes:
-        print("usage: protected_paths.py staged|claude", file=sys.stderr)
+        print("usage: protected_paths.py staged|claude|antigravity", file=sys.stderr)
         return 2
     return modes[argv[1]]()
 
