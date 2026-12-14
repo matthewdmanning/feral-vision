@@ -286,12 +286,26 @@ and one `instances.json` raised:
 FileNotFoundError: no annotation matching image stem '1' in .../annotations
 ```
 
-The run would fail at the `train` stage after the VM is billed. Before the
-first run, set `train.dataloader` (and a matching collator) to a COCO reader,
-such as TorchVision `CocoDetection` wrapped with
-`wrap_dataset_for_transforms_v2`. Then map the COCO animal categories onto
-the two binary classes. Rebuild the image afterwards. This is the
+The run would fail at the `train` stage after the VM is billed. This is the
 `ACTION_ITEMS.md` annotation blocker, now confirmed against the recipe.
+
+Swapping in a COCO reader alone does not fix it. With an Ultralytics model and
+`task: detection`, `_loss_mode` resolves to `detection_giou`, whose
+`collate_detection` requires `BBoxAnnotation` samples with YOLO boxes
+([training.md](../agents/training.md)). `CocoDetection` +
+`wrap_dataset_for_transforms_v2` yields target dictionaries for
+`collate_vision` ([dataset guide](../guide/dataset.rst)), which that path
+cannot read. Existing options:
+
+1. **Convert to binary YOLO labels.** `feral-vision/scripts/coco_detection.py`
+   (`convert_coco_cat_vs_not_cat_detections`) maps COCO animals to cat (0)
+   and not-cat (1). The current recipe and fallback loader then work, but
+   preflight and VM startup still require `annotations/instances.json`.
+2. **Native COCO loader.** Set `train.dataloader` to `CocoDetection` with
+   `collate_vision`, plus a `train.loss_mode` whose loss accepts target
+   dictionaries. This changes the recipe's loss path and the class mapping.
+
+Either way, rebuild the image afterwards.
 
 ## Documentation drift found
 
