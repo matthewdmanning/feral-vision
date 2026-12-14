@@ -36,6 +36,21 @@ _GIT = r"(?:^|[;&|(\n])\s*git\s[^;&|\n]*"
 NO_VERIFY = re.compile(_GIT + r"\s--no-verify\b")
 COMMIT_N = re.compile(_GIT + r"\bcommit\b[^;&|\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b")
 HOOKS_PATH = re.compile(_GIT + r"\bconfig\b[^;&|\n]*\bcore\.hooksPath\b")
+# Options and subcommands that change the setting; anything else only reads it.
+CONFIG_WRITE = re.compile(r"\s(?:--unset(?:-all)?|--replace-all|--add|unset|set)\b")
+REDIRECT = re.compile(r"\d?>>?&?\s*\S+")
+
+
+def sets_hooks_path(command: str) -> bool:
+    """Return True if ``command`` sets or unsets ``core.hooksPath``.
+
+    A read (``--get``, ``get``, ``--list``, or the bare name) is allowed.
+    """
+    for match in HOOKS_PATH.finditer(command):
+        value = re.match(r"[^;&|\n)]*", command[match.end() :]).group(0)
+        if CONFIG_WRITE.search(match.group(0)) or REDIRECT.sub("", value).strip():
+            return True
+    return False
 
 
 def protected_reason(path: str) -> str | None:
@@ -63,7 +78,7 @@ def bash_reason(command: str) -> str | None:
         return "Do not skip Git hooks with --no-verify. Fix what the hook reports."
     if COMMIT_N.search(command):
         return "Do not skip Git hooks with `git commit -n`. Fix what the hook reports."
-    if HOOKS_PATH.search(command) and ".githooks" not in command:
+    if sets_hooks_path(command) and ".githooks" not in command:
         return "core.hooksPath must stay `.githooks`."
     return None
 

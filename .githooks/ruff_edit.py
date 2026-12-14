@@ -42,7 +42,17 @@ def main() -> int:
 
     target = str(path.relative_to(root))
     ruff("format", "--force-exclude", "--quiet", target, cwd=root)
-    result = ruff("check", "--fix", "--force-exclude", "--quiet", target, cwd=root)
+    # F401 waits for pre-commit: an import often comes one edit before its use.
+    result = ruff(
+        "check",
+        "--fix",
+        "--ignore",
+        "F401",
+        "--force-exclude",
+        "--quiet",
+        target,
+        cwd=root,
+    )
     if result.returncode == 0:
         return 0
 

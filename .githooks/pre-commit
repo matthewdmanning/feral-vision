@@ -23,6 +23,21 @@ fi
 py_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
 [ -z "$py_files" ] && exit 0
 
+# Fix and format each file whose whole change is staged, then stage the result.
+# A file with unstaged edits is only checked: `git add` would stage those edits.
+fixable=""
+for file in $py_files; do
+  git diff --quiet -- "$file" && fixable="$fixable $file"
+done
+if [ -n "$fixable" ]; then
+  # shellcheck disable=SC2086
+  uv run --frozen ruff check --fix --exit-zero --force-exclude $fixable
+  # shellcheck disable=SC2086
+  uv run --frozen ruff format --force-exclude $fixable
+  # shellcheck disable=SC2086
+  git add -- $fixable
+fi
+
 # shellcheck disable=SC2086
 uv run --frozen ruff check --force-exclude $py_files
 # shellcheck disable=SC2086
