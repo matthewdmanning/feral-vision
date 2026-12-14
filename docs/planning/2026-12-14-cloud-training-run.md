@@ -138,10 +138,14 @@ gcloud parametermanager parameters versions create RUN_ID --parameter=RUN_PARAME
 run_id                = "RUN_ID"
 run_parameter         = "RUN_PARAMETER"
 project_id            = "PROJECT_ID"
+bucket_project_id     = "DATASET_BUCKET_PROJECT_ID"
 service_account_email = "TRAINER_SA@PROJECT_ID.iam.gserviceaccount.com"
 ```
 
-Preflight sets `bucket_name` and `artifact_prefix` from `.env.local`.
+`bucket_project_id` is required (no default) and names the project that owns
+the dataset bucket. Preflight passes `-input=false`, so a missing required
+variable fails the plan. Preflight sets `bucket_name` and `artifact_prefix`
+from `.env.local`, overriding this file. `zone` defaults to `us-east4-c`.
 
 ### 7. Offline Terraform checks
 
@@ -167,8 +171,11 @@ Any `FAIL` blocks the run. Send the report directory to the
 
 ### 9. Review the saved plan
 
+From `feral-vision/`. `-chdir` resolves relative paths from the new
+directory, so pass the plan as an absolute path:
+
 ```bash
-terraform -chdir=terraform/runs/detection show terraform/preflight/reports/TIMESTAMP/deployment.tfplan
+terraform -chdir=terraform/runs/detection show "$PWD/terraform/preflight/reports/TIMESTAMP/deployment.tfplan"
 ```
 
 Expect exactly one VM create and nothing else. Do not run `terraform plan`
@@ -199,11 +206,17 @@ until outputs are verified.
 
 ### 12. Destroy the VM
 
-Only after outputs are verified. From `feral-vision/`:
+Only after outputs are verified. A destroy plan still evaluates every
+required variable and refreshes the data sources, including the
+Parameter Manager version for `run_id`. Pass the same inputs preflight used.
+From `feral-vision/`:
 
 ```bash
-terraform -chdir=terraform/runs/detection plan -destroy -out=destroy.tfplan && terraform -chdir=terraform/runs/detection show destroy.tfplan
+set -a && . ../.env.local && set +a && DATASET_BUCKET="${TRAINING_DATA_BUCKET_URI#gs://}" && terraform -chdir=terraform/runs/detection plan -destroy -input=false -var-file=run.tfvars -var "bucket_name=${DATASET_BUCKET%/}" -var "artifact_prefix=${TRAINING_OUTPUT_BUCKET_URI%/}/runs/detection" -out=destroy.tfplan && terraform -chdir=terraform/runs/detection show destroy.tfplan
 ```
+
+`run.tfvars` and `destroy.tfplan` resolve inside the root because of
+`-chdir`. Expect exactly one VM destroy.
 
 Review it, then:
 
@@ -230,6 +243,11 @@ From [`ACTION_ITEMS.md`](../../ACTION_ITEMS.md):
 - The detection README's build example uses `--image feral-vision-training`.
   `cloud.env.example` and Cloud Operations use `feral-vision-gcp`. (Its
   missing `--service-account` flag was fixed on 2026-12-14.)
+- The detection README's required-variables table omits `bucket_project_id`.
+- The preflight README's `terraform -chdir=... show terraform/preflight/...`
+  command resolves the plan path inside the root, so the file is not found.
+- The detection README's destroy commands pass no variables. Terraform then
+  prompts for each required variable, or fails under `-input=false`.
 
 ## Done when
 
