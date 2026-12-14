@@ -17,12 +17,28 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 from uuid import uuid4
+
+import google.auth
+from google.auth.exceptions import GoogleAuthError
+from googleapiclient.errors import HttpError
+
+from sightkit_learn.google_cloud import (
+    CLOUD_PLATFORM,
+    create_service,
+    delete_object,
+    docker_image_name,
+    download_object,
+    execute,
+    get_object,
+    list_objects,
+    upload_file,
+)
 
 CLOUD_PLATFORM_SCOPES = {
     "cloud-platform",
@@ -146,6 +162,31 @@ class Reporter:
         if required:
             raise PreflightFailure(f"{checkpoint}/{name} failed")
         return completed
+
+    def api(
+        self,
+        checkpoint: str,
+        name: str,
+        call: Callable[[], Any],
+        detail: Callable[[Any], str] = lambda _: "ok",
+    ) -> Any:
+        """Run one Google Cloud API call; record PASS, or FAIL and stop."""
+        start = time.monotonic()
+        try:
+            result = call()
+        except (GoogleAuthError, HttpError, OSError, ValueError) as exc:
+            self.record(
+                checkpoint,
+                name,
+                "FAIL",
+                str(exc)[-1200:],
+                duration=time.monotonic() - start,
+            )
+            raise PreflightFailure(f"{checkpoint}/{name} failed") from exc
+        self.record(
+            checkpoint, name, "PASS", detail(result), duration=time.monotonic() - start
+        )
+        return result
 
     def write(self, report_dir: Path, metadata: dict[str, Any]) -> None:
         report_dir.mkdir(parents=True, exist_ok=True)
@@ -524,22 +565,6 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
     }
 
 
-def _gcloud_json(
-    reporter: Reporter,
-    checkpoint: str,
-    name: str,
-    command: list[str],
-) -> dict[str, Any]:
-    completed = reporter.command(checkpoint, name, command)
-    try:
-        value = json.loads(completed.stdout)
-    except json.JSONDecodeError as exc:
-        raise PreflightFailure(f"{name} returned invalid JSON: {exc}") from exc
-    if not isinstance(value, dict):
-        raise PreflightFailure(f"{name} returned non-object JSON")
-    return value
-
-
 def _quota_available(quotas: list[dict[str, Any]], metric: str) -> float | None:
     quota = next((item for item in quotas if item.get("metric") == metric), None)
     if not quota:
@@ -565,27 +590,27 @@ def _cloud_checks(
     checkpoint = "GCP_PREREQUISITES"
     project = str(facts["project_id"])
     zone = str(facts["zone"])
-
-    reporter.command(
+    crm, compute, iam, registry, storage = reporter.api(
         checkpoint,
-        "project_access",
-        ["gcloud", "projects", "describe", project, "--format=json"],
-    )
-    zone_info = _gcloud_json(
-        reporter,
-        checkpoint,
-        "zone_available",
-        [
-            "gcloud",
-            "compute",
-            "zones",
-            "describe",
-            zone,
-            "--project",
-            project,
-            "--format=json",
+        "api_clients",
+        lambda: [
+            create_service(api, "v1")
+            for api in (
+                "cloudresourcemanager",
+                "compute",
+                "iam",
+                "artifactregistry",
+                "storage",
+            )
         ],
+        lambda _: "Application Default Credentials",
     )
+
+    def get(name: str, request: Any) -> dict[str, Any]:
+        return reporter.api(checkpoint, name, lambda: execute(request))
+
+    get("project_access", crm.projects().get(projectId=project))
+    zone_info = get("zone_available", compute.zones().get(project=project, zone=zone))
     reporter.assertion(
         checkpoint,
         "zone_status_up",
@@ -594,53 +619,22 @@ def _cloud_checks(
     )
     region = str(zone_info.get("region", "")).rstrip("/").split("/")[-1]
 
-    reporter.command(
-        checkpoint,
+    get(
         "machine_type_available",
-        [
-            "gcloud",
-            "compute",
-            "machine-types",
-            "describe",
-            str(facts["machine_type"]),
-            "--zone",
-            zone,
-            "--project",
-            project,
-            "--format=json",
-        ],
+        compute.machineTypes().get(
+            project=project, zone=zone, machineType=str(facts["machine_type"])
+        ),
     )
-    reporter.command(
-        checkpoint,
+    get(
         "gpu_type_available",
-        [
-            "gcloud",
-            "compute",
-            "accelerator-types",
-            "describe",
-            str(facts["gpu_type"]),
-            "--zone",
-            zone,
-            "--project",
-            project,
-            "--format=json",
-        ],
+        compute.acceleratorTypes().get(
+            project=project, zone=zone, acceleratorType=str(facts["gpu_type"])
+        ),
     )
 
-    network = _gcloud_json(
-        reporter,
-        checkpoint,
+    network = get(
         "network_exists",
-        [
-            "gcloud",
-            "compute",
-            "networks",
-            "describe",
-            str(facts["network_name"]),
-            "--project",
-            project,
-            "--format=json",
-        ],
+        compute.networks().get(project=project, network=str(facts["network_name"])),
     )
     reporter.assertion(
         checkpoint,
@@ -649,19 +643,11 @@ def _cloud_checks(
         f"autoCreateSubnetworks={network.get('autoCreateSubnetworks')!r}",
     )
 
-    reporter.command(
-        checkpoint,
+    get(
         "service_account_exists",
-        [
-            "gcloud",
-            "iam",
-            "service-accounts",
-            "describe",
-            str(facts["service_account"]),
-            "--project",
-            project,
-            "--format=json",
-        ],
+        iam.projects()
+        .serviceAccounts()
+        .get(name=f"projects/{project}/serviceAccounts/{facts['service_account']}"),
     )
 
     boot_match = BOOT_IMAGE_PATTERN.search(str(facts["boot_image"]))
@@ -671,20 +657,9 @@ def _cloud_checks(
             f"{facts['boot_image']}"
         )
     image_project, image_name = boot_match.groups()
-    image_info = _gcloud_json(
-        reporter,
-        checkpoint,
+    image_info = get(
         "boot_image_exists",
-        [
-            "gcloud",
-            "compute",
-            "images",
-            "describe",
-            image_name,
-            "--project",
-            image_project,
-            "--format=json",
-        ],
+        compute.images().get(project=image_project, image=image_name),
     )
     reporter.assertion(
         checkpoint,
@@ -693,27 +668,22 @@ def _cloud_checks(
         f"family={image_info.get('family')!r}",
     )
 
-    reporter.command(
+    images = registry.projects().locations().repositories().dockerImages()
+    reporter.api(
         checkpoint,
         "training_image_digest_exists",
-        [
-            "gcloud",
-            "artifacts",
-            "docker",
-            "images",
-            "describe",
-            str(facts["training_image"]),
-            "--format=json",
-        ],
+        lambda: execute(
+            images.get(name=docker_image_name(str(facts["training_image"])))
+        ),
     )
 
     dataset_uri = str(facts["dataset_uri"]).rstrip("/")
     manifest_uri = f"{dataset_uri}/dataset-artifact.json"
     manifest_path = report_dir / "dataset-artifact.preflight.json"
-    reporter.command(
+    reporter.api(
         checkpoint,
         "dataset_manifest_download",
-        ["gcloud", "storage", "cp", manifest_uri, str(manifest_path), "--quiet"],
+        lambda: download_object(storage, manifest_uri, manifest_path),
     )
     manifest_bytes = manifest_path.read_bytes()
     try:
@@ -732,42 +702,31 @@ def _cloud_checks(
     facts["dataset_artifact_sha256"] = manifest_sha256
     reporter.record(checkpoint, "dataset_manifest_sha256", "PASS", manifest_sha256)
 
-    reporter.command(
+    first_images = reporter.api(
+        checkpoint,
+        "dataset_images_prefix_listed",
+        lambda: list_objects(storage, f"{dataset_uri}/payload/images", max_results=1),
+    )
+    reporter.assertion(
         checkpoint,
         "dataset_images_prefix_exists",
-        ["gcloud", "storage", "ls", f"{dataset_uri}/payload/images"],
+        bool(first_images),
+        "payload/images holds objects" if first_images else "payload/images is empty",
     )
     annotation_uri = (
         f"{dataset_uri}/payload/annotations/instances.json"
         f"#{facts['annotation_generation']}"
     )
-    reporter.command(
+    reporter.api(
         checkpoint,
         "pinned_annotation_generation_exists",
-        [
-            "gcloud",
-            "storage",
-            "objects",
-            "describe",
-            annotation_uri,
-            "--format=json",
-        ],
+        lambda: get_object(storage, annotation_uri),
+        lambda found: f"generation={found.get('generation')}",
     )
 
-    region_info = _gcloud_json(
-        reporter,
-        checkpoint,
+    region_info = get(
         "regional_quota_snapshot",
-        [
-            "gcloud",
-            "compute",
-            "regions",
-            "describe",
-            region,
-            "--project",
-            project,
-            "--format=json",
-        ],
+        compute.regions().get(project=project, region=region),
     )
     quotas = region_info.get("quotas", [])
     if not isinstance(quotas, list):
@@ -847,15 +806,18 @@ def _artifact_write_probe(facts: dict[str, Any], reporter: Reporter) -> None:
         f"write-probe-{uuid4().hex}.txt"
     )
     try:
-        reporter.command(
+        storage = reporter.api(
+            checkpoint, "storage_client", lambda: create_service("storage", "v1")
+        )
+        reporter.api(
             checkpoint,
             "artifact_prefix_write",
-            ["gcloud", "storage", "cp", str(local_path), remote],
+            lambda: upload_file(storage, local_path, remote),
         )
-        reporter.command(
+        reporter.api(
             checkpoint,
             "artifact_prefix_cleanup",
-            ["gcloud", "storage", "rm", remote],
+            lambda: delete_object(storage, remote),
         )
     finally:
         local_path.unlink(missing_ok=True)
@@ -927,32 +889,20 @@ def main() -> int:
 
     try:
         checkpoint = "LOCAL_TOOLING"
-        for tool in ("terraform", "gcloud"):
-            location = shutil.which(tool)
-            reporter.assertion(
-                checkpoint,
-                f"{tool}_installed",
-                location is not None,
-                f"{tool}={location}",
-            )
-        reporter.command(checkpoint, "terraform_version", ["terraform", "version"])
-        reporter.command(checkpoint, "gcloud_version", ["gcloud", "version"])
-        auth = reporter.command(
-            checkpoint,
-            "gcloud_active_account",
-            [
-                "gcloud",
-                "auth",
-                "list",
-                "--filter=status:ACTIVE",
-                "--format=value(account)",
-            ],
-        )
+        location = shutil.which("terraform")
         reporter.assertion(
             checkpoint,
-            "gcloud_account_nonempty",
-            bool(auth.stdout.strip()),
-            auth.stdout.strip() or "no active account",
+            "terraform_installed",
+            location is not None,
+            f"terraform={location}",
+        )
+        reporter.command(checkpoint, "terraform_version", ["terraform", "version"])
+        # Terraform's Google provider and the API checks below both use ADC.
+        reporter.api(
+            checkpoint,
+            "application_default_credentials",
+            lambda: google.auth.default(scopes=[CLOUD_PLATFORM])[0],
+            lambda credentials: type(credentials).__name__,
         )
 
         _repository_checks(repository_root, reporter)

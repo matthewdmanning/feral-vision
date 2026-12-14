@@ -17,7 +17,7 @@ Usage:
 Builds, verifies, and pushes the one canonical GPU training image. The final
 line prints the digest-pinned Artifact Registry reference required by Terraform.
 
-FIRST run scripts/cloud/check_training_image.sh. The image may already exist.
+FIRST run scripts/cloud/check_training_image.py. The image may already exist.
 An image's age does not determine whether a build is needed.
 
 Defaults come from cloud.env.local (see cloud.env.example); flags override them.
@@ -58,18 +58,30 @@ checkpoint() {
   printf '[training-image] %-24s %s\n' "$1" "$2"
 }
 
-checkpoint "REMINDER" "did you run scripts/cloud/check_training_image.sh? The image may already exist."
+checkpoint "REMINDER" "did you run scripts/cloud/check_training_image.py? The image may already exist."
 checkpoint "LOCAL_TOOLING" "checking gcloud and active account"
 command -v gcloud >/dev/null
 active_account="$(gcloud auth list --filter=status:ACTIVE --format='value(account)' | head -n1)"
 test -n "$active_account"
 checkpoint "LOCAL_TOOLING" "PASS account=${active_account}"
 
+# Artifact Registry reads use the Python client (ADC). Only the build itself
+# needs gcloud: `gcloud builds submit` packs and uploads the source, and it
+# signs in with the active gcloud account, not ADC.
+check_image() {
+  uv run --frozen python "$(dirname "${BASH_SOURCE[0]}")/check_training_image.py" \
+    --project "$project" --region "$region" --repository "$repository" \
+    --image "$image" "$@"
+}
+
 checkpoint "ARTIFACT_REGISTRY" "checking ${region}/${repository}"
-gcloud artifacts repositories describe "$repository" \
-  --location="$region" \
-  --project="$project" \
-  --format=json >/dev/null
+# Exit 0 or 1 means the repository exists; 2 or 3 means it does not, or the read failed.
+check_status=0
+check_image >/dev/null || check_status=$?
+if (( check_status > 1 )); then
+  echo "Artifact Registry repository check failed (exit ${check_status})." >&2
+  exit 1
+fi
 checkpoint "ARTIFACT_REGISTRY" "PASS"
 
 checkpoint "CLOUD_BUILD" "building ${image_ref}"
@@ -84,13 +96,12 @@ gcloud builds submit . \
 checkpoint "CLOUD_BUILD" "PASS build, image check, and push completed"
 
 checkpoint "IMAGE_DIGEST" "resolving pushed digest"
-digest="$(gcloud artifacts docker images describe "$image_ref" \
-  --project="$project" \
-  --format='value(image_summary.digest)')"
+reference="$(check_image --tag "$tag")"
+digest="${reference##*@}"
 if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo "Artifact Registry returned an invalid digest for ${image_ref}: ${digest}" >&2
+  echo "Artifact Registry returned an invalid digest for ${image_ref}: ${reference}" >&2
   exit 1
 fi
 checkpoint "IMAGE_DIGEST" "PASS ${digest}"
 
-printf '%s@%s\n' "${region}-docker.pkg.dev/${project}/${repository}/${image}" "$digest"
+printf '%s\n' "$reference"

@@ -46,14 +46,14 @@ by the VM.
 From the `feral-vision/` production folder:
 
 ```bash
-python terraform/preflight/preflight.py \
+uv run --frozen python terraform/preflight/preflight.py \
   --var-file /path/to/run.tfvars
 ```
 
 Individual Terraform variables may also be supplied directly:
 
 ```bash
-python terraform/preflight/preflight.py \
+uv run --frozen python terraform/preflight/preflight.py \
   --var 'run_id=run-20260926-a' \
   --var 'project_id=my-project' \
   --var 'service_account_email=trainer@my-project.iam.gserviceaccount.com' \

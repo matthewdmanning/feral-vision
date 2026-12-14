@@ -20,7 +20,7 @@ Usage:
 Builds, verifies, and pushes the one canonical GPU training image. The final
 line prints the digest-pinned Artifact Registry reference required by Terraform.
 
-FIRST run scripts/cloud/check_training_image.sh. The image may already exist.
+FIRST run scripts/cloud/check_training_image.py. The image may already exist.
 An image's age does not determine whether a build is needed.
 
 Output:
@@ -62,9 +62,18 @@ done
 require_options project region repository image tag service_account
 readonly image_ref="${region}-docker.pkg.dev/${project}/${repository}/${image}:${tag}"
 
-report INFO REMINDER "Run scripts/cloud/check_training_image.sh first. The image may already exist."
+report INFO REMINDER "Run scripts/cloud/check_training_image.py first. The image may already exist."
 
-report CHECK TOOLING "gcloud on PATH and one active account"
+# Artifact Registry reads use the Python client (ADC). Only the build itself
+# needs gcloud: `gcloud builds submit` packs and uploads the source, and it
+# signs in with the active gcloud account, not ADC.
+check_image() {
+  uv run --frozen python "$(dirname "${BASH_SOURCE[0]}")/check_training_image.py" \
+    --project "$project" --region "$region" --repository "$repository" \
+    --image "$image" "$@"
+}
+
+report CHECK TOOLING "gcloud on PATH and one active account (for builds submit)"
 command -v gcloud >/dev/null ||
   fail TOOLING "gcloud is not on PATH" "Install the Google Cloud CLI or add its bin folder to PATH."
 run_step TOOLING "Run gcloud auth login." \
@@ -75,10 +84,12 @@ account_count="$(printf '%s\n' "$step_output" | grep -c . || true)"
 report PASS TOOLING "gcloud found, 1 active account"
 
 report CHECK ARTIFACT_REGISTRY "${region}/${repository} exists"
-run_step ARTIFACT_REGISTRY \
-  "Check --project, --region, and --repository. List repositories: gcloud artifacts repositories list --project ${project}" \
-  gcloud artifacts repositories describe "$repository" \
-    --location="$region" --project="$project" --format=json
+# Exit 0 or 1 means the repository exists; 2 or 3 means it does not, or the read failed.
+check_status=0
+check_image >/dev/null || check_status=$?
+(( check_status <= 1 )) ||
+  fail ARTIFACT_REGISTRY "the repository check failed (exit ${check_status}). Its FAIL line is above." \
+    "Check --project, --region, and --repository."
 report PASS ARTIFACT_REGISTRY "repository found"
 
 report CHECK CLOUD_BUILD "building ${image_ref} (log follows on stderr)"
@@ -95,14 +106,15 @@ gcloud builds submit . \
 report PASS CLOUD_BUILD "build, image check, and push completed"
 
 report CHECK IMAGE_DIGEST "resolving the pushed digest"
-run_step IMAGE_DIGEST "Check that ${image_ref} exists in Artifact Registry." \
-  gcloud artifacts docker images describe "$image_ref" \
-    --project="$project" --format='value(image_summary.digest)'
-digest="$step_output"
-[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] ||
-  fail IMAGE_DIGEST "Artifact Registry returned an invalid digest for ${image_ref}: ${digest}" \
+reference="$(check_image --tag "$tag")" ||
+  fail IMAGE_DIGEST "Artifact Registry has no push of ${image_ref}" \
+    "Check that ${image_ref} exists in Artifact Registry."
+digest="${reference##*@}"
+[[ "$reference" == "${region}-docker.pkg.dev/${project}/${repository}/${image}@"* &&
+   "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] ||
+  fail IMAGE_DIGEST "Artifact Registry returned an invalid digest for ${image_ref}: ${reference}" \
     "Inspect the image in Artifact Registry. Do not use the tag as a Terraform input."
 report PASS IMAGE_DIGEST "$digest"
 
 report RESULT IMAGE_DIGEST "BUILT: digest-pinned reference is on stdout"
-printf '%s@%s\n' "${region}-docker.pkg.dev/${project}/${repository}/${image}" "$digest"
+printf '%s\n' "$reference"

@@ -102,7 +102,7 @@ Do not use `terraform apply` to discover configuration errors. Run preflight
 with the exact deployment inputs:
 
 ```bash
-python terraform/preflight/preflight.py --var-file /path/to/run.tfvars
+uv run --frozen python terraform/preflight/preflight.py --var-file /path/to/run.tfvars
 ```
 
 Preflight verifies the canonical repository shape, Terraform syntax/schema and

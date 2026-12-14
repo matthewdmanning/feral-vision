@@ -26,11 +26,11 @@ they win.
 | --- | --- |
 | Selected config | `CONFIG_DIR` + `CONFIG_NAME`, as `cloud_train.sh` takes them; `feral-vision/conf/` holds examples |
 | Config reader | Hydra `initialize_config_dir` + `compose`, as in `feral-vision/scripts/runs/run_outputs.py` (`train`) |
-| Model weight staging | `feral-vision/scripts/cloud/stage_model.sh` (Ultralytics model configs to `TRAINING_DATA_BUCKET_URI`) |
+| Model weight staging | `feral-vision/scripts/cloud/stage_model.py` (Ultralytics model configs to `TRAINING_DATA_BUCKET_URI`) |
 | Container runner | `scripts/runs/container_train.sh` → generic `scripts/runs/cloud_train.sh` |
 | Docker image definition | `feral-vision/deploy/Dockerfile.gcp`, entrypoint `scripts/runs/container_train.sh` |
 | Local Docker tests | `tools/docker_container_tests.sh` (also the pre-push hook) |
-| Image existence check | `feral-vision/scripts/cloud/check_training_image.sh` |
+| Image existence check | `feral-vision/scripts/cloud/check_training_image.py` |
 | Image build | `feral-vision/scripts/cloud/build_training_image.sh` → `deploy/cloudbuild.training-image.yaml` |
 | Shared settings | `feral-vision/scripts/cloud/load_training_parameters.sh` + gitignored `load_training_parameters.local.sh` |
 | Run settings | Parameter Manager parameter `run_parameter`, version = `run_id` |
@@ -83,10 +83,11 @@ Run from the repository root unless a step says otherwise.
 
 ```bash
 source feral-vision/scripts/cloud/load_training_parameters.sh && load_training_parameters && set -a && . feral-vision/scripts/cloud/cloud.env.local && set +a
-PROJECT_ID="$(gcloud projects list --filter="name=${PROJECT_NAME}" --limit=2 --format='value(projectId)' --quiet)" && echo "$PROJECT_ID"
+eval "$(uv run --frozen python feral-vision/scripts/resolve_project_id.py --export)"
 ```
 
-Stop unless exactly one project ID prints.
+Stop unless `Project resolved:` prints. The script fails unless exactly one
+active project matches `PROJECT_NAME`, and it shows only a masked ID.
 
 ### 2. Read the data flow from the selected config (local, read-only)
 
@@ -138,7 +139,7 @@ each `other` row by hand:
   them relative to `${data.root}`.
 - **Model weights** (e.g. `model.architecture.id`, `model.weights`): an
   Ultralytics ID downloads at run time; local files must be staged with
-  `stage_model.sh`.
+  `stage_model.py`.
 - **Outputs** (checkpoint paths, `tracking.tracking_uri`) are written, not
   read. Terraform's `mlflow_tracking_uri` overrides the tracking URI.
 
@@ -157,7 +158,7 @@ Reading the config is not enough to prove it can load the data. For example,
 ### 3. Check for an existing training image (read-only)
 
 ```bash
-feral-vision/scripts/cloud/check_training_image.sh --project "$PROJECT_ID" --region "$GCP_REGION" --repository "$ARTIFACT_REPOSITORY" --image "$TRAINING_IMAGE_NAME"
+uv run --frozen python feral-vision/scripts/cloud/check_training_image.py --project "$PROJECT_ID" --region "$GCP_REGION" --repository "$ARTIFACT_REPOSITORY" --image "$TRAINING_IMAGE_NAME"
 ```
 
 - `IMAGE EXISTS` (exit 0): verify the printed digest supports the run's
@@ -274,7 +275,7 @@ set (for example `gs://`) before it runs.
 From `feral-vision/`:
 
 ```bash
-python3 terraform/preflight/preflight.py --var-file terraform/runs/detection/run.tfvars
+uv run --frozen python terraform/preflight/preflight.py --var-file terraform/runs/detection/run.tfvars
 ```
 
 Any `FAIL` blocks the run. Send the report directory to the

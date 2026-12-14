@@ -59,18 +59,6 @@ print(value)
 PY
 }
 
-read_evidence() {
-  python3 - "$1" "$2" <<'PY'
-import json
-import sys
-
-value = json.loads(open(sys.argv[1], encoding="utf-8").read()).get(sys.argv[2], "")
-if value is None:
-    value = ""
-print(value)
-PY
-}
-
 checkpoint "MANIFEST" "validating preflight artifact"
 test "$(read_manifest status)" = "ready-for-apply"
 readonly plan_path="$(read_manifest terraform_plan)"
@@ -109,66 +97,16 @@ if [ "$training_image" != "$expected_training_image" ]; then
   exit 1
 fi
 
-checkpoint "INSTANCE" "checking $vm_name in $zone"
-instance_status="$(gcloud compute instances describe "$vm_name" \
-  --zone="$zone" --project="$project_id" --format='value(status)')"
-if [ "$instance_status" != "RUNNING" ]; then
-  echo "Training instance is not RUNNING after apply: $instance_status" >&2
-  exit 1
-fi
-checkpoint "INSTANCE" "PASS status=$instance_status"
-
-readonly timeout_seconds="${TRAINING_TIMEOUT_SECONDS:-14400}"
-readonly poll_seconds="${TRAINING_POLL_SECONDS:-30}"
-readonly startup_log="$evidence_dir/startup.log"
-readonly training_evidence="$evidence_dir/training-evidence.json"
-
-gcloud help compute instances get-serial-port-output >/dev/null
-gcloud help storage cp >/dev/null
-
-checkpoint "TRAINING" "waiting for terminal evidence at $artifact_uri"
-deadline=$((SECONDS + timeout_seconds))
-while :; do
-  gcloud compute instances get-serial-port-output "$vm_name" \
-    --port=1 --zone="$zone" --project="$project_id" --quiet >"$startup_log" || true
-
-  if gcloud storage cp "$artifact_uri/training-evidence.json" "$training_evidence" \
-      --project="$project_id" --quiet 2>/dev/null; then
-    status="$(read_evidence "$training_evidence" status)"
-    failed_stage="$(read_evidence "$training_evidence" failed_stage)"
-    observed_dataset_sha256="$(read_evidence "$training_evidence" dataset_artifact_sha256)"
-
-    if [ -n "$observed_dataset_sha256" ] && [ "$observed_dataset_sha256" != "$expected_dataset_sha256" ]; then
-      checkpoint "DATASET_LINEAGE" "FAIL manifest changed after preflight"
-      echo "expected=$expected_dataset_sha256 observed=$observed_dataset_sha256" >&2
-      exit 1
-    fi
-
-    case "$status" in
-      FINISHED)
-        if [ -z "$observed_dataset_sha256" ]; then
-          checkpoint "DATASET_LINEAGE" "FAIL terminal evidence omitted dataset manifest hash"
-          exit 1
-        fi
-        checkpoint "DATASET_LINEAGE" "PASS dataset_artifact_sha256=$observed_dataset_sha256"
-        checkpoint "TRAINING" "PASS terminal evidence=$training_evidence"
-        break
-        ;;
-      FAILED)
-        checkpoint "TRAINING" "FAIL failed_stage=${failed_stage:-unknown}"
-        echo "Inspect $training_evidence and $startup_log" >&2
-        exit 1
-        ;;
-    esac
-  fi
-
-  if [ "$SECONDS" -ge "$deadline" ]; then
-    checkpoint "TRAINING" "FAIL timed out after ${timeout_seconds}s"
-    echo "Inspect $startup_log" >&2
-    exit 1
-  fi
-  sleep "$poll_seconds"
-done
+uv run --frozen python "$(dirname "${BASH_SOURCE[0]}")/wait_for_training.py" \
+  --project "$project_id" \
+  --zone "$zone" \
+  --instance "$vm_name" \
+  --artifact-uri "$artifact_uri" \
+  --startup-log "$evidence_dir/startup.log" \
+  --evidence "$evidence_dir/training-evidence.json" \
+  --expected-dataset-sha256 "$expected_dataset_sha256" \
+  --timeout-seconds "${TRAINING_TIMEOUT_SECONDS:-14400}" \
+  --poll-seconds "${TRAINING_POLL_SECONDS:-30}"
 
 checkpoint "COMPLETE" "run_id=$run_id evidence_dir=$evidence_dir"
 echo "The VM remains Terraform-managed. Destroy only from a separately reviewed destroy plan."

@@ -15,10 +15,8 @@ labels_root="$workspace_dir/labels"
 variant_root="$workspace_dir/variant"
 input_path="$workspace_dir/dataset-input.json"
 
-gcloud storage rsync --recursive --checksums-only "${RAW_DATASET_ARTIFACT_URI}/payload" "$raw_root" --quiet
-gcloud storage cp "${RAW_DATASET_ARTIFACT_URI}/dataset-artifact.json" "$workspace_dir/raw-manifest.json" --quiet
-
 AUGMENTATION_CONFIG_PATH="$AUGMENTATION_CONFIG_PATH" \
+RAW_DATASET_ARTIFACT_URI="$RAW_DATASET_ARTIFACT_URI" \
 RAW_MANIFEST="$workspace_dir/raw-manifest.json" \
 DATASET_INPUT="$input_path" \
 LABELS_ROOT="$labels_root" \
@@ -32,10 +30,17 @@ from pathlib import Path
 import yaml
 
 from sightkit_learn.data.augmentations import materialize_detection_variant
+from sightkit_learn.google_cloud import create_service, download_object, download_prefix
 from scripts.coco_detection import convert_coco_cat_vs_not_cat_detections
 
-raw_manifest = json.loads(Path(os.environ["RAW_MANIFEST"]).read_text())
+raw_uri = os.environ["RAW_DATASET_ARTIFACT_URI"].rstrip("/")
 raw_root = Path(os.environ["RAW_ROOT"])
+storage = create_service("storage", "v1")
+download_prefix(storage, f"{raw_uri}/payload", raw_root)
+download_object(
+    storage, f"{raw_uri}/dataset-artifact.json", Path(os.environ["RAW_MANIFEST"])
+)
+raw_manifest = json.loads(Path(os.environ["RAW_MANIFEST"]).read_text())
 labels_root = Path(os.environ["LABELS_ROOT"])
 variant_root = Path(os.environ["VARIANT_ROOT"])
 augmentation = yaml.safe_load(Path(os.environ["AUGMENTATION_CONFIG_PATH"]).read_text())
