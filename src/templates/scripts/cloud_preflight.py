@@ -267,9 +267,9 @@ def _compute_instance_check(
     status = instance.get("status")
     accounts = instance.get("serviceAccounts", [])
     emails = [
-        account.get("email")
+        email
         for account in accounts
-        if isinstance(account, dict) and isinstance(account.get("email"), str)
+        if isinstance(account, dict) and isinstance(email := account.get("email"), str)
     ]
     if status != "RUNNING":
         return (
