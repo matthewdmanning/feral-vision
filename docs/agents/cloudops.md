@@ -56,11 +56,13 @@ assumptions do not constrain the generic template.
 Load the four shared training settings before running an operator command:
 
 ```bash
+eval "$(uv run --frozen python feral-vision/scripts/resolve_project_id.py --export)"
 source feral-vision/scripts/cloud/load_training_parameters.sh
 load_training_parameters
 ```
 
-The local provider must export non-empty string values for
+Resolve the project first. The local provider reads Parameter Manager in
+`PROJECT_ID`. The provider must export non-empty string values for
 `TRAINING_DATA_BUCKET_URI`, `PROJECT_NAME`, `GCS_URI_PREFIX`, and `GCS_REGION`.
 `GCS_REGION` describes the Cloud Storage bucket location; Artifact Registry
 commands use their separately configured location.
@@ -73,6 +75,21 @@ passed to the CLI.
 Cloud operations require authenticated Application Default Credentials or an
 equivalent `gcloud` identity with the required service roles; `GCP_API_KEY` is
 not an identity credential for Terraform or Compute Engine.
+
+### Google Cloud access from code
+
+Python code reads and writes Google Cloud through
+[`sightkit_learn.google_cloud`](../../src/sightkit_learn/google_cloud.py):
+Google API clients with Application Default Credentials (ADC). Do not add new
+`gcloud` subprocess calls. Test API calls with `HttpMockSequence`.
+
+| Code | Access | Reason |
+| --- | --- | --- |
+| `resolve_project_id.py`, `cloud/check_training_image.py`, `cloud/stage_model.py`, `cloud_preflight.py`, `runs/wait_for_training.py` (called by `runs/detection.sh`), `cloud/materialize_detection_variant.sh`, `terraform/preflight/preflight.py`, the Artifact Registry reads in `cloud/build_training_image.sh` | Python API clients, ADC | Issue #90. |
+| Local provider `cloud/load_training_parameters.local.sh` (gitignored) | `render_parameter`, ADC | The project comes from `PROJECT_ID` or `GOOGLE_CLOUD_PROJECT`. The ADC quota project can name a different project. |
+| `gcloud builds submit` and its one-account check in `cloud/build_training_image.sh` | `gcloud` | The command packs and uploads the source, and it signs in with the active `gcloud` account, not ADC. An API version would need its own source archive. |
+| VM startup `trainer_startup.sh.tftpl` | `gcloud` in the VM image and the training container | Deployed code. `gcloud auth configure-docker` sets the Docker credential helper. |
+| `deploy/cloudbuild.*.yaml` | Google builder images | Comments only name `gcloud builds submit`. |
 
 ## Canonical GPU training path
 
@@ -160,19 +177,17 @@ run the check.** Artifact Registry is the only source of truth; memory, notes,
 and local files are not.
 
 ```bash
+eval "$(uv run --frozen python feral-vision/scripts/resolve_project_id.py --export)"
 source feral-vision/scripts/cloud/load_training_parameters.sh
 load_training_parameters
-resolved_project_id="$(gcloud projects list \
-  --filter="name=${PROJECT_NAME:?Load Parameter Manager settings first}" \
-  --limit=2 --format='value(projectId)' --quiet)"
-if [[ -z "$resolved_project_id" || "$resolved_project_id" == *$'\n'* ]]; then
-  echo 'PROJECT_NAME must resolve to exactly one accessible project.' >&2
-  exit 1
-fi
-feral-vision/scripts/cloud/check_training_image.sh \
-  --project "$resolved_project_id" --region us-east4 \
+uv run --frozen python feral-vision/scripts/cloud/check_training_image.py \
+  --project "$PROJECT_ID" --region us-east4 \
   --repository feral-docker --image feral-vision-gcp
 ```
+
+`resolve_project_id.py` fails unless `PROJECT_NAME` matches exactly one active
+project. It prints only a masked ID. Both scripts use Application Default
+Credentials (`gcloud auth application-default login`), not the `gcloud` CLI.
 
 The command is read-only. It lists every push of the image and prints the
 newest digest-pinned reference. It does not determine compatibility or whether

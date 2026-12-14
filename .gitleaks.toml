@@ -43,7 +43,11 @@ keywords = ["gs://"]
     [[rules.allowlists]]
     description = "Fictional placeholder buckets in tests and docs"
     regexTarget = "match"
-    regexes = ['''^gs://(my-|example|private-test-|private-output-)''']
+    regexes = [
+      '''^gs://(my-|example|private-test-|private-output-|fixture-)''',
+      # Short fictional names in tests: gs://bucket, gs://data, gs://out.
+      '''^gs://(bucket|data|out)$''',
+    ]
 
 [[rules]]
 id = "blocked-github-token"

@@ -44,7 +44,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
       - name: Install development dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
       - name: Lint and format changed Python files
         run: |
           BASE_SHA="${{ inputs.base-sha }}"

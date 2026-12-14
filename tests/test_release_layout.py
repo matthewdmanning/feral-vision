@@ -7,6 +7,8 @@ from zipfile import ZipFile
 
 import pytest
 
+linux_only = pytest.mark.skipif(sys.platform != "linux", reason="runs only on Linux")
+
 
 @pytest.fixture
 def released_files(tmp_path: Path) -> Path:
@@ -26,6 +28,7 @@ def released_files(tmp_path: Path) -> Path:
     return installation
 
 
+@linux_only
 def test_wheel_separates_library_starters_and_production(released_files: Path) -> None:
     """Release only library code and starter assets, including non-Python files."""
     roots = {path.name for path in released_files.iterdir()}
@@ -53,6 +56,7 @@ def test_wheel_separates_library_starters_and_production(released_files: Path) -
     assert not (released_files / "sightkit_learn" / "data" / "fetch.py").exists()
 
 
+@linux_only
 def test_released_trainer_composes_copied_starter_without_checkout(
     released_files: Path, tmp_path: Path
 ) -> None:

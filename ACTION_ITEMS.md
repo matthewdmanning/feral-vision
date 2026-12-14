@@ -10,8 +10,9 @@ Open work, most blocking first. Remove an item when it is done.
   failures and results rather than assuming the earlier four failures persist.
 - **Verify the training image.** Load the training parameters with
   `source feral-vision/scripts/cloud/load_training_parameters.sh` followed by
-  `load_training_parameters`, then run `scripts/cloud/check_training_image.sh`
-  with the project ID resolved from `PROJECT_NAME`. Verify the
+  `load_training_parameters`, then run
+  `uv run --frozen python feral-vision/scripts/cloud/check_training_image.py`
+  with the project ID from `feral-vision/scripts/resolve_project_id.py`. Verify the
   selected digest supports the run's entrypoint and runtime requirements. Image age is not a build
   criterion. If a build is needed, use `scripts/cloud/build_training_image.sh`
   from a clean checkout. Billed Cloud Build run: needs approval.
@@ -35,7 +36,7 @@ Open work, most blocking first. Remove an item when it is done.
   and produces a saved plan plus deployment reports, not a running VM:
 
   ```bash
-  python3 terraform/preflight/preflight.py --var-file terraform/runs/detection/run.tfvars
+  uv run --frozen python terraform/preflight/preflight.py --var-file terraform/runs/detection/run.tfvars
   ```
 
 ## Dataset and DVC remaining work

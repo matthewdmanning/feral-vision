@@ -99,7 +99,7 @@ establish the intended behavior and prerequisites.
 | Agent | Live access |
 | --- | --- |
 | [`google-cloud-engineer`](../../.claude/agents/google-cloud-engineer.md) | CLI and MCP tools for Google Cloud services. Writes follow the confirmation rules of Google's skills. |
-| [`terraform-engineer`](../../.claude/agents/terraform-engineer.md) | [`check_training_image.sh`](../../feral-vision/scripts/cloud/check_training_image.sh), before a new Docker image upload. See [Check for an existing image first](cloudops.md#check-for-an-existing-image-first). |
+| [`terraform-engineer`](../../.claude/agents/terraform-engineer.md) | [`check_training_image.py`](../../feral-vision/scripts/cloud/check_training_image.py), before a new Docker image upload. See [Check for an existing image first](cloudops.md#check-for-an-existing-image-first). |
 
 Other agents route live cloud work to `google-cloud-engineer`.
 
@@ -120,7 +120,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 | Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |
 | live Google Cloud checks or changes: Artifact Registry, Compute Engine, Cloud Storage, IAM, Cloud Logging | [`google-cloud-engineer` agent](../../.claude/agents/google-cloud-engineer.md) | Run reads; run writes under Google's skill confirmation rules. |
 | cloud identity, image builds, VMs, or cloud training | [Cloud Operations](cloudops.md) | Cloud-service credentials and operational entrypoints. Tool ownership: **Scripts and source code**. |
-| **a claim that the training image is or is not built, or a decision to build it** | [Check for an existing image first](cloudops.md#check-for-an-existing-image-first) | **Run `feral-vision/scripts/cloud/check_training_image.sh` first.** |
+| **a claim that the training image is or is not built, or a decision to build it** | [Check for an existing image first](cloudops.md#check-for-an-existing-image-first) | **Run `uv run --frozen python feral-vision/scripts/cloud/check_training_image.py` first.** |
 | a missing tool, a failing MCP server, a plugin, a Claude or Git hook, or the cloud session setup | [Environment setup](environment-setup.md) | Cloud environment, setup script, MCP and plugin settings, hooks, and check commands. |
 | Git, GitHub Issues, pull requests, or publishing | [GitHub workflow](github.md) | Session checks, authentication, issue tracking, and branch/PR hygiene. |
 | domain terminology or an architectural decision | [Domain Docs](domain.md) | Glossary and ADR discovery. |

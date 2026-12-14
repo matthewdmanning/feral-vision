@@ -26,20 +26,21 @@ More than one candidate: ask the user. Do not guess.
   - `CHECK`: a step starts. `PASS`: the step passed.
   - `INFO`: detail, for example one line for each image push.
   - `RESULT`: the outcome.
-  - `FAIL`: the step that failed and the cause, from the `gcloud` error.
+  - `FAIL`: the step that failed and the cause, from the API or `gcloud` error.
   - `NEXT`: the action to take after a `FAIL` or a `NOT FOUND`.
 - **stdout**: on exit 0 only, one line: `<region>-docker.pkg.dev/<project>/<repository>/<image>@sha256:<digest>`.
 
 Report the `RESULT`, `FAIL`, and `NEXT` lines. Use placeholders for values.
 
-## check_training_image.sh
+## check_training_image.py
 
 Read-only. Run it before you say that the image exists or is missing, and
-before every build. Run it again after every build.
+before every build. Run it again after every build. It reads Artifact Registry
+through the Python client with Application Default Credentials, not `gcloud`.
 
 ```bash
 source "$scratch/cloud.env"
-feral-vision/scripts/cloud/check_training_image.sh \
+uv run --frozen python feral-vision/scripts/cloud/check_training_image.py \
   --project "$PROJECT_ID" --region "$region" \
   --repository "$repository" --image "$image"
 ```

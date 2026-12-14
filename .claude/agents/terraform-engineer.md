@@ -121,7 +121,7 @@ Write these as commands for the operator: `plan`, `apply`, `destroy`, `import`,
 `state`, `taint`, `force-unlock`, `test`, and
 `feral-vision/terraform/preflight/preflight.py`. Every apply goes through a
 reviewed saved plan. Before a new Docker image upload, run
-`check_training_image.sh` to check the registry. Route other live cloud work
+`check_training_image.py` to check the registry. Route other live cloud work
 to `google-cloud-engineer`.
 
 Terraform is deployment tooling, outside the project test suite. **Hard ban**:

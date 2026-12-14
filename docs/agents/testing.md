@@ -35,6 +35,10 @@ against the real API and patch where the dependency is looked up. Use
 comparisons. Keep tests focused on observable project behavior; avoid tests
 that only reproduce implementation steps.
 
+For Google Cloud code, do not hand-write mocks of cloud resources. Use the
+official client mocks, the Cloud Storage testbench, or opt-in live tests. See
+[Google Cloud test sources](../external_refs/2026-12-14-google-cloud-test-sources.md).
+
 For training-module and source-adapter contract tests, mock model/data retrieval
 through upstream APIs. Verify this module's calls, handoffs, and output contracts
 without downloading external models or datasets or re-testing upstream retrieval.

@@ -8,7 +8,12 @@ from pathlib import Path
 import googleapiclient.discovery_cache
 from googleapiclient.http import HttpMockSequence
 
-from scripts.cloud_preflight import get_compute_instance
+from scripts.cloud_preflight import (
+    PreflightRequest,
+    _storage_checks,
+    get_compute_instance,
+)
+from sightkit_learn.google_cloud import create_service
 
 # ---------------------------------------------------------------------------
 # Helpers / local fixtures
@@ -76,3 +81,72 @@ def test_get_compute_instance_calls_selected_compute_endpoint() -> None:
         "zones/us-central1-a/instances/feral-vision-trainer?alt=json",
         "GET",
     )
+
+
+# ---------------------------------------------------------------------------
+# Cloud Storage checks
+# ---------------------------------------------------------------------------
+
+
+def _request() -> PreflightRequest:
+    return PreflightRequest(
+        image="r/i@sha256:" + "a" * 64,
+        data_reference="gs://example-data/datasets/x/dataset-artifact.json#7",
+        run_recipe="detection",
+        runtime_overrides=(),
+        mlflow_tracking_uri="http://mlflow",
+        mlflow_artifact_prefix="gs://example-out/runs",
+        gcp_project="project",
+        gce_zone="us-central1-a",
+        gce_instance="trainer",
+        data_root="/data",
+        expected_python="3.12",
+        expected_cuda="13.0",
+    )
+
+
+def _storage(*responses: tuple[dict[str, str], str]) -> object:
+    path = (
+        Path(googleapiclient.discovery_cache.__file__).parent
+        / "documents"
+        / "storage.v1.json"
+    )
+    http = _RecordingHttpMockSequence(
+        [({"status": "200"}, path.read_text()), *responses]
+    )
+    return create_service("storage", "v1", http=http)
+
+
+def test_storage_checks_read_write_and_clean_up_the_prefix() -> None:
+    storage = _storage(
+        ({"status": "200"}, json.dumps({"generation": "7"})),
+        ({"status": "200"}, json.dumps({"items": []})),
+        ({"status": "200"}, json.dumps({"name": "runs/_preflight/p.probe"})),
+        ({"status": "204"}, ""),
+    )
+
+    checks = _storage_checks(_request(), storage)
+
+    assert [(c.name, c.passed) for c in checks] == [
+        ("data_artifact_readable", True),
+        ("mlflow_artifact_prefix_readable", True),
+        ("mlflow_artifact_prefix_writable", True),
+        ("mlflow_artifact_probe_cleaned_up", True),
+    ]
+    assert checks[0].detail == "generation=7"
+
+
+def test_storage_checks_record_an_api_error_and_continue() -> None:
+    denied = json.dumps({"error": {"code": 403, "message": "denied"}})
+    storage = _storage(
+        ({"status": "403"}, denied),
+        ({"status": "200"}, json.dumps({"items": [{"name": "runs/a"}]})),
+        ({"status": "200"}, json.dumps({"name": "runs/_preflight/p.probe"})),
+        ({"status": "204"}, ""),
+    )
+
+    checks = _storage_checks(_request(), storage)
+
+    assert not checks[0].passed
+    assert "403" in checks[0].detail
+    assert all(c.passed for c in checks[1:])

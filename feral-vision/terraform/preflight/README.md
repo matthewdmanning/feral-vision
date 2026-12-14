@@ -45,7 +45,11 @@ by the VM.
 
 From the `feral-vision/` production folder:
 
-Commands resolve through `PATH`, including the `gcloud.cmd` launcher on Windows.
+Terraform resolves through `PATH`. Preflight reads Google Cloud through the
+Python API clients in `sightkit_learn.google_cloud` with Application Default
+Credentials, the same credentials the Terraform Google provider uses. Run
+`gcloud auth application-default login` once; the `gcloud` CLI is not called.
+Run preflight with the project environment (`uv run --frozen python ...`).
 
 Preflight reads `TRAINING_DATA_BUCKET_URI` from the repository-root `.env.local`
 and removes `gs://` and an optional trailing slash for the dataset bucket.
@@ -62,14 +66,14 @@ The bucket value is redacted from checkpoint output and recorded commands.
 Local state, `.terraform/`, and saved plans are private generated files.
 
 ```bash
-python terraform/preflight/preflight.py \
+uv run --frozen python terraform/preflight/preflight.py \
   --var-file /path/to/run.tfvars
 ```
 
 Individual Terraform variables may also be supplied directly:
 
 ```bash
-python terraform/preflight/preflight.py \
+uv run --frozen python terraform/preflight/preflight.py \
   --var 'run_id=run-20260926-a' \
   --var 'run_parameter=fv-run-dev' \
   --var 'project_id=my-project' \

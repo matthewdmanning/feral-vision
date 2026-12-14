@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -20,10 +21,19 @@ from typing import Any
 from urllib.request import urlopen
 from uuid import uuid4
 
+from google.auth.exceptions import GoogleAuthError
+from googleapiclient.errors import HttpError
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
 from sightkit_learn.config.store import register_configs
+from sightkit_learn.google_cloud import (
+    create_service,
+    delete_object,
+    get_object,
+    list_objects,
+    upload_file,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _DIGEST_IMAGE = re.compile(r"^[^\s@]+@sha256:[0-9a-f]{64}$")
@@ -123,20 +133,11 @@ def get_compute_instance(
     project: str, zone: str, instance: str, *, http: Any | None = None
 ) -> dict[str, Any]:
     """Read the selected GCE instance through the Compute Engine API."""
-    from googleapiclient.discovery import build
-
-    if http is None:
-        import google.auth
-        import httplib2
-        from google_auth_httplib2 import AuthorizedHttp
-
-        credentials, _ = google.auth.default(
-            scopes=["https://www.googleapis.com/auth/compute.readonly"]
-        )
-        http = AuthorizedHttp(credentials, httplib2.Http())
-
-    service = build(
-        "compute", "v1", http=http, cache_discovery=False, static_discovery=False
+    service = create_service(
+        "compute",
+        "v1",
+        scopes=("https://www.googleapis.com/auth/compute.readonly",),
+        http=http,
     )
     response = (
         service.instances().get(project=project, zone=zone, instance=instance).execute()
@@ -153,6 +154,41 @@ def _command_check(name: str, command: Sequence[str], runner: CommandRunner) -> 
     except (OSError, subprocess.CalledProcessError) as exc:
         return Check(name, False, str(exc))
     return Check(name, True, output or "ok")
+
+
+def _storage_checks(request: PreflightRequest, storage: Any | None) -> list[Check]:
+    """Read the data artifact, then read, write, and clean up the MLflow prefix."""
+    probe = f"{request.mlflow_artifact_prefix.rstrip('/')}/_preflight/{uuid4()}.probe"
+    with tempfile.TemporaryDirectory() as directory:
+        probe_file = Path(directory) / "probe"
+        probe_file.write_text("cloud preflight probe\n")
+        calls: dict[str, Callable[[Any], object]] = {
+            "data_artifact_readable": lambda s: (
+                "generation="
+                + get_object(s, request.data_reference).get("generation", "")
+            ),
+            "mlflow_artifact_prefix_readable": lambda s: (
+                f"{len(list_objects(s, request.mlflow_artifact_prefix, max_results=1))}"
+                " object(s) on the first page"
+            ),
+            "mlflow_artifact_prefix_writable": lambda s: upload_file(
+                s, probe_file, probe
+            ).get("name"),
+            "mlflow_artifact_probe_cleaned_up": lambda s: delete_object(s, probe),
+        }
+        try:
+            storage = storage or create_service("storage", "v1")
+        except GoogleAuthError as exc:
+            return [Check(name, False, str(exc)) for name in calls]
+        checks = []
+        for name, call in calls.items():
+            try:
+                detail = call(storage)
+            except (HttpError, OSError) as exc:
+                checks.append(Check(name, False, str(exc)))
+            else:
+                checks.append(Check(name, True, str(detail or "ok")))
+        return checks
 
 
 def _manifest_checks(request: PreflightRequest) -> list[Check]:
@@ -231,9 +267,9 @@ def _compute_instance_check(
     status = instance.get("status")
     accounts = instance.get("serviceAccounts", [])
     emails = [
-        account.get("email")
+        email
         for account in accounts
-        if isinstance(account, dict) and isinstance(account.get("email"), str)
+        if isinstance(account, dict) and isinstance(email := account.get("email"), str)
     ]
     if status != "RUNNING":
         return (
@@ -262,14 +298,12 @@ def run_preflight(
     runner: CommandRunner = _run,
     http_status: HttpGet = _http_status,
     compute_instance_getter: ComputeInstanceGetter = get_compute_instance,
+    storage: Any | None = None,
 ) -> PreflightResult:
     """Probe a selected GCE runtime and return evidence without launching training."""
     checks = _manifest_checks(request)
     service_account = "unavailable"
     if all(check.passed for check in checks):
-        artifact_probe = (
-            f"{request.mlflow_artifact_prefix.rstrip('/')}/_preflight/{uuid4()}.probe"
-        )
         checks.extend(
             [
                 _command_check("image_pull", ("docker", "pull", request.image), runner),
@@ -292,26 +326,7 @@ def run_preflight(
                     ("python", "-c", "import torch; print(torch.version.cuda)"),
                     runner,
                 ),
-                _command_check(
-                    "data_artifact_readable",
-                    ("gcloud", "storage", "ls", request.data_reference),
-                    runner,
-                ),
-                _command_check(
-                    "mlflow_artifact_prefix_readable",
-                    ("gcloud", "storage", "ls", request.mlflow_artifact_prefix),
-                    runner,
-                ),
-                _command_check(
-                    "mlflow_artifact_prefix_writable",
-                    ("gcloud", "storage", "cp", "/dev/null", artifact_probe),
-                    runner,
-                ),
-                _command_check(
-                    "mlflow_artifact_probe_cleaned_up",
-                    ("gcloud", "storage", "rm", artifact_probe),
-                    runner,
-                ),
+                *_storage_checks(request, storage),
                 _recipe_check(request),
             ]
         )

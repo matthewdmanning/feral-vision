@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
+linux_only = pytest.mark.skipif(sys.platform != "linux", reason="runs only on Linux")
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 REGISTER_SCRIPT = REPOSITORY_ROOT / "feral-vision/scripts/data/register.sh"
@@ -41,6 +44,7 @@ def dvc_repo(tmp_path: Path) -> Path:
 # ---------------------------------------------------------------------------
 
 
+@linux_only
 def test_register_restores_selected_dataset_without_tracking_other_data(
     dvc_repo: Path,
 ) -> None:

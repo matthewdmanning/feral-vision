@@ -173,7 +173,7 @@ variable "source_annotation_generation" {
 }
 
 variable "training_image" {
-  description = "Digest-pinned detection training image from Artifact Registry. Run scripts/cloud/check_training_image.sh to find the existing digest before you build."
+  description = "Digest-pinned detection training image from Artifact Registry. Run scripts/cloud/check_training_image.py to find the existing digest before you build."
   type        = string
   nullable    = false
 
