@@ -59,13 +59,21 @@ scripts/cloud/build_training_image.sh \
   --region <region> \
   --repository <artifact-registry-repository> \
   --image feral-vision-training \
-  --tag <immutable-build-tag>
+  --tag <immutable-build-tag> \
+  --service-account <build-service-account-email>
 ```
 
 The script builds `deploy/Dockerfile.gcp` through
 `deploy/cloudbuild.training-image.yaml`, runs image checks before the
 push, then prints the digest-pinned Artifact Registry reference required by
 Terraform.
+
+`--service-account` is required. Cloud Build runs the build as that
+user-managed service account, passed as
+`projects/<project>/serviceAccounts/<email>`. It is the build identity, not
+the VM's `service_account_email`. Every flag except `--tag` can default from
+`scripts/cloud/cloud.env.local` (see `cloud.env.example`); the service account
+comes from `BUILD_SERVICE_ACCOUNT`. Flags override those defaults.
 
 ## Preflight and apply
 

@@ -227,9 +227,9 @@ From [`ACTION_ITEMS.md`](../../ACTION_ITEMS.md):
 
 - `ACTION_ITEMS.md` names `scripts/docker_container_tests.sh`; the file is
   `tools/docker_container_tests.sh`.
-- The detection README's build example uses `--image feral-vision-training`
-  and omits `--service-account`. `cloud.env.example` and Cloud Operations use
-  `feral-vision-gcp`, and the script requires `--service-account`.
+- The detection README's build example uses `--image feral-vision-training`.
+  `cloud.env.example` and Cloud Operations use `feral-vision-gcp`. (Its
+  missing `--service-account` flag was fixed on 2026-12-14.)
 
 ## Done when
 
