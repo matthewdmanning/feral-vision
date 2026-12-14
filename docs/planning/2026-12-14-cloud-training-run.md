@@ -1,13 +1,18 @@
 # Cloud training run workflow
 
 Status: planned, not run. This workflow adds no new scripts, Dockerfiles, Run
-Recipes, or Terraform roots. Each step calls an existing repository resource.
+Recipes, or Terraform roots. Each step calls an existing repository resource;
+step 2 reuses the Hydra compose call from `run_outputs.py`.
 
 ## Scope
 
-Start one GPU detection training run on Compute Engine. Inputs are an existing
-published Dataset Artifact and the canonical training image. The run ends with
-terminal `training-evidence.json` and a reviewed Terraform destroy.
+Start one GPU training run on Compute Engine for a **selected Hydra
+config**. The files in `feral-vision/conf/` are examples, not the required
+config ([training guide](../guide/training.rst)). The workflow reads the data
+flow from the selected config with Hydra's compose API, then verifies that
+every input it names already exists in Cloud Storage. Data is assumed to be
+in the bucket already; this workflow checks it and never uploads it. The run
+ends with terminal `training-evidence.json` and a reviewed Terraform destroy.
 
 Authoritative references: [Cloud Operations](../agents/cloudops.md),
 [detection root README](../../feral-vision/terraform/runs/detection/README.md),
@@ -19,7 +24,10 @@ they win.
 
 | Stage | Existing resource |
 | --- | --- |
-| Run Recipe | `feral-vision/conf/runs/detection.yaml` (the only supported recipe) |
+| Selected config | `CONFIG_DIR` + `CONFIG_NAME`, as `cloud_train.sh` takes them; `feral-vision/conf/` holds examples |
+| Config reader | Hydra `initialize_config_dir` + `compose`, as in `feral-vision/scripts/runs/run_outputs.py` (`train`) |
+| Model weight staging | `feral-vision/scripts/cloud/stage_model.sh` (Ultralytics model configs to `TRAINING_DATA_BUCKET_URI`) |
+| Container runner | `scripts/runs/container_train.sh` → generic `scripts/runs/cloud_train.sh` |
 | Docker image definition | `feral-vision/deploy/Dockerfile.gcp`, entrypoint `scripts/runs/container_train.sh` |
 | Local Docker tests | `tools/docker_container_tests.sh` (also the pre-push hook) |
 | Image existence check | `feral-vision/scripts/cloud/check_training_image.sh` |
@@ -80,24 +88,93 @@ PROJECT_ID="$(gcloud projects list --filter="name=${PROJECT_NAME}" --limit=2 --f
 
 Stop unless exactly one project ID prints.
 
-### 2. Check for an existing training image (read-only)
+### 2. Read the data flow from the selected config (local, read-only)
+
+No repository script lists a config's inputs, so this step reuses the same
+compose call that `run_outputs.train` makes on the VM. Set `STAGED_ROOT` to the
+container's dataset path (`dataset_container_mount_dir`, default
+`/data/dataset-artifact`); the VM applies the same `data.root` override.
+
+```bash
+export CONFIG_DIR="$PWD/feral-vision/conf" CONFIG_NAME=runs/detection STAGED_ROOT=/data/dataset-artifact
+uv run --frozen --no-sync python - <<'PY' | tee config-inputs.tsv
+import os
+import re
+
+from hydra import compose, initialize_config_dir
+from omegaconf import OmegaConf
+
+from sightkit_learn.config.store import register_configs
+
+register_configs()
+root = os.environ["STAGED_ROOT"]
+with initialize_config_dir(config_dir=os.environ["CONFIG_DIR"], version_base=None):
+    cfg = compose(config_name=os.environ["CONFIG_NAME"], overrides=[f"data.root={root}"])
+file_like = re.compile(r"\.(pt|pth|json|ya?ml|db|txt|csv|safetensors|onnx)$")
+
+
+def walk(node, key=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from walk(v, f"{key}.{k}" if key else str(k))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from walk(v, f"{key}[{i}]")
+    elif isinstance(node, str) and ("/" in node or file_like.search(node)):
+        yield key, node
+
+
+for key, value in walk(OmegaConf.to_container(cfg, resolve=True)):
+    kind = "dataset" if value.startswith(root) else "other"
+    print(f"{kind}\t{key}\t{value}")
+PY
+```
+
+Replace `CONFIG_DIR` and `CONFIG_NAME` with the selected config. A compose
+error here would also fail on the VM; fix it before spending money. Classify
+each `other` row by hand:
+
+- **Dataset paths outside `STAGED_ROOT`** will not exist on the VM. Rewrite
+  them relative to `${data.root}`.
+- **Model weights** (e.g. `model.architecture.id`, `model.weights`): an
+  Ultralytics ID downloads at run time; local files must be staged with
+  `stage_model.sh`.
+- **Outputs** (checkpoint paths, `tracking.tracking_uri`) are written, not
+  read. Terraform's `mlflow_tracking_uri` overrides the tracking URI.
+
+Example output for the current example config `runs/detection`:
+
+```text
+dataset	data.root	/data/dataset-artifact
+other	model.architecture.id	yolo11n.pt
+other	train.best_model_path	models/registry/best.pt
+other	tracking.tracking_uri	sqlite:///mlflow.db
+```
+
+Reading the config is not enough to prove it can load the data. For example,
+`runs/detection` cannot read COCO JSON (see "Example config check" below).
+
+### 3. Check for an existing training image (read-only)
 
 ```bash
 feral-vision/scripts/cloud/check_training_image.sh --project "$PROJECT_ID" --region "$GCP_REGION" --repository "$ARTIFACT_REPOSITORY" --image "$TRAINING_IMAGE_NAME"
 ```
 
 - `IMAGE EXISTS` (exit 0): verify the printed digest supports the run's
-  entrypoint and runtime. Image age is not a rebuild reason. Skip to step 4
-  unless the Hydra check below says otherwise.
-- `NO IMAGE FOUND` (exit 1): continue to step 3.
+  entrypoint and runtime. Image age is not a rebuild reason. Skip to step 5
+  unless the config note below says otherwise.
+- `NO IMAGE FOUND` (exit 1): continue to step 4.
 
-The Hydra recipe is baked into the image (`COPY feral-vision/conf/`). Run
-settings cannot change it. The VM overrides only `data.root` and
-`tracking.tracking_uri`. If any file under `feral-vision/conf/` changed since
-the selected image was built, that image runs the old recipe. Build a new image
-in step 3.
+The config is baked into the image (`COPY feral-vision/conf/`). Run settings
+cannot change it. The VM overrides only `data.root` and
+`tracking.tracking_uri`. The Terraform/Docker path always composes
+`runs/detection`: `container_train.sh` sets `CONFIG_NAME=runs/detection`, and
+preflight fails if a second Run Recipe appears. To run a different config on
+this path, make it `feral-vision/conf/runs/detection.yaml` (with its component
+files), then build a new image in step 4. The same applies when any file under
+`feral-vision/conf/` changed since the selected image was built.
 
-### 3. Test and build the Docker image (only if needed)
+### 4. Test and build the Docker image (only if needed)
 
 Billed Cloud Build run. Get approval first.
 
@@ -113,12 +190,23 @@ Build and push from a clean checkout, with a new immutable tag:
 feral-vision/scripts/cloud/build_training_image.sh --project "$PROJECT_ID" --region "$GCP_REGION" --repository "$ARTIFACT_REPOSITORY" --image "$TRAINING_IMAGE_NAME" --tag "$(git rev-parse --short HEAD)" --service-account "$BUILD_SERVICE_ACCOUNT"
 ```
 
-Stdout's last line is the digest-pinned reference. Run step 2 again to
+Stdout's last line is the digest-pinned reference. Run step 3 again to
 confirm it.
 
-### 4. Confirm the Dataset Artifact and annotation generation (read-only)
+### 5. Verify the config's data exists in Cloud Storage (read-only)
 
-Replace `DATASET_ARTIFACT_PREFIX` with the reviewed `datasets/...` prefix:
+The VM stages `<bucket>/<dataset_artifact_prefix>/payload/` to `STAGED_ROOT`.
+So each `dataset` row from step 2 must exist at the same relative path under
+`payload/`. Replace `DATASET_ARTIFACT_PREFIX` with the reviewed `datasets/...`
+prefix:
+
+```bash
+PAYLOAD="${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/payload"
+while IFS=$'\t' read -r kind key path; do [ "$kind" = dataset ] || continue; rel="${path#"$STAGED_ROOT"}"; if gcloud storage ls "$PAYLOAD${rel:-/}" --format="value(url)" > /dev/null; then echo "OK: $key -> $PAYLOAD${rel:-/}"; else echo "MISSING: $key -> $PAYLOAD${rel:-/}"; fi; done < config-inputs.tsv
+```
+
+Any `MISSING` line blocks the run. Also verify the files that VM startup and
+preflight require regardless of config.
 
 ```bash
 gcloud storage objects describe "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/payload/annotations/instances.json" --format="value(generation)"
@@ -134,7 +222,7 @@ gcloud storage cat "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/datase
 `gcloud storage ls -a` is for versioned buckets; the dataset bucket has
 versioning off, so use `objects describe` here.
 
-### 5. Create the run settings version
+### 6. Create the run settings version
 
 Write `run-settings.yaml` (do not commit it):
 
@@ -153,7 +241,7 @@ the version from `project_id`, so create it there:
 gcloud parametermanager parameters versions create RUN_ID --parameter=RUN_PARAMETER --location=global --project="$PROJECT_ID" --payload-data-from-file=run-settings.yaml
 ```
 
-### 6. Write the Terraform variables file
+### 7. Write the Terraform variables file
 
 `feral-vision/terraform/runs/detection/run.tfvars` (gitignored):
 
@@ -170,7 +258,7 @@ the dataset bucket. Preflight passes `-input=false`, so a missing required
 variable fails the plan. Preflight sets `bucket_name` and `artifact_prefix`
 from `.env.local`, overriding this file. `zone` defaults to `us-east4-c`.
 
-### 7. Offline Terraform checks
+### 8. Offline Terraform checks
 
 From `feral-vision/`:
 
@@ -181,7 +269,7 @@ terraform -chdir=terraform/tests init && terraform -chdir=terraform/tests test
 `terraform/tests/check_startup.sh` also needs `TF_VAR_test_gcs_uri_prefix`
 set (for example `gs://`) before it runs.
 
-### 8. Preflight
+### 9. Preflight
 
 From `feral-vision/`:
 
@@ -192,7 +280,7 @@ python3 terraform/preflight/preflight.py --var-file terraform/runs/detection/run
 Any `FAIL` blocks the run. Send the report directory to the
 `terraform-engineer` agent for diagnosis. Never downgrade a check to pass.
 
-### 9. Review the saved plan
+### 10. Review the saved plan
 
 From `feral-vision/`. `-chdir` resolves relative paths from the new
 directory, so pass the plan as an absolute path:
@@ -204,7 +292,7 @@ terraform -chdir=terraform/runs/detection show "$PWD/terraform/preflight/reports
 Expect exactly one VM create and nothing else. Do not run `terraform plan`
 again between review and apply.
 
-### 10. Apply and monitor
+### 11. Apply and monitor
 
 Billed GPU VM. Get approval first. From `feral-vision/`:
 
@@ -217,7 +305,7 @@ The launcher rejects a changed plan, then waits for terminal evidence.
 `pull_training_image`, `verify_dataset_artifact`, `stage_dataset_payload`,
 `verify_staged_dataset`, `train`, `done`.
 
-### 11. Verify the result
+### 12. Verify the result
 
 Success requires launcher exit 0 and `training_exit_code: 0` in
 `training-evidence.json`. Outputs are under
@@ -227,7 +315,7 @@ SHA-256 observed by the VM must match `deployment-manifest.json`.
 On failure, read `failed_stage` in the evidence and the serial log. Keep the VM
 until outputs are verified.
 
-### 12. Destroy the VM
+### 13. Destroy the VM
 
 Only after outputs are verified. A destroy plan still evaluates every
 required variable and refreshes the data sources, including the
@@ -247,6 +335,19 @@ Review it, then:
 terraform -chdir=terraform/runs/detection apply destroy.tfplan
 ```
 
+## Open decision: which config path
+
+The repository has two existing ways to run a config:
+
+1. **Terraform + Docker (this workflow).** Preflight, evidence, and destroy
+   are built in. It runs only `runs/detection`, baked into the image.
+2. **Generic runner `cloud_train.sh`.** It takes any `CONFIG_DIR` and
+   `CONFIG_NAME`, but the detection Terraform root does not select it, and
+   its inputs must be downloaded first ([training guide](../guide/training.rst)).
+
+Running arbitrary configs through Terraform would need a change to
+`container_train.sh` or the Terraform root. That is outside this plan.
+
 ## Known blockers before the first run
 
 From [`ACTION_ITEMS.md`](../../ACTION_ITEMS.md):
@@ -259,9 +360,10 @@ From [`ACTION_ITEMS.md`](../../ACTION_ITEMS.md):
 - **Bucket configuration.** `TRAINING_DATA_BUCKET_URI` has not been verified
   against the resolved project.
 
-## Hydra configuration check
+## Example config check: `runs/detection`
 
-Composed locally on 2026-12-14 with the VM's two overrides
+This applies only when the current example config is selected. Composed
+locally on 2026-12-14 with the VM's two overrides
 (`data.root`, `tracking.tracking_uri=sqlite:////data/mlflow.db`):
 
 | Group | Selected file | Values that matter to the run |
@@ -286,8 +388,9 @@ and one `instances.json` raised:
 FileNotFoundError: no annotation matching image stem '1' in .../annotations
 ```
 
-The run would fail at the `train` stage after the VM is billed. This is the
-`ACTION_ITEMS.md` annotation blocker, now confirmed against the recipe.
+With this example config, the run would fail at the `train` stage after the
+VM is billed. This is the `ACTION_ITEMS.md` annotation blocker, confirmed
+against this config.
 
 Swapping in a COCO reader alone does not fix it. With an Ultralytics model and
 `task: detection`, `_loss_mode` resolves to `detection_giou`, whose
@@ -322,6 +425,6 @@ Either way, rebuild the image afterwards.
 
 ## Done when
 
-- Step 11 shows `training_exit_code: 0` and a matching manifest SHA-256.
+- Step 12 shows `training_exit_code: 0` and a matching manifest SHA-256.
 - Outputs are verified in the output bucket.
 - The destroy plan is reviewed and applied.
