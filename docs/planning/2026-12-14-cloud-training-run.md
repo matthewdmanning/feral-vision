@@ -89,12 +89,13 @@ feral-vision/scripts/cloud/check_training_image.sh --project "$PROJECT_ID" --reg
 - `IMAGE EXISTS` (exit 0): verify the printed digest supports the run's
   entrypoint and runtime. Image age is not a rebuild reason. Skip to step 4
   unless the Hydra check below says otherwise.
+- `NO IMAGE FOUND` (exit 1): continue to step 3.
+
 The Hydra recipe is baked into the image (`COPY feral-vision/conf/`). Run
 settings cannot change it. The VM overrides only `data.root` and
 `tracking.tracking_uri`. If any file under `feral-vision/conf/` changed since
 the selected image was built, that image runs the old recipe. Build a new image
 in step 3.
-- `NO IMAGE FOUND` (exit 1): continue to step 3.
 
 ### 3. Test and build the Docker image (only if needed)
 
