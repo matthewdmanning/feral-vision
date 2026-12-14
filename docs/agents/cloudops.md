@@ -56,11 +56,13 @@ assumptions do not constrain the generic template.
 Load the four shared training settings before running an operator command:
 
 ```bash
+eval "$(uv run --frozen python feral-vision/scripts/resolve_project_id.py --export)"
 source feral-vision/scripts/cloud/load_training_parameters.sh
 load_training_parameters
 ```
 
-The local provider must export non-empty string values for
+Resolve the project first. The local provider reads Parameter Manager in
+`PROJECT_ID`. The provider must export non-empty string values for
 `TRAINING_DATA_BUCKET_URI`, `PROJECT_NAME`, `GCS_URI_PREFIX`, and `GCS_REGION`.
 `GCS_REGION` describes the Cloud Storage bucket location; Artifact Registry
 commands use their separately configured location.
@@ -84,7 +86,7 @@ Google API clients with Application Default Credentials (ADC). Do not add new
 | Code | Access | Reason |
 | --- | --- | --- |
 | `resolve_project_id.py`, `cloud/check_training_image.py`, `cloud/stage_model.py`, `cloud_preflight.py`, `runs/wait_for_training.py` (called by `runs/detection.sh`), `cloud/materialize_detection_variant.sh`, `terraform/preflight/preflight.py`, the Artifact Registry reads in `cloud/build_training_image.sh` | Python API clients, ADC | Issue #90. |
-| Local provider `cloud/load_training_parameters.local.sh` (gitignored) | `render_parameter`, ADC | The project comes from `GOOGLE_CLOUD_PROJECT` or the ADC quota project. |
+| Local provider `cloud/load_training_parameters.local.sh` (gitignored) | `render_parameter`, ADC | The project comes from `PROJECT_ID` or `GOOGLE_CLOUD_PROJECT`. The ADC quota project can name a different project. |
 | `gcloud builds submit` and its one-account check in `cloud/build_training_image.sh` | `gcloud` | The command packs and uploads the source, and it signs in with the active `gcloud` account, not ADC. An API version would need its own source archive. |
 | VM startup `trainer_startup.sh.tftpl` | `gcloud` in the VM image and the training container | Deployed code. `gcloud auth configure-docker` sets the Docker credential helper. |
 | `deploy/cloudbuild.*.yaml` | Google builder images | Comments only name `gcloud builds submit`. |
@@ -175,9 +177,9 @@ run the check.** Artifact Registry is the only source of truth; memory, notes,
 and local files are not.
 
 ```bash
+eval "$(uv run --frozen python feral-vision/scripts/resolve_project_id.py --export)"
 source feral-vision/scripts/cloud/load_training_parameters.sh
 load_training_parameters
-eval "$(uv run --frozen python feral-vision/scripts/resolve_project_id.py --export)"
 uv run --frozen python feral-vision/scripts/cloud/check_training_image.py \
   --project "$PROJECT_ID" --region us-east4 \
   --repository feral-docker --image feral-vision-gcp

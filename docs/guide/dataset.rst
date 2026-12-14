@@ -61,6 +61,7 @@ a bucket or upload data:
 .. code-block:: bash
 
    bash -euc '
+   eval "$(uv run --frozen python feral-vision/scripts/resolve_project_id.py --export)"
    source feral-vision/scripts/cloud/load_training_parameters.sh
    load_training_parameters
    : "${TRAINING_DATA_BUCKET_URI:?Export the dataset-only bucket URI}"
