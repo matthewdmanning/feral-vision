@@ -9,12 +9,15 @@ import io
 import json
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 from unittest.mock import create_autospec
 
 import pytest
 from google.api_core.exceptions import NotFound, ServiceUnavailable
 from google.cloud import storage
+
+linux_only = pytest.mark.skipif(sys.platform != "linux", reason="runs only on Linux")
 
 TEST_BUCKET = "gs://bucket"  # gitleaks:allow (fictitious bucket)
 
@@ -176,6 +179,7 @@ def test_remote_checksum_mismatch_is_an_export_failure(tmp_path, cloud, monkeypa
         outputs.upload_file(bucket, "weights", path)
 
 
+@linux_only
 @pytest.mark.parametrize(
     "training_status,export_failure,terminate",
     [(0, False, False), (17, False, False), (0, True, False), (143, False, True)],
@@ -277,6 +281,7 @@ run_outputs.train = training
     assert status["training_exit_code"] == training_status
 
 
+@linux_only
 @pytest.mark.parametrize("absolute_outputs", [False, True])
 def test_real_hydra_training_and_mlflow_outputs_restore_after_workspace_loss(
     tmp_path, monkeypatch, cloud, absolute_outputs
@@ -432,6 +437,7 @@ def test_failed_checkpoint_save_preserves_previous_weights(tmp_path, monkeypatch
     assert list(tmp_path.iterdir()) == [checkpoint]
 
 
+@linux_only
 @pytest.mark.parametrize("transient_failure", [False, True])
 def test_periodic_export_updates_cloud_logs_and_recovers_from_upload_failure(
     tmp_path, monkeypatch, cloud, transient_failure
