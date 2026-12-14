@@ -61,6 +61,11 @@ on the operator's computer, or through a Remote Control session there.
 6. An existing VM service account, Parameter Manager parameter, and a
    published Dataset Artifact under `datasets/...` with
    `payload/annotations/instances.json`.
+7. Enabled APIs in the project: Compute Engine, Artifact Registry, Cloud
+   Build, Cloud Storage, and Parameter Manager (`parametermanager.googleapis.com`).
+8. Per the repository's `gcloud` skill, run `gcloud help <command>` for each
+   leaf command below before first use. None of these commands supports
+   `--dry-run` or `--validate-only`.
 
 ## Workflow
 
@@ -82,7 +87,13 @@ feral-vision/scripts/cloud/check_training_image.sh --project "$PROJECT_ID" --reg
 ```
 
 - `IMAGE EXISTS` (exit 0): verify the printed digest supports the run's
-  entrypoint and runtime. Image age is not a rebuild reason. Skip to step 4.
+  entrypoint and runtime. Image age is not a rebuild reason. Skip to step 4
+  unless the Hydra check below says otherwise.
+The Hydra recipe is baked into the image (`COPY feral-vision/conf/`). Run
+settings cannot change it. The VM overrides only `data.root` and
+`tracking.tracking_uri`. If any file under `feral-vision/conf/` changed since
+the selected image was built, that image runs the old recipe. Build a new image
+in step 3.
 - `NO IMAGE FOUND` (exit 1): continue to step 3.
 
 ### 3. Test and build the Docker image (only if needed)
@@ -109,10 +120,18 @@ confirm it.
 Replace `DATASET_ARTIFACT_PREFIX` with the reviewed `datasets/...` prefix:
 
 ```bash
-gcloud storage ls -a "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/payload/annotations/instances.json" && gcloud storage cat "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/dataset-artifact.json" | head -40
+gcloud storage objects describe "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/payload/annotations/instances.json" --format="value(generation)"
 ```
 
-Record the `#<generation>` suffix as `source_annotation_generation`.
+Record the printed number as `source_annotation_generation`. It must match
+the generation listed for that file in `dataset-artifact.json`:
+
+```bash
+gcloud storage cat "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/dataset-artifact.json"
+```
+
+`gcloud storage ls -a` is for versioned buckets; the dataset bucket has
+versioning off, so use `objects describe` here.
 
 ### 5. Create the run settings version
 
@@ -124,7 +143,10 @@ dataset_artifact_prefix: datasets/SOURCE/SPLIT/ARTIFACT
 source_annotation_generation: "GENERATION"
 ```
 
-Choose a new `run_id` (3–40 characters, e.g. `run-20261214-a`) and publish it:
+Choose a new `run_id` and publish it. It must match
+`^[a-z]([a-z0-9-]{1,38}[a-z0-9])$` (e.g. `run-20261214-a`). Version IDs must be
+unique within the parameter, so each run needs a new `run_id`. Terraform reads
+the version from `project_id`, so create it there:
 
 ```bash
 gcloud parametermanager parameters versions create RUN_ID --parameter=RUN_PARAMETER --location=global --project="$PROJECT_ID" --payload-data-from-file=run-settings.yaml
@@ -235,6 +257,40 @@ From [`ACTION_ITEMS.md`](../../ACTION_ITEMS.md):
   `sm_75` check on a T4 host are not yet recorded.
 - **Bucket configuration.** `TRAINING_DATA_BUCKET_URI` has not been verified
   against the resolved project.
+
+## Hydra configuration check
+
+Composed locally on 2026-12-14 with the VM's two overrides
+(`data.root`, `tracking.tracking_uri=sqlite:////data/mlflow.db`):
+
+| Group | Selected file | Values that matter to the run |
+| --- | --- | --- |
+| `data` | `coco_animals_augmented` | `root` overridden; `image_size: 640`; `class_similarity` length 2 |
+| `model` | `yolo11n_binary` | Ultralytics `yolo11n.pt`, `num_classes: 2` |
+| `train` | `binary_detection` | `epochs: 50`, `batch_size: 32`, `num_workers: 0`, `device: cuda`, `num_classes: 2`, `dataloader: null` |
+| `tracking` | `mlflow` | URI overridden by Terraform `mlflow_tracking_uri` |
+| `augmentation` | `standard` | `ops: []` (no augmentation at train time) |
+| `inference` | `local` | Not used by training |
+
+`num_classes` agrees across `model`, `train`, and `class_similarity`.
+
+**Blocker: the recipe cannot load the staged payload.**
+`train.dataloader` is null, so `build_dataloader` falls back to
+`AnnotationDataset(DatasetSource(data.root))`. That reader matches one
+annotation file per image stem. VM startup stages only
+`annotations/instances.json` (COCO JSON). A local reproduction with one image
+and one `instances.json` raised:
+
+```text
+FileNotFoundError: no annotation matching image stem '1' in .../annotations
+```
+
+The run would fail at the `train` stage after the VM is billed. Before the
+first run, set `train.dataloader` (and a matching collator) to a COCO reader,
+such as TorchVision `CocoDetection` wrapped with
+`wrap_dataset_for_transforms_v2`. Then map the COCO animal categories onto
+the two binary classes. Rebuild the image afterwards. This is the
+`ACTION_ITEMS.md` annotation blocker, now confirmed against the recipe.
 
 ## Documentation drift found
 
