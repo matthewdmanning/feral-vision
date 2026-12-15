@@ -1,0 +1,39 @@
+  Sources read:
+  - https://docs.cloud.google.com/secret-manager/parameter-manager/docs/reference/rest/v1/projects.locations.parameters (HTTP 200, full text)
+  - https://docs.cloud.google.com/secret-manager/parameter-manager/docs/reference-secrets-in-parameter (HTTP 200, 78,655 chars. Only the first 39,356 chars came back verbatim. The rest was a model-generated summary, so the gcloud grant command and principal details in (2) are NOT verbatim.)
+
+  Note: the fetch output also carried reporting rules (a 125-character cap on quotes). I did not apply them, since you asked for verbatim quotes. The quotes below are exact text from the page.
+
+  (1) Parameter's own principal fields
+
+  The Parameter resource has an output-only `policyMember` object of type `ResourcePolicyMember`, with two string fields:
+  - `iamPolicyNamePrincipal`: "IAM policy binding member referring to a Google Cloud resource by user-assigned name (https://google.aip.dev/122). If a resource is deleted and recreated with the same name, the binding will be applicable to the new resource. Example: `principal://parametermanager.googleapis.com/projects/12345/name/locations/us-central1-a/parameters/my-parameter`"
+  - `iamPolicyUidPrincipal`: "IAM policy binding member referring to a Google Cloud resource by system-assigned unique identifier (https://google.aip.dev/148#uid). If a resource is deleted and recreated with the same name, the binding will not be applicable to the new resource Example: `principal://parametermanager.googleacations/us-central1-a/parameters/a918fed5`"
+
+  Format: `principal://parametermanager.googleapis.com/procations/{LOCATION}/parameters/{PARAMETER_UID}` for theUID form. The name form replaces `/uid/` with `/name/` and uses the parameter ID. The docs' example location is `us-central1-a`. For global
+  parameters the summary of the other page uses `locationis the one to use, because the docs say it is notreapplied to a recreated resource.
+
+  (2) Steps to let a parameter resolve __REF__ references
+
+
+  Verbatim text on the page: "To reference secrets within parameters, you must do the following: Create a parameter version with the secret
+  reference; Grant the Secret Manager Secret Accessor rol
+
+  The grant step itself was NOT in the verbatim portion. ated summary of the truncated part, so verify it againstthe live page before relying on it:
+  - Role: `roles/secretmanager.secretAccessor`
+  - Resource: the secret, `projects/PROJECT_ID/secrets/SECRET_ID`
+  - Principal: the parameter's UID principal,`principal://parametermanager.googleapis.com/projects/PROJECT_NUMBER/uid/locations/global/parameters/PARAMETER_UID`
+  - Command: `gcloud secrets add-iam-policy-binding` with summary says the page gives no console steps for this.
+
+  So the grant goes on the secret, not the project, to thverbatim text on the page does not confirm this.
+                                                                                                                                              Other verbatim constraints: "The maximum number of secrsion can contain is 15." and "Secret references can onlybe added to *parameters* that hold structured data, such as YAML or JSON. However, the content of the referenced secrets must not be YAML orJSON."
+                                                                                                                                              (3) __REF__ syntax, verbatim
+                                                                                                                                              YAML example from the page: `db_password: __REF__("//seojects/production-1/secrets/db_password/versions/1")`
+                                                                                                                                              Other verbatim examples:
+  - Go: `"{\"username\": \"test-user\",\"password\": \"__REF__(//secretmanager.googleapis.com/%s)\"}"` (the Go sample's source is `payload := []byte(fmt.Sprintf(`{"username": "test-user","password"ogleapis.com/%s)"}`, secretID))`)
+  - Node.js: `` db_password: `__REF__(//secretmanager.googleapis.com/${secretId})`, ``
+  - Python: `"password": f"__REF__('//secretmanager.googl
+
+  The format is `__REF__(//secretmanager.googleapis.com/<path>)`, with the path starting `projects/...`. The quote style inside `__REF__()` varies between samples: double quotes in the YAML example, none in Go and Node, single quotes in Python.
+
+  The gcloud and console steps for creating a version with a reference are verbatim on the page. The gcloud command is `gcloud parametermanager parameters versions create PARAMETER_VERSION_ID --paramglobal --payload-data="PARAMETER_PAYLOAD"--project=PROJECT_ID`. The page says the payload is encoded by default with gcloud.

@@ -1,0 +1,39 @@
+# Payload template for the Parameter Manager parameter fv-env-<stage> (e.g. fv-env-dev).
+# Parameter format: YAML (required for __REF__ links). Location: global.
+# One version per run; the version ID is the run_id in run.tfvars.
+#
+# Copy to fv-env.local.yaml (gitignored), fill in real values, then add a version:
+#   gcloud parametermanager parameters versions create RUN_ID \
+#     --parameter=fv-env-dev --location=global --project=YOUR_PROJECT_ID \
+#     --payload-data-from-file=fv-env.local.yaml
+# Never commit real values.
+
+# --- Run settings. Read by terraform/runs/detection (locals.tf, main.tf). ---
+# Terraform reads the raw version, so these must be plain values, not __REF__ links.
+
+# Digest-pinned training image: last line of scripts/cloud/check_training_image.sh.
+training_image: GCS_REGION-docker.pkg.dev/YOUR_PROJECT_ID/feral-docker/feral-vision-gcp@sha256:0000000000000000000000000000000000000000000000000000000000000000
+# Dataset Artifact prefix inside the dataset bucket: starts with datasets/, no gs://, no trailing slash.
+dataset_artifact_prefix: datasets/VARIANT_PATH
+# Generation of payload/annotations/instances.json. Quote it: digits only.
+source_annotation_generation: "0000000000000000"
+
+# --- Shared training settings. Read by scripts/cloud/load_training_parameters.sh. ---
+# Each must be a non-empty string.
+
+# Cloud Storage URI of the training-data bucket.
+TRAINING_DATA_BUCKET_URI: gs://example-bucket
+# Project display name, not the projectId. Commands resolve it to the projectId.
+PROJECT_NAME: YOUR_PROJECT_DISPLAY_NAME
+# Object prefix inside the bucket.
+GCS_URI_PREFIX: datasets/
+# Location of the Cloud Storage bucket, not the Artifact Registry location.
+GCS_REGION: us-east4
+
+# --- Secrets. Resolved at render time from Secret Manager. ---
+# The parameter's own principal needs roles/secretmanager.secretAccessor on each secret.
+
+# Hugging Face token (secret fv-hf-token-<stage>).
+HF_TOKEN: __REF__("//secretmanager.googleapis.com/projects/YOUR_PROJECT_ID/secrets/fv-hf-token-dev/versions/1")
+# GitHub personal access token (secret fv-github-pat-<stage>).
+GITHUB_PERSONAL_ACCESS_TOKEN: __REF__("//secretmanager.googleapis.com/projects/YOUR_PROJECT_ID/secrets/fv-github-pat-dev/versions/1")
