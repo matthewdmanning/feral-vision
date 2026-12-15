@@ -1,14 +1,31 @@
 steps:
+  # Each build runs on a fresh worker. Pull the previous image as a layer
+  # cache. The first build has no cache image, so a failed pull is allowed.
+  - name: gcr.io/cloud-builders/docker
+    id: pull-build-cache
+    entrypoint: bash
+    args:
+      - -c
+      - docker pull "${_CACHE_IMAGE}" || exit 0
+
   - name: gcr.io/cloud-builders/docker
     id: build-training-image
     args:
       - build
       - --pull
+      - --cache-from
+      - ${_CACHE_IMAGE}
+      - --build-arg
+      - BUILDKIT_INLINE_CACHE=1
       - --tag
       - ${_TRAINING_IMAGE}
+      - --tag
+      - ${_CACHE_IMAGE}
       - --file
       - feral-vision/deploy/Dockerfile.gcp
       - .
+    waitFor:
+      - pull-build-cache
 
   - name: gcr.io/cloud-builders/docker
     id: verify-training-image
@@ -27,14 +44,18 @@ steps:
 
   - name: gcr.io/cloud-builders/docker
     id: push-training-image
+    entrypoint: bash
     args:
-      - push
-      - ${_TRAINING_IMAGE}
+      - -ceu
+      - |
+        docker push "${_TRAINING_IMAGE}"
+        docker push "${_CACHE_IMAGE}"
     waitFor:
       - verify-training-image
 
 images:
   - ${_TRAINING_IMAGE}
+  - ${_CACHE_IMAGE}
 
 options:
   logging: CLOUD_LOGGING_ONLY

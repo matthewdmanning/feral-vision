@@ -110,7 +110,11 @@ def test_build_training_image_submits_canonical_build_and_returns_digest(
             "builder@fixture-project.iam.gserviceaccount.com"
         )
         in call
-        and f"--substitutions=_TRAINING_IMAGE={IMAGE_PATH}:candidate" in call
+        and (
+            f"--substitutions=_TRAINING_IMAGE={IMAGE_PATH}:candidate,"
+            f"_CACHE_IMAGE={IMAGE_PATH}:buildcache"
+        )
+        in call
         for call in calls
     )
     assert not any(call.startswith("gcloud artifacts") for call in calls)

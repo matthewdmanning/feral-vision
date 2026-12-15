@@ -53,6 +53,8 @@ for required in project region repository image tag service_account; do
 done
 
 readonly image_ref="${region}-docker.pkg.dev/${project}/${repository}/${image}:${tag}"
+# Moving tag on the same image. Cloud Build reuses its layers as a build cache.
+readonly cache_ref="${region}-docker.pkg.dev/${project}/${repository}/${image}:buildcache"
 
 checkpoint() {
   printf '[training-image] %-24s %s\n' "$1" "$2"
@@ -92,7 +94,7 @@ gcloud builds submit . \
   --quiet \
   --service-account="projects/${project}/serviceAccounts/${service_account}" \
   --config=feral-vision/deploy/cloudbuild.training-image.yaml \
-  --substitutions="_TRAINING_IMAGE=${image_ref}"
+  --substitutions="_TRAINING_IMAGE=${image_ref},_CACHE_IMAGE=${cache_ref}"
 checkpoint "CLOUD_BUILD" "PASS build, image check, and push completed"
 
 checkpoint "IMAGE_DIGEST" "resolving pushed digest"

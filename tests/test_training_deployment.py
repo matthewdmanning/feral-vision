@@ -106,10 +106,24 @@ def test_training_image_is_reproducible_and_smoke_checked() -> None:
         in dockerfile
     )
 
+    cache = cloudbuild.index("id: pull-build-cache")
     build = cloudbuild.index("id: build-training-image")
     verify = cloudbuild.index("id: verify-training-image")
     push = cloudbuild.index("id: push-training-image")
-    assert build < verify < push
+    assert cache < build < verify < push
+
+
+def test_training_image_reuses_dependency_layer_across_builds() -> None:
+    dockerfile = (ROOT / "deploy" / "Dockerfile.gcp").read_text()
+    cloudbuild = (ROOT / "deploy" / "cloudbuild.training-image.yaml").read_text()
+
+    # Locked dependencies install before any source copy, so a source-only
+    # change does not rebuild the torch/CUDA layer.
+    dependencies = dockerfile.index("uv sync --frozen --no-dev --no-install-workspace")
+    assert dependencies < dockerfile.index("COPY src/")
+    assert "- --cache-from\n      - ${_CACHE_IMAGE}" in cloudbuild
+    assert "BUILDKIT_INLINE_CACHE=1" in cloudbuild
+    assert 'docker push "${_CACHE_IMAGE}"' in cloudbuild
 
 
 def test_vm_authenticates_registry_before_pull_and_checks_host_gpu_runtime() -> None:
