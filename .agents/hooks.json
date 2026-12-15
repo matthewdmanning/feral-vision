@@ -1,0 +1,39 @@
+{
+  "protected-paths": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|edit_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ../.githooks/protected_paths.py antigravity || python -I ../.githooks/protected_paths.py antigravity",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "ruff-edit": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ../.githooks/ruff_edit.py || python -I ../.githooks/ruff_edit.py",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  },
+  "session-log": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -I ../.githooks/session_log.py || python -I ../.githooks/session_log.py",
+        "timeout": 90
+      }
+    ]
+  }
+}

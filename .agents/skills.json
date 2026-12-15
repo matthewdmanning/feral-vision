@@ -1,0 +1,22 @@
+{
+  "exclude": [
+    "aws-ami-builder",
+    "azure-image-builder",
+    "azure-verified-modules",
+    "new-terraform-provider",
+    "provider-actions",
+    "provider-configuration",
+    "provider-docs",
+    "provider-ephemeral-resources",
+    "provider-framework-migration",
+    "provider-resources",
+    "provider-test-patterns",
+    "push-to-registry",
+    "refactor-module",
+    "run-acceptance-tests",
+    "terraform-policy",
+    "terraform-search-import",
+    "terraform-stacks",
+    "windows-builder"
+  ]
+}

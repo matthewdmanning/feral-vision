@@ -110,7 +110,7 @@ Docs: [Plugin loading and synced plugins][plugins].
 
 ## Hooks
 
-Two systems share one rule set in [`.githooks/`](../../.githooks/):
+Three systems share one rule set in [`.githooks/`](../../.githooks/):
 
 | Trigger | File | Checks |
 | --- | --- | --- |
@@ -119,6 +119,22 @@ Two systems share one rule set in [`.githooks/`](../../.githooks/):
 | Git `pre-push` | `.githooks/pre-push` | `cz check --rev-range` and Ruff over everything since `origin/main` (`PUSH_BASE` overrides). |
 | Claude `PreToolUse` on `Edit\|Write\|NotebookEdit\|Bash` | `.githooks/protected_paths.py claude` | Denies edits to `.env*`, Terraform state, `*.tfvars`, `uv.lock`; denies `--no-verify`, `git commit -n`, and `core.hooksPath` changes. |
 | Claude `PostToolUse` on `Edit\|Write` | `.githooks/ruff_edit.py` | Ruff format and `check --fix` on the edited Python file; leftover errors go back to Claude (exit 2). |
+| Antigravity `PreToolUse` on `read_file\|edit_file\|write_file\|run_command` | `.githooks/protected_paths.py antigravity` | Denies reads of `.env.local`, `.venv/**`, `__pycache__`, `*.pyc`, `*.pyo`; denies writes to those plus `.env*`, Terraform state, `*.tfvars`, `uv.lock`; denies `--no-verify`, `git commit -n`, and `core.hooksPath` changes. |
+| Antigravity `PostToolUse` on `edit_file\|write_file` | `.githooks/ruff_edit.py` | Ruff format and `check --fix` on the edited Python file; unfixed errors return via `overwriteResult`. |
+| Antigravity `Stop` | `.githooks/session_log.py` | Appends a turn summary to `.claude/session_log.jsonl` (or `AGENT_LOG_URL`). |
+
+## Antigravity / Gemini workspace setup
+
+Repository-scoped configuration for Antigravity (`agy`) and Gemini CLI mirrors
+the Claude Code setup without duplicating global personal config:
+
+| Concern | Where it lives | Notes |
+| --- | --- | --- |
+| Custom agents & subagents | [`.agents/agents/`](../../.agents/agents/) | `google-cloud-engineer`, `terraform-engineer`, `maestro`, and `feedback-doc-summarizer`, referencing canonical `.claude/agents/` domain docs and `.agents/skills/`. |
+| Workspace MCP servers | [`.agents/mcp_config.json`](../../.agents/mcp_config.json), [`.gemini/settings.json`](../../.gemini/settings.json) | `codegraph` (eager `codegraph_explore`), `model-inspector`, and `context7` (`https://mcp.context7.com/mcp`). |
+| Lifecycle hooks & path guards | [`.agents/hooks.json`](../../.agents/hooks.json) | Enforces `.githooks/` protected paths, `.venv`/cache/secret read-write denials, Ruff auto-fix, and session logging. |
+| Skill availability | [`.agents/skills.json`](../../.agents/skills.json), [`.gemini/skills/`](../../.gemini/skills/) | Excludes the 18 unused Terraform-provider/Packer skills (`"off"` in `.claude/settings.json`); `.gemini/skills/` symlinks match `.agents/skills/`. |
+| Repository rules | [`GEMINI.md`](../../GEMINI.md) | CodeGraph guidance plus pointer to [`project_instructions.md`](project_instructions.md). |
 
 Do not skip a hook. Fix what it reports. `pre-push` fails if `origin/main` is
 not fetched: run `git fetch origin main`.
