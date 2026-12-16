@@ -61,6 +61,8 @@ done
 
 require_options project region repository image tag service_account
 readonly image_ref="${region}-docker.pkg.dev/${project}/${repository}/${image}:${tag}"
+# Moving tag on the same image. Cloud Build reuses its layers as a build cache.
+readonly cache_ref="${region}-docker.pkg.dev/${project}/${repository}/${image}:buildcache"
 
 report INFO REMINDER "Run scripts/cloud/check_training_image.py first. The image may already exist."
 
@@ -100,7 +102,7 @@ gcloud builds submit . \
   --quiet \
   --service-account="projects/${project}/serviceAccounts/${service_account}" \
   --config=feral-vision/deploy/cloudbuild.training-image.yaml \
-  --substitutions="_TRAINING_IMAGE=${image_ref}" >&2 ||
+  --substitutions="_TRAINING_IMAGE=${image_ref},_CACHE_IMAGE=${cache_ref}" >&2 ||
   fail CLOUD_BUILD "Cloud Build failed. The build log is above." \
     "Find the first error in the log. Fix it, then build again with a new --tag."
 report PASS CLOUD_BUILD "build, image check, and push completed"
