@@ -17,12 +17,11 @@ import os
 import sys
 from pathlib import Path
 
-from google.cloud import storage
-
 from sightkit_learn.data.dataset_artifact import publish_dataset_artifact
+from sightkit_learn.google_cloud import storage_client
 
 print(publish_dataset_artifact(
-    storage.Client(),
+    storage_client(),
     bucket_name=os.environ["TRAINING_DATA_BUCKET_URI"].removeprefix(os.environ["GCS_URI_PREFIX"]).rstrip("/"),
     artifact_prefix=os.environ["DATASET_ARTIFACT_PREFIX"],
     payload_root=Path(sys.argv[1]),

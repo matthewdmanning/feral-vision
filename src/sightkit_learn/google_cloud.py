@@ -3,21 +3,90 @@
 Use these functions instead of the ``gcloud`` CLI. They need no ``gcloud`` on
 ``PATH``, return structured responses, and raise ``HttpError`` with the API
 status. Tests pass ``http=HttpMockSequence(...)`` to :func:`create_service`.
+
+Every Google client gets its credentials from :func:`default_credentials`.
+In a Claude Code cloud session, the session's agent proxy signs Google API
+requests and no key reaches the session, so requests go out unauthenticated.
+Everywhere else, ADC applies unchanged.
 """
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit
 
+import google.auth
+from google.auth.credentials import AnonymousCredentials, Credentials
 from googleapiclient.discovery import Resource, build
-from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
+from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload, build_http
+
+if TYPE_CHECKING:
+    from google.cloud.storage import Client as StorageClient
 
 CLOUD_PLATFORM = "https://www.googleapis.com/auth/cloud-platform"
 CLOUD_PLATFORM_READ_ONLY = "https://www.googleapis.com/auth/cloud-platform.read-only"
 RETRIES = 3
+# Claude Code cloud sessions set this gcloud variable to a placeholder that
+# starts with this prefix; the agent proxy holds the real credential.
+PROXY_TOKEN_PREFIX = "proxy-"
+
+
+def proxy_signs_requests() -> bool:
+    """Return whether a Claude Code agent proxy signs Google API requests.
+
+    The signal is the placeholder in ``CLOUDSDK_AUTH_ACCESS_TOKEN``. A real
+    access token in that variable, or an explicit
+    ``GOOGLE_APPLICATION_CREDENTIALS`` file, keeps the normal ADC path.
+
+    Returns
+    -------
+    bool
+        ``True`` inside a Claude Code cloud session with proxy authentication.
+    """
+    token = os.environ.get("CLOUDSDK_AUTH_ACCESS_TOKEN", "")
+    return token.startswith(PROXY_TOKEN_PREFIX) and not os.environ.get(
+        "GOOGLE_APPLICATION_CREDENTIALS"
+    )
+
+
+def default_credentials(
+    scopes: Iterable[str] = (CLOUD_PLATFORM,),
+    *,
+    quota_project_id: str | None = None,
+) -> tuple[Credentials, str | None]:
+    """Return the credentials and project for Google clients in this process.
+
+    Parameters
+    ----------
+    scopes
+        OAuth scopes for ADC. The proxy path ignores them.
+    quota_project_id
+        Project billed for quota under ADC. The proxy path ignores it.
+
+    Returns
+    -------
+    tuple[Credentials, str | None]
+        Under the agent proxy: anonymous credentials, so no ``Authorization``
+        header leaves the session, and the project from ``PROJECT_ID``.
+        Otherwise: the result of ``google.auth.default``.
+
+    Raises
+    ------
+    KeyError
+        Under the agent proxy, if ``PROJECT_ID`` is missing or empty.
+    """
+    if proxy_signs_requests():
+        project = os.environ.get("PROJECT_ID")
+        if not project:
+            raise KeyError(
+                "PROJECT_ID must be set in the cloud environment's variables: "
+                "the agent proxy signs requests, but cannot supply a project"
+            )
+        return AnonymousCredentials(), project
+    return google.auth.default(scopes=list(scopes), quota_project_id=quota_project_id)
 
 
 def create_service(
@@ -25,17 +94,34 @@ def create_service(
     version: str,
     *,
     scopes: Iterable[str] = (CLOUD_PLATFORM,),
+    quota_project_id: str | None = None,
     http: Any | None = None,
 ) -> Resource:
-    """Build one discovery client, authenticated with ADC unless ``http`` is given."""
+    """Build one discovery client from :func:`default_credentials` unless ``http`` is given."""
     if http is not None:
         return build(
             api, version, http=http, cache_discovery=False, static_discovery=False
         )
-    import google.auth
-
-    credentials, _ = google.auth.default(scopes=list(scopes))
+    credentials, _ = default_credentials(scopes, quota_project_id=quota_project_id)
+    if isinstance(credentials, AnonymousCredentials):
+        # Plain transport: a 401 then raises HttpError, not a refresh error
+        # from anonymous credentials.
+        return build(api, version, http=build_http(), cache_discovery=False)
     return build(api, version, credentials=credentials, cache_discovery=False)
+
+
+def storage_client() -> StorageClient:
+    """Return a Cloud Storage client from :func:`default_credentials`.
+
+    Returns
+    -------
+    google.cloud.storage.Client
+        A client for the credentials and project of this process.
+    """
+    from google.cloud import storage
+
+    credentials, project = default_credentials(storage.Client.SCOPE)
+    return storage.Client(project=project, credentials=credentials)
 
 
 def execute(request: Any) -> Any:

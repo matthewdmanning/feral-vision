@@ -7,16 +7,21 @@ from pathlib import Path
 
 import googleapiclient.discovery_cache
 import pytest
+from google.auth.credentials import AnonymousCredentials
+from google.oauth2.credentials import Credentials as UserCredentials
 from googleapiclient.http import HttpMockSequence
 
+from sightkit_learn import google_cloud
 from sightkit_learn.google_cloud import (
     create_service,
+    default_credentials,
     docker_image_name,
     download_prefix,
     find_project_id,
     get_object,
     list_objects,
     split_gcs_uri,
+    storage_client,
     upload_file,
 )
 
@@ -194,3 +199,103 @@ def test_find_project_id_requires_exactly_one_match(
 ) -> None:
     with pytest.raises(LookupError, match=f"found {len(projects)}"):
         find_project_id("wanted", http=crm_http({"projects": projects}))
+
+
+# ---------------------------------------------------------------------------
+# Credentials
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def proxy_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Claude Code cloud session: placeholder token, no key file."""
+    monkeypatch.setenv("CLOUDSDK_AUTH_ACCESS_TOKEN", "proxy-abc12345")
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    monkeypatch.setenv("PROJECT_ID", "session-project")
+
+
+def adc_file(tmp_path: Path) -> Path:
+    """Write an authorized-user ADC file that google.auth parses offline."""
+    path = tmp_path / "adc.json"
+    path.write_text(
+        json.dumps(
+            {
+                "type": "authorized_user",
+                "client_id": "client",
+                "client_secret": "secret",
+                "refresh_token": "refresh",
+            }
+        )
+    )
+    return path
+
+
+def test_proxy_session_uses_anonymous_credentials_and_project_id(
+    proxy_session: None,
+) -> None:
+    credentials, project_id = default_credentials()
+
+    assert isinstance(credentials, AnonymousCredentials)
+    assert project_id == "session-project"
+
+
+def test_proxy_session_requires_project_id(
+    proxy_session: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PROJECT_ID")
+
+    with pytest.raises(KeyError, match="PROJECT_ID"):
+        default_credentials()
+
+
+@pytest.mark.parametrize(
+    "token",
+    [None, "ya29.real-token", "proxy-abc12345"],
+    ids=["no-token", "real-token", "placeholder-with-key-file"],
+)
+def test_adc_applies_outside_proxy_session(
+    token: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if token is None:
+        monkeypatch.delenv("CLOUDSDK_AUTH_ACCESS_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("CLOUDSDK_AUTH_ACCESS_TOKEN", token)
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(adc_file(tmp_path)))
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "adc-project")
+
+    credentials, project_id = default_credentials()
+
+    assert isinstance(credentials, UserCredentials)
+    assert project_id == "adc-project"
+
+
+def test_proxy_session_discovery_requests_carry_no_authorization(
+    proxy_session: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[dict[str, str]] = []
+
+    class HeaderRecordingHttp(HttpMockSequence):
+        def request(self, uri, method="GET", body=None, headers=None, **kwargs):
+            sent.append(dict(headers or {}))
+            return super().request(
+                uri, method=method, body=body, headers=headers, **kwargs
+            )
+
+    monkeypatch.setattr(
+        google_cloud,
+        "build_http",
+        lambda: HeaderRecordingHttp([ok({"projects": []})]),
+    )
+
+    projects = create_service("cloudresourcemanager", "v1").projects()
+    google_cloud.execute(projects.list())
+
+    assert sent
+    assert all("authorization" not in {k.lower() for k in h} for h in sent)
+
+
+def test_proxy_session_storage_client(proxy_session: None) -> None:
+    client = storage_client()
+
+    assert isinstance(client._credentials, AnonymousCredentials)
+    assert client.project == "session-project"

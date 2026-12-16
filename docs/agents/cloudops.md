@@ -83,6 +83,20 @@ Python code reads and writes Google Cloud through
 Google API clients with Application Default Credentials (ADC). Do not add new
 `gcloud` subprocess calls. Test API calls with `HttpMockSequence`.
 
+Get every Google client from that module: `create_service` for discovery
+clients, `storage_client` for `google.cloud.storage.Client`. Do not call
+`google.auth.default()` or `storage.Client()` directly. Both helpers take
+credentials from `default_credentials`:
+
+| Where the code runs | Credentials | Project |
+| --- | --- | --- |
+| Claude Code cloud session: `CLOUDSDK_AUTH_ACCESS_TOKEN` holds the `proxy-…` placeholder and `GOOGLE_APPLICATION_CREDENTIALS` is unset | None. Requests go out unauthenticated, and the agent proxy adds the service account's authorization for Google API hosts. No key enters the session. | `PROJECT_ID`, from the cloud environment's variables. Missing or empty is an error. |
+| Anywhere else: local, VM, container | ADC, unchanged | ADC |
+
+The deployment preflight's `application_default_credentials` check still calls
+`google.auth.default()` directly, because it checks the credentials that
+Terraform's Google provider will use, not the Python clients.
+
 | Code | Access | Reason |
 | --- | --- | --- |
 | `resolve_project_id.py`, `cloud/check_training_image.py`, `cloud/stage_model.py`, `cloud_preflight.py`, `runs/wait_for_training.py` (called by `runs/detection.sh`), `cloud/materialize_detection_variant.sh`, `terraform/preflight/preflight.py`, the Artifact Registry reads in `cloud/build_training_image.sh` | Python API clients, ADC | Issue #90. |
