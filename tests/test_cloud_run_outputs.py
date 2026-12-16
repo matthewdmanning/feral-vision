@@ -63,7 +63,7 @@ def cloud(monkeypatch):
     bucket.blob.side_effect = blob_for
     client = create_autospec(storage.Client, instance=True)
     client.bucket.return_value = bucket
-    monkeypatch.setattr(outputs.storage, "Client", lambda: client)
+    monkeypatch.setattr(outputs, "storage_client", lambda: client)
     return contents, uploaded, bucket
 
 
@@ -227,7 +227,7 @@ def blob_for(name):
 bucket.blob.side_effect = blob_for
 client = create_autospec(storage.Client, instance=True)
 client.bucket.return_value = bucket
-storage.Client = lambda: client
+run_outputs.storage_client = lambda: client
 run_outputs.urlopen = lambda *a, **k: io.BytesIO(b'123456789')
 def training(*args):
     print('training standard output', flush=True)

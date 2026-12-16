@@ -16,8 +16,9 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from google.api_core.exceptions import GoogleAPICallError, NotFound
-from google.cloud import storage
 from google.cloud.storage.retry import DEFAULT_RETRY_IF_GENERATION_SPECIFIED
+
+from sightkit_learn.google_cloud import storage_client
 
 
 def instance_output_uri(bucket_uri: str) -> str:
@@ -70,7 +71,7 @@ def publish_outputs(directory: str, uri: str) -> None:
         raise ValueError(
             "Output destination must be a Cloud Storage bucket URI (gs scheme)"
         )
-    bucket = storage.Client().bucket(parsed.netloc)
+    bucket = storage_client().bucket(parsed.netloc)
     files = {path: path.relative_to(root).as_posix() for path in root.rglob("*")}
     sources = root / "output-sources.json"
     if sources.exists():
@@ -250,5 +251,5 @@ def finish_outputs(directory: str, uri: str, training_status: int) -> None:
         json.dumps({"training_exit_code": training_status, "output_uri": uri}) + "\n"
     )
     parsed = urlsplit(uri)
-    bucket = storage.Client().bucket(parsed.netloc)
+    bucket = storage_client().bucket(parsed.netloc)
     upload_file(bucket, f"{parsed.path.strip('/')}/output-status.json", status)

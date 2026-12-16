@@ -21,6 +21,10 @@ Settings precedence and merge rules: [Claude Code settings reference][settings].
 
 - Scope: personal. Saved for `matthewdmanning/feral-vision`.
 - Network: unrestricted.
+- Google Cloud: a service-account network secret lets the agent proxy sign
+  Google API requests; the key never enters the session. The environment
+  variable `PROJECT_ID` names the project, so the ID stays out of the
+  repository. See [Google Cloud access from code](cloudops.md#google-cloud-access-from-code).
 - Pick it in the environment menu when starting a cloud session. The Default
   environment serves every repository; keep repository-specific setup off it.
 

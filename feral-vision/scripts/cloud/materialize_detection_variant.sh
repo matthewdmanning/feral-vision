@@ -84,13 +84,13 @@ import os
 from pathlib import Path
 
 import yaml
-from google.cloud import storage
 
 from sightkit_learn.data.dataset_artifact import publish_dataset_variant_artifact
+from sightkit_learn.google_cloud import storage_client
 
 augmentation = yaml.safe_load(Path(os.environ["AUGMENTATION_CONFIG_PATH"]).read_text())
 publish_dataset_variant_artifact(
-    storage.Client(),
+    storage_client(),
     bucket_name=os.environ["TRAINING_DATA_BUCKET_URI"].removeprefix(os.environ["GCS_URI_PREFIX"]).rstrip("/"),
     artifact_prefix=os.environ["VARIANT_ARTIFACT_PREFIX"],
     payload_root=Path(os.environ["VARIANT_ROOT"]),

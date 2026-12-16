@@ -16,9 +16,9 @@ import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-import google.auth
-from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+
+from sightkit_learn.google_cloud import create_service
 
 TOOL = "[iam-audit]"
 SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
@@ -112,7 +112,6 @@ def load_rules(path: pathlib.Path) -> list[Rule]:
 
 def create_services(project: str) -> dict:
     """Build one API client per service. ADC bills quota to ``project``."""
-    credentials, _ = google.auth.default(scopes=SCOPES, quota_project_id=project)
     apis = {
         "crm": ("cloudresourcemanager", "v1"),
         "iam": ("iam", "v1"),
@@ -121,7 +120,7 @@ def create_services(project: str) -> dict:
         "recommender": ("recommender", "v1"),
     }
     return {
-        key: build(name, version, credentials=credentials, cache_discovery=False)
+        key: create_service(name, version, scopes=SCOPES, quota_project_id=project)
         for key, (name, version) in apis.items()
     }
 
