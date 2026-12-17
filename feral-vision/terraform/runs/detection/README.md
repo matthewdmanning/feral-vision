@@ -40,9 +40,17 @@ The version holds these keys:
 To start a new run, add a version, then plan with the new `run_id`:
 
 ```bash
-gcloud parametermanager parameters versions create RUN_ID \
-  --parameter=RUN_PARAMETER --location=global --project=PROJECT_ID \
-  --payload-data-from-file=run-settings.yaml
+uv run --frozen python -I - RUN_ID run-settings.yaml <<'PY'
+import base64, os, pathlib, sys
+
+from sightkit_learn.google_cloud import create_service, execute
+
+run_id, path = sys.argv[1:]
+parent = f"projects/{os.environ['PROJECT_ID']}/locations/global/parameters/RUN_PARAMETER"
+data = base64.b64encode(pathlib.Path(path).read_bytes()).decode()
+versions = create_service("parametermanager", "v1").projects().locations().parameters().versions()
+execute(versions.create(parent=parent, parameterVersionId=run_id, body={"payload": {"data": data}}))
+PY
 ```
 
 The operator who runs `terraform plan` needs `parametermanager.parameterVersions.get`

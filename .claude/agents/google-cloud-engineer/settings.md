@@ -24,67 +24,56 @@ Source: Parameter Manager REST reference, `parametermanager.googleapis.com/v1`.
 
 - `GET` on a version does not accept `latest`. Only `render` does.
 - A project with the API disabled returns `SERVICE_DISABLED`. Skip it.
-- User credentials need the header `x-goog-user-project`.
+- User credentials need a quota project. The script passes
+  `quota_project_id`, which sets the `x-goog-user-project` header.
 
 ## Discovery script
 
-Set `scratch` to the session scratchpad. The script makes two `gcloud` calls.
-Python does all other requests in one process, so no extra consoles open. It
-prints counts and parameter paths only. It writes `PROJECT_ID` and
-`SETTINGS_VERSIONS` to `$scratch/cloud.env`.
+Set `scratch` to the session scratchpad. One Python process makes every
+request through `sightkit_learn.google_cloud`, which picks up the session's
+credentials. It prints counts and parameter paths only. It writes `PROJECT_ID`
+and `SETTINGS_VERSIONS` to `$scratch/cloud.env`.
 
 ```bash
-command -v gcloud >/dev/null || { echo "gcloud is not on PATH." >&2; exit 1; }
 umask 077
-printf '%s' "$(gcloud auth print-access-token | tr -d '\r')" > "$scratch/token"
-gcloud projects list --limit=50 --format='csv[no-heading](projectId,name)' | tr -d '\r' > "$scratch/projects.csv"
-python -I - "$scratch" <<'PY'
-import base64, csv, json, pathlib, shlex, sys, urllib.error, urllib.request
+uv run --frozen python -I - "$scratch" <<'PY'
+import base64, pathlib, shlex, sys
+
+from googleapiclient.errors import HttpError
+
+from sightkit_learn.google_cloud import create_service, execute, list_items
 
 scratch = pathlib.Path(sys.argv[1])
-token = (scratch / "token").read_text()
-projects = dict(csv.reader((scratch / "projects.csv").open()))
-api = "https://parametermanager.googleapis.com/v1"
+manager = create_service("cloudresourcemanager", "v3").projects()
+projects = {
+    project["projectId"]: project.get("displayName", "")
+    for project in list_items(manager, "search", "projects", pageSize=50)
+}
 
 
-def get(url, project):
-    request = urllib.request.Request(url, headers={
-        "Authorization": f"Bearer {token}", "x-goog-user-project": project})
+def list_or_none(collection, field, **params):
     try:
-        with urllib.request.urlopen(request) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as error:
-        return {"error": json.load(error).get("error", {})}
-
-
-def list_all(url, project, field):
-    items, page = [], ""
-    while True:
-        body = get(f"{url}?pageSize=100&pageToken={page}", project)
-        if "error" in body:
-            return None
-        items += body.get(field, [])
-        page = body.get("nextPageToken")
-        if not page:
-            return items
+        return list_items(collection, "list", field, pageSize=100, **params)
+    except HttpError:
+        return None  # API disabled or no access
 
 
 matches = []
-for project_id in projects:
-    locations = list_all(f"{api}/projects/{project_id}/locations", project_id, "locations")
-    if locations is None:
-        continue  # API disabled or no access
-    for location in locations:
-        parameters = list_all(f"{api}/{location['name']}/parameters", project_id, "parameters") or []
-        for parameter in parameters:
-            versions = list_all(f"{api}/{parameter['name']}/versions", project_id, "parameterVersions") or []
+for project_id, display_name in projects.items():
+    service = create_service("parametermanager", "v1", quota_project_id=project_id)
+    locations = service.projects().locations()
+    found = list_or_none(locations, "locations", name=f"projects/{project_id}")
+    for location in found or []:
+        parameters = locations.parameters()
+        for parameter in list_or_none(parameters, "parameters", parent=location["name"]) or []:
+            versions = list_or_none(parameters.versions(), "parameterVersions", parent=parameter["name"]) or []
             enabled = [v for v in versions if not v.get("disabled")]
             if not enabled:
                 continue
             newest = max(enabled, key=lambda v: v["createTime"])
-            body = get(f"{api}/{newest['name']}?view=FULL", project_id)
+            body = execute(parameters.versions().get(name=newest["name"], view="FULL"))
             text = base64.b64decode(body.get("payload", {}).get("data", "")).decode(errors="replace")
-            if projects[project_id] and projects[project_id] in text:
+            if display_name and display_name in text:
                 matches.append((project_id, newest["name"]))
 
 print(f"parameter versions that name their own project: {len(matches)}")
@@ -96,12 +85,10 @@ with (scratch / "cloud.env").open("w") as env:
     env.write(f"export SETTINGS_VERSIONS={shlex.quote(' '.join(name for _, name in matches))}\n")
 print("settings versions:", [name.split("/parameters/", 1)[1] for _, name in matches])
 PY
-status=$?
-rm -f "$scratch/token" "$scratch/projects.csv"
-exit $status
 ```
 
-Tested 2026-12-07: one project matched, in about 18 seconds.
+The REST logic was tested 2026-12-07 (one project matched). The Python client
+version is checked against mocked responses only.
 
 ## Read a setting value
 

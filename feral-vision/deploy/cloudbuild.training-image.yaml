@@ -38,6 +38,7 @@ steps:
           test -x /workspace/.venv/bin/python
           test -f /workspace/feral-vision/conf/runs/detection.yaml
           test -f /workspace/feral-vision/scripts/runs/container_train.sh
+          /workspace/.venv/bin/python -c "import sightkit_learn.data.stage_dataset_artifact"
         '
     waitFor:
       - build-training-image

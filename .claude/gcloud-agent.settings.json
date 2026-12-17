@@ -1,6 +1,6 @@
 {
     "skillOverrides": {
-        "gcloud": "on",
+        "gcloud": "user-invocable-only",
         "google-cloud-recipe-auth": "on",
         "google-cloud-storage-basics": "on",
         "google-cloud-storage-bucket-architect": "on",

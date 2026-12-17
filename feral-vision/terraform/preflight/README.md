@@ -47,8 +47,9 @@ From the `feral-vision/` production folder:
 
 Terraform resolves through `PATH`. Preflight reads Google Cloud through the
 Python API clients in `sightkit_learn.google_cloud` with Application Default
-Credentials, the same credentials the Terraform Google provider uses. Run
-`gcloud auth application-default login` once; the `gcloud` CLI is not called.
+Credentials, the same credentials the Terraform Google provider uses. See
+[Google Cloud access from code](../../../docs/agents/cloudops.md#google-cloud-access-from-code)
+for how ADC is set up.
 Run preflight with the project environment (`uv run --frozen python ...`).
 
 Preflight reads `TRAINING_DATA_BUCKET_URI` from the repository-root `.env.local`

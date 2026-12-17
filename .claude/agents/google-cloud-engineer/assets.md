@@ -71,11 +71,10 @@ Owner: this agent. Shared IAM lives outside every Terraform root.
 - Grant predefined roles at the narrowest resource that works: a bucket or a
   repository before the project. Basic roles (Owner, Editor, Viewer) and
   service account keys are out of scope.
-- A policy set command replaces the whole policy. Use binding add and remove
-  commands. Export the full policy to the scratchpad as the checkpoint.
-- A VM that pulls an image needs the IAM grant and the Docker credential
-  helper. The startup `gcloud auth configure-docker` call is required, not
-  redundant.
+- `setIamPolicy` replaces the whole policy. Read the policy, change only the
+  bindings in question, and send it back with its `etag`. Export the full policy to the scratchpad as the checkpoint.
+- A VM that pulls an image needs the IAM grant and a Docker login. The startup
+  `docker login` with the metadata-server token is required, not redundant.
 
 ## Cloud Logging
 

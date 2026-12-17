@@ -84,7 +84,7 @@ def check_training_image(
         return fail(
             "CREDENTIALS",
             str(error),
-            "Run gcloud auth application-default login.",
+            "Set up Application Default Credentials; see docs/agents/cloudops.md.",
             3,
         )
     report("PASS", "CREDENTIALS", "credentials found")

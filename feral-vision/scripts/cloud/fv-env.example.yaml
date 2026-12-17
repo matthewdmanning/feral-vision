@@ -2,10 +2,9 @@
 # Parameter format: YAML (required for __REF__ links). Location: global.
 # One version per run; the version ID is the run_id in run.tfvars.
 #
-# Copy to fv-env.local.yaml (gitignored), fill in real values, then add a version:
-#   gcloud parametermanager parameters versions create RUN_ID \
-#     --parameter=fv-env-dev --location=global --project=YOUR_PROJECT_ID \
-#     --payload-data-from-file=fv-env.local.yaml
+# Copy to fv-env.local.yaml (gitignored), fill in real values, then add a version
+# as RUN_ID to the fv-env-dev parameter with the Python snippet in
+# feral-vision/terraform/runs/detection/README.md.
 # Never commit real values.
 
 # --- Run settings. Read by terraform/runs/detection (locals.tf, main.tf). ---

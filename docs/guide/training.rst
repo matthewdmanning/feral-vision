@@ -21,8 +21,8 @@ prefix and redacts both bucket values in reports and checkpoint output.
 
 Start inside a prepared Compute Engine container with ``sightkit_learn`` and
 the runner files installed. Assume the selected data, model, DVC files and
-configs already exist in Cloud Storage. Download them using Google SDKs or
-``gcloud`` before invoking the runner. DVC files remain unchanged inputs; the
+configs already exist in Cloud Storage. Download them with the Google Python
+clients (``sightkit_learn.google_cloud``) before invoking the runner. DVC files remain unchanged inputs; the
 runner does not perform DVC operations or download inputs itself.
 
 Export these environment variables:

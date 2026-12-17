@@ -9,4 +9,4 @@
 | I-05 | Dataset shall be synced from GCS to an attached SSD (`/data/`) before training starts. |
 | I-06 | Training outputs shall be pushed to GCS on completion. |
 | I-07 | MLflow tracking server shall run as a sidecar process on the same instance, with artifacts stored in GCS. |
-| I-08 | All GCS bucket names, project IDs, and instance configuration shall remain outside the Docker image (supplied via environment variables or gcloud CLI at runtime). |
+| I-08 | All GCS bucket names, project IDs, and instance configuration shall remain outside the Docker image (supplied via environment variables or Parameter Manager at runtime). |

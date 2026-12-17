@@ -10,7 +10,7 @@ plans, and lifecycle ownership, see [Terraform roots](../../.claude/agents/terra
 - **Assume the user's files have already been created in the storage bucket.**
   This includes data, model files, DVC files and configs. DVC is simple data
   versioning, like Git for data. Do not shoehorn DVC commands or functions into
-  training: download the selected existing files using Google SDKs or `gcloud`,
+  training: download the selected existing files with the Google Python clients,
   then use the library's training functions with the user's Hydra configuration.
 - Start at the existing VM/container beachhead. Terraform and Docker setup are
   separate reference material, not steps to redesign for the training script.
@@ -72,16 +72,21 @@ compare that display name directly with Terraform's `project_id`. Checking a
 bucket by `TRAINING_DATA_BUCKET_URI` does not validate the project identifier
 passed to the CLI.
 
-Cloud operations require authenticated Application Default Credentials or an
-equivalent `gcloud` identity with the required service roles; `GCP_API_KEY` is
-not an identity credential for Terraform or Compute Engine.
+Cloud operations require Application Default Credentials (ADC) with the
+required service roles; `GCP_API_KEY` is not an identity credential for
+Terraform or Compute Engine. A Claude Code cloud session needs no setup: its
+agent proxy signs requests. On a person's own computer, ADC is set up once by
+that person with `gcloud auth application-default login`. That login is the
+only Google Cloud CLI command in this repository's workflows; agents never run
+it.
 
 ### Google Cloud access from code
 
 Python code reads and writes Google Cloud through
 [`sightkit_learn.google_cloud`](../../src/sightkit_learn/google_cloud.py):
-Google API clients with Application Default Credentials (ADC). Do not add new
-`gcloud` subprocess calls. Test API calls with `HttpMockSequence`.
+Google API clients with Application Default Credentials (ADC). Never call the
+Google Cloud CLI from code or agent steps. Test API calls with
+`HttpMockSequence`.
 
 Get every Google client from that module: `create_service` for discovery
 clients, `storage_client` for `google.cloud.storage.Client`. Do not call
@@ -101,9 +106,10 @@ Terraform's Google provider will use, not the Python clients.
 | --- | --- | --- |
 | `resolve_project_id.py`, `cloud/check_training_image.py`, `cloud/stage_model.py`, `cloud_preflight.py`, `runs/wait_for_training.py` (called by `runs/detection.sh`), `cloud/materialize_detection_variant.sh`, `terraform/preflight/preflight.py`, the Artifact Registry reads in `cloud/build_training_image.sh` | Python API clients, ADC | Issue #90. |
 | Local provider `cloud/load_training_parameters.local.sh` (gitignored) | `render_parameter`, ADC | The project comes from `PROJECT_ID` or `GOOGLE_CLOUD_PROJECT`. The ADC quota project can name a different project. |
-| `gcloud builds submit` and its one-account check in `cloud/build_training_image.sh` | `gcloud` | The command packs and uploads the source, and it signs in with the active `gcloud` account, not ADC. An API version would need its own source archive. |
-| VM startup `trainer_startup.sh.tftpl` | `gcloud` in the VM image and the training container | Deployed code. `gcloud auth configure-docker` sets the Docker credential helper. |
-| `deploy/cloudbuild.*.yaml` | Google builder images | Comments only name `gcloud builds submit`. |
+| `cloud/submit_cloud_build.py` (called by `cloud/build_training_image.sh`) | Cloud Build, Cloud Storage, and Cloud Logging Python clients | It packs the files Git does not ignore into a `.tar.gz`, uploads it to the source bucket, creates the build, waits for it, and prints the build log. |
+| VM startup `trainer_startup.sh.tftpl`, on the VM host | Standard-library Python and the metadata server's access token | The Deep Learning VM image lists no Google client library. The host only signs Docker in to Artifact Registry and uploads the evidence file. |
+| VM startup `trainer_startup.sh.tftpl`, in the training container | `sightkit_learn.data.stage_dataset_artifact`, Cloud Storage client, ADC from the VM service account | Verifies and stages the Dataset Artifact with parallel downloads. |
+| `deploy/cloudbuild.*.yaml` | Google builder images | Submit them with `cloud/submit_cloud_build.py`. |
 
 ## Canonical GPU training path
 
@@ -170,7 +176,8 @@ The canonical image is [`feral-vision/deploy/Dockerfile.gcp`](../../feral-vision
 It starts from a digest-pinned NVIDIA CUDA 13 base and installs the locked
 project environment. The lock currently pins PyTorch 2.12.1 with CUDA 13
 user-space dependencies, including cuDNN; do not add a second cuDNN runtime to
-the base image. The image also contains `gcloud` and uses
+the base image. The image has no Google Cloud CLI; it reaches Google through
+the locked Python clients. It uses
 [`feral-vision/scripts/runs/container_train.sh`](../../feral-vision/scripts/runs/container_train.sh) as
 its entrypoint.
 
@@ -202,7 +209,7 @@ uv run --frozen python feral-vision/scripts/cloud/check_training_image.py \
 
 `resolve_project_id.py` fails unless `PROJECT_NAME` matches exactly one active
 project. It prints only a masked ID. Both scripts use Application Default
-Credentials (`gcloud auth application-default login`), not the `gcloud` CLI.
+Credentials (see [Google Cloud access from code](#google-cloud-access-from-code)).
 
 The command is read-only. It lists every push of the image and prints the
 newest digest-pinned reference. It does not determine compatibility or whether
@@ -242,12 +249,14 @@ belongs in the GPU runtime.
 A VM service account with Artifact Registry Reader permission and
 `cloud-platform` scope authorizes access, but a Docker client must still be
 configured to authenticate to the registry. Before the first `docker pull`, VM
-startup derives the registry hostname from the digest-pinned image reference
-and runs `gcloud auth configure-docker <registry-host> --quiet`.
+startup derives the registry hostname from the digest-pinned image reference,
+reads the VM service account's access token from the metadata server, and
+passes it to `docker login --username oauth2accesstoken --password-stdin`.
 
 Do not remove this as redundant IAM setup. IAM/scopes answer whether the VM may
-read the image; Docker credential-helper configuration answers how the Docker
-client presents those short-lived credentials.
+read the image; the Docker login answers how the Docker client presents those
+short-lived credentials. The token lasts about an hour, so the login runs
+right before the pull.
 
 ## Deployment and runtime checkpoints
 
@@ -262,7 +271,7 @@ The launcher rejects a modified plan, records Terraform outputs, confirms the
 instance reached `RUNNING`, collects serial output, and waits for terminal
 `training-evidence.json`.
 
-VM startup logs explicit checkpoints for Local SSD mount, host Docker/gcloud/
+VM startup logs explicit checkpoints for Local SSD mount, host Docker/Python/
 NVIDIA runtime visibility, Artifact Registry authentication, image pull,
 Dataset Artifact verification/staging, manifest validation, in-container CUDA
 visibility, and training. VM creation or `RUNNING` status is not training

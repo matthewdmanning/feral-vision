@@ -26,7 +26,7 @@ An image's age does not determine whether a build is needed.
 Output:
   stderr  One message per line: [training-image] STATUS STEP message.
           STATUS is CHECK, PASS, INFO, RESULT, FAIL, or NEXT.
-          The Cloud Build log also goes to stderr.
+          The build steps' messages and the Cloud Build log also go to stderr.
   stdout  On exit 0 only: the digest-pinned reference,
           REGION-docker.pkg.dev/PROJECT/REPOSITORY/IMAGE@sha256:DIGEST
 
@@ -36,6 +36,7 @@ Exit codes:
   2  Bad arguments.
 
 Defaults come from cloud.env.local (see cloud.env.example); flags override them.
+The source archive goes to BUILD_SOURCE_BUCKET, or PROJECT_cloudbuild if unset.
 EOF
 }
 
@@ -66,24 +67,13 @@ readonly cache_ref="${region}-docker.pkg.dev/${project}/${repository}/${image}:b
 
 report INFO REMINDER "Run scripts/cloud/check_training_image.py first. The image may already exist."
 
-# Artifact Registry reads use the Python client (ADC). Only the build itself
-# needs gcloud: `gcloud builds submit` packs and uploads the source, and it
-# signs in with the active gcloud account, not ADC.
+# Every Google call goes through the Python API clients (see
+# sightkit_learn.google_cloud for how credentials are found).
 check_image() {
   uv run --frozen python "$(dirname "${BASH_SOURCE[0]}")/check_training_image.py" \
     --project "$project" --region "$region" --repository "$repository" \
     --image "$image" "$@"
 }
-
-report CHECK TOOLING "gcloud on PATH and one active account (for builds submit)"
-command -v gcloud >/dev/null ||
-  fail TOOLING "gcloud is not on PATH" "Install the Google Cloud CLI or add its bin folder to PATH."
-run_step TOOLING "Run gcloud auth login." \
-  gcloud auth list --filter=status:ACTIVE --format='value(account)'
-account_count="$(printf '%s\n' "$step_output" | grep -c . || true)"
-[[ "$account_count" == 1 ]] ||
-  fail TOOLING "${account_count} active accounts, expected 1" "Run gcloud auth login, or gcloud config set account."
-report PASS TOOLING "gcloud found, 1 active account"
 
 report CHECK ARTIFACT_REGISTRY "${region}/${repository} exists"
 # Exit 0 or 1 means the repository exists; 2 or 3 means it does not, or the read failed.
@@ -96,13 +86,13 @@ report PASS ARTIFACT_REGISTRY "repository found"
 
 report CHECK CLOUD_BUILD "building ${image_ref} (log follows on stderr)"
 cd "$repository_root"
-gcloud builds submit . \
-  --project="$project" \
-  --region="$region" \
-  --quiet \
-  --service-account="projects/${project}/serviceAccounts/${service_account}" \
-  --config=feral-vision/deploy/cloudbuild.training-image.yaml \
-  --substitutions="_TRAINING_IMAGE=${image_ref},_CACHE_IMAGE=${cache_ref}" >&2 ||
+uv run --frozen python feral-vision/scripts/cloud/submit_cloud_build.py \
+  --project "$project" \
+  --region "$region" \
+  --config feral-vision/deploy/cloudbuild.training-image.yaml \
+  --service-account "$service_account" \
+  --substitution "_TRAINING_IMAGE=${image_ref}" \
+  --substitution "_CACHE_IMAGE=${cache_ref}" >&2 ||
   fail CLOUD_BUILD "Cloud Build failed. The build log is above." \
     "Find the first error in the log. Fix it, then build again with a new --tag."
 report PASS CLOUD_BUILD "build, image check, and push completed"

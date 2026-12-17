@@ -133,7 +133,7 @@ then runs these operations for exactly that root:
 
 This last snippet describes the script internals; use the complete operator
 command above. Registration does not download, preprocess, augment, synchronize
-an entire plain-data tree, publish the training manifest, or require ``gcloud``.
+an entire plain-data tree, or publish the training manifest.
 A failed upload remains a failed registration; the shell stops and reports
 DVC's error. It does not automatically retry or publish a success manifest.
 

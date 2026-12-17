@@ -27,28 +27,27 @@ def _write_stub(path: Path, body: str) -> None:
 
 
 def _environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, digest: str) -> Path:
-    """Put gcloud and uv stubs first on PATH; both append their calls to one file."""
+    """Put uv and gcloud stubs first on PATH; both append their calls to one file.
+
+    The build must not call gcloud, so the gcloud stub always fails.
+    """
     bin_dir = tmp_path / "bin"
     calls = tmp_path / "calls.txt"
     bin_dir.mkdir()
     _write_stub(
         bin_dir / "gcloud",
         """printf 'gcloud %s\\n' "$*" >> "$CALLS"
-if [[ "$1" == "auth" && "$2" == "list" ]]; then
-  printf '%s' "${MOCK_ACCOUNTS-builder@example.com}"
-  exit 0
-fi
-if [[ "$1" == "builds" && "$2" == "submit" ]]; then
-  exit 0
-fi
-printf 'unexpected gcloud call: %s\\n' "$*" >&2
 exit 64
 """,
     )
-    # Stands in for `uv run --frozen python check_training_image.py ...`.
+    # Stands in for `uv run --frozen python check_training_image.py ...` and
+    # `uv run --frozen python submit_cloud_build.py ...`.
     _write_stub(
         bin_dir / "uv",
         """printf 'uv %s\\n' "$*" >> "$CALLS"
+if [[ " $* " == *"submit_cloud_build.py"* ]]; then
+  exit "${MOCK_SUBMIT_STATUS:-0}"
+fi
 if [[ " $* " == *" --tag "* ]]; then
   printf '%s@%s\\n' "$MOCK_IMAGE_PATH" "$MOCK_DIGEST"
   exit 0
@@ -102,22 +101,16 @@ def test_build_training_image_submits_canonical_build_and_returns_digest(
         for c in checks
     )
     assert checks[-1].endswith("--image trainer --tag candidate")
-    assert any(
-        call.startswith("gcloud builds submit . ")
-        and "--config=feral-vision/deploy/cloudbuild.training-image.yaml" in call
-        and (
-            "--service-account=projects/fixture-project/serviceAccounts/"
-            "builder@fixture-project.iam.gserviceaccount.com"
-        )
-        in call
-        and (
-            f"--substitutions=_TRAINING_IMAGE={IMAGE_PATH}:candidate,"
-            f"_CACHE_IMAGE={IMAGE_PATH}:buildcache"
-        )
-        in call
-        for call in calls
+    submits = [call for call in calls if "submit_cloud_build.py" in call]
+    assert len(submits) == 1
+    assert "--config feral-vision/deploy/cloudbuild.training-image.yaml" in submits[0]
+    assert (
+        "--service-account builder@fixture-project.iam.gserviceaccount.com"
+        in submits[0]
     )
-    assert not any(call.startswith("gcloud artifacts") for call in calls)
+    assert f"--substitution _TRAINING_IMAGE={IMAGE_PATH}:candidate" in submits[0]
+    assert f"--substitution _CACHE_IMAGE={IMAGE_PATH}:buildcache" in submits[0]
+    assert not any(call.startswith("gcloud") for call in calls)
 
 
 def test_build_training_image_rejects_non_digest_registry_result(
@@ -146,24 +139,22 @@ def test_build_training_image_stops_when_repository_check_fails(
     assert result.returncode == 1
     assert "FAIL   ARTIFACT_REGISTRY" in result.stderr
     assert not any(
-        call.startswith("gcloud builds submit")
-        for call in calls_path.read_text().splitlines()
+        "submit_cloud_build.py" in call for call in calls_path.read_text().splitlines()
     )
 
 
-def test_build_training_image_requires_one_active_account(
+def test_build_training_image_stops_when_the_build_fails(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls_path = _environment(tmp_path, monkeypatch, VALID_DIGEST)
-    monkeypatch.setenv("MOCK_ACCOUNTS", "")
+    monkeypatch.setenv("MOCK_SUBMIT_STATUS", "1")
 
     result = _run()
 
     assert result.returncode == 1
-    assert "FAIL   TOOLING" in result.stderr
-    assert "0 active accounts, expected 1" in result.stderr
+    assert "FAIL   CLOUD_BUILD" in result.stderr
+    assert result.stdout == ""
     assert not any(
-        call.startswith("gcloud builds submit")
-        for call in calls_path.read_text().splitlines()
+        "--tag candidate" in call for call in calls_path.read_text().splitlines()
     )

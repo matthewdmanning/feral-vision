@@ -15,8 +15,8 @@ run_service_account_iam_audit.sh --project "$PROJECT_ID" --out-dir "$scratch/iam
 ```
 
 - The script uses `google-api-python-client` with Application Default
-  Credentials (ADC). It makes no `gcloud` calls. Set up ADC once with
-  `gcloud auth application-default login`. The project is the quota project.
+  Credentials (ADC); see `docs/agents/cloudops.md` for ADC setup. The project
+  is the quota project.
 - It runs in the project environment through `uv run`.
 - stdout: the redacted Markdown report. stderr: `[iam-audit] STATUS STEP message`.
 - `--out-dir` gets `iam-audit-report.md`, `iam-audit-raw.json`, and
