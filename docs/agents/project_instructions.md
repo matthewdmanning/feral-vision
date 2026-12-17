@@ -71,6 +71,15 @@ one.
 
 ## Cloud change discipline
 
+### Provision with Terraform
+
+Terraform provisions every new cloud resource: buckets, VMs, service
+accounts, Artifact Registry repositories, secrets, functions, log sinks, and
+the like. No agent, script, or Python client creates one. Route a new
+resource to [`terraform-engineer`](../../.claude/agents/terraform-engineer.md).
+Objects in a bucket and images in a registry are data, not resources; the
+Python clients and scripts move them.
+
 ### Mandatory Google Cloud skills
 
 Before planning, reviewing, implementing, or executing Google Cloud operations,
@@ -82,7 +91,7 @@ skills are not optional CLI helpers.
 | --- | --- |
 | All Google Cloud operations: establish the caller, execution environment, target, authentication, and authorization | [google-cloud-recipe-auth](../../.agents/skills/google-cloud-recipe-auth/SKILL.md) |
 | Cloud Storage bucket/object operations and configuration, including reads, transfers, access, lifecycle, and retention | `google-cloud-storage:google-cloud-storage-basics` |
-| Designing or creating a new Cloud Storage bucket, including through Terraform or a client library | [google-cloud-storage-bucket-architect](../../.agents/skills/google-cloud-storage-bucket-architect/SKILL.md) |
+| Designing or creating a new Cloud Storage bucket in Terraform | [google-cloud-storage-bucket-architect](../../.agents/skills/google-cloud-storage-bucket-architect/SKILL.md) |
 
 Resolve the Cloud Storage plugin skill by name from the session's available
 skills; do not hard-code a machine-specific plugin installation path. Bucket
@@ -103,7 +112,7 @@ establish the intended behavior and prerequisites.
 
 | Agent | Live access |
 | --- | --- |
-| [`google-cloud-engineer`](../../.claude/agents/google-cloud-engineer.md) | CLI and MCP tools for Google Cloud services. Writes follow the confirmation rules of Google's skills. |
+| [`google-cloud-engineer`](../../.claude/agents/google-cloud-engineer.md) | Python API clients and MCP tools for Google Cloud services. Writes follow the confirmation rules of Google's skills. |
 | [`terraform-engineer`](../../.claude/agents/terraform-engineer.md) | [`check_training_image.py`](../../feral-vision/scripts/cloud/check_training_image.py), before a new Docker image upload. See [Check for an existing image first](cloudops.md#check-for-an-existing-image-first). |
 
 Other agents route live cloud work to `google-cloud-engineer`.
@@ -124,7 +133,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 | data ingestion, dataset layout, or publication | [Data and ingestion](data.md) | Dataset layout, publication, lineage, and acquisition. Tool ownership: **DVC**. |
 | Hydra or model configuration | [Configuration](configuration.md) | Recipe and reproducibility requirements. Tool ownership: **Hydra**. |
 | locating a Hydra configuration concern | [Hydra configuration index](hydra.md) | Configuration README index by concern. Tool ownership: **Hydra**. |
-| Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |
+| a new cloud resource, or Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |
 | live Google Cloud checks or changes: Artifact Registry, Compute Engine, Cloud Storage, IAM, Cloud Logging | [`google-cloud-engineer` agent](../../.claude/agents/google-cloud-engineer.md) | Run reads; run writes under Google's skill confirmation rules. |
 | cloud identity, image builds, VMs, or cloud training | [Cloud Operations](cloudops.md) | Cloud-service credentials and operational entrypoints. Tool ownership: **Scripts and source code**. |
 | **a claim that the training image is or is not built, or a decision to build it** | [Check for an existing image first](cloudops.md#check-for-an-existing-image-first) | **Run `uv run --frozen python feral-vision/scripts/cloud/check_training_image.py` first.** |

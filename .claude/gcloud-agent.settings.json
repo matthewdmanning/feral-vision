@@ -3,7 +3,7 @@
         "gcloud": "user-invocable-only",
         "google-cloud-recipe-auth": "on",
         "google-cloud-storage-basics": "on",
-        "google-cloud-storage-bucket-architect": "on",
+        "google-cloud-storage-bucket-architect": "user-invocable-only",
         "iam-helper-for-policy-management": "on",
         "iam-helper-for-troubleshooting": "on",
         "cloud-logging-configuration-basics": "on",
@@ -11,7 +11,7 @@
         "compute-log-troubleshooting": "on",
         "compute-on-demand-reservations": "on",
         "compute-spot-capacity-advice": "on",
-        "compute-vm-creation": "on",
+        "compute-vm-creation": "user-invocable-only",
         "google-cloud-storage-diagnostic": "on"
     }
 }

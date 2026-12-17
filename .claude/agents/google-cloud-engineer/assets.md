@@ -8,7 +8,7 @@ Terraform ownership is defined in
 ## Shared settings
 
 - `PROJECT_NAME` is the project display name. Resolve it to the project ID
-  before you pass `--project`.
+  before you pass it as the project on a request.
 - `GCS_REGION` is the Cloud Storage bucket location only. Artifact Registry
   has its own location.
 - Repository, location, and image names for the training image are in
@@ -31,7 +31,8 @@ script-owned. Use them as [`scripts.md`](scripts.md) shows.
 ## Compute Engine
 
 Owner: Terraform for the training VM in `feral-vision/terraform/runs/detection/`.
-This agent owns VMs that no Terraform root manages.
+This agent owns existing VMs that no Terraform root manages. New VMs come
+from Terraform.
 
 - **Checks**: instance status, serial port output, and startup checkpoints.
   The checkpoint list is in `docs/agents/cloudops.md` under "Deployment and
@@ -48,7 +49,8 @@ This agent owns VMs that no Terraform root manages.
 
 Owner: Terraform for the dataset bucket configuration in
 `feral-vision/terraform/buckets/dataset/`. This agent owns objects under the
-run output prefixes and buckets that no Terraform root manages.
+run output prefixes and existing buckets that no Terraform root manages. New
+buckets come from Terraform.
 
 - The dataset bucket has soft delete, Object Retention Lock, and
   `prevent_destroy`. Locked objects stay until the lock expires. Report a

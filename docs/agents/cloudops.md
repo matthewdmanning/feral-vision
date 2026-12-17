@@ -67,10 +67,10 @@ Resolve the project first. The local provider reads Parameter Manager in
 `GCS_REGION` describes the Cloud Storage bucket location; Artifact Registry
 commands use their separately configured location.
 `PROJECT_NAME` is the project's display name; resolve it to the Resource
-Manager `projectId` before passing `--project` to a cloud command. Do not
+Manager `projectId` before passing it as the project on an API request. Do not
 compare that display name directly with Terraform's `project_id`. Checking a
 bucket by `TRAINING_DATA_BUCKET_URI` does not validate the project identifier
-passed to the CLI.
+passed on requests.
 
 Cloud operations require Application Default Credentials (ADC) with the
 required service roles; `GCP_API_KEY` is not an identity credential for
