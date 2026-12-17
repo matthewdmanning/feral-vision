@@ -6,6 +6,10 @@
 augmentation values. Python schemas own field contracts; YAML files own the
 values selected by the executable Run Recipe.
 
+Group and file names here are also Cloud Storage folder names: a Dataset
+version for `data/atrw_reid.yaml` is published under `data/atrw_reid/<version>/`.
+See [Bucket layout](../../docs/agents/bucket-layout.md).
+
 ## Run Recipes
 
 [`runs/detection.yaml`](runs/detection.yaml) is the canonical training

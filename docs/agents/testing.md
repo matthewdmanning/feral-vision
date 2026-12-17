@@ -3,6 +3,12 @@
 Use this guide when writing or reviewing Python tests, test fixtures, or model
 examples. Keep test data guidance here rather than in the general data guide.
 
+## Running tests
+
+Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
+registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
+alone they fail with `No such file or directory: 'dvc'`.
+
 ## Terraform test boundary
 
 Terraform test files exist solely in [`feral-vision/terraform/tests/`](../../feral-vision/terraform/tests/).

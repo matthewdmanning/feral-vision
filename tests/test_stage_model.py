@@ -15,7 +15,9 @@ def write_config(path: Path, source: str) -> Path:
     return path
 
 
-def test_stage_model_uploads_checkpoint_under_models_pretrained(tmp_path: Path) -> None:
+def test_stage_model_uploads_checkpoint_under_its_model_config_name(
+    tmp_path: Path,
+) -> None:
     checkpoint = tmp_path / "yolo11n.pt"
     checkpoint.write_bytes(b"weights")
     storage = object()
@@ -25,12 +27,12 @@ def test_stage_model_uploads_checkpoint_under_models_pretrained(tmp_path: Path) 
         patch.object(module, "upload_file") as upload,
     ):
         uri = module.stage_model(
-            write_config(tmp_path / "m.yaml", "ultralytics"),
+            write_config(tmp_path / "yolo11n_default.yaml", "ultralytics"),
             "gs://example-bucket/",
             storage=storage,
         )
 
-    assert uri == "gs://example-bucket/models/pretrained/yolo11n.pt"
+    assert uri == "gs://example-bucket/model/yolo11n_default/yolo11n.pt"
     upload.assert_called_once_with(storage, checkpoint, uri)
 
 

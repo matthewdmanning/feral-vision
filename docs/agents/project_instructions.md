@@ -120,6 +120,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 | project code or authored documentation | [Coding standards](coding-standards.md) | Documentation and code-quality requirements. |
 | user-facing chat, summaries, or an operator command | [User interactions](user-interactions.md) | User-facing collaboration preferences, CLI ownership, and copy-pasteable command requirements. Tool ownership: **Scripts and source code**. |
 | Python tests, fixtures, or model examples | [Test writing and review](testing.md) | Pytest best practices, mocking scope, and test-data rules. |
+| a Cloud Storage path: where a raw source, Dataset version, model checkpoint, or run output goes | [Bucket layout](bucket-layout.md) | One folder rule named after Hydra config groups and files; earlier paths. |
 | data ingestion, dataset layout, or publication | [Data and ingestion](data.md) | Dataset layout, publication, lineage, and acquisition. Tool ownership: **DVC**. |
 | Hydra or model configuration | [Configuration](configuration.md) | Recipe and reproducibility requirements. Tool ownership: **Hydra**. |
 | locating a Hydra configuration concern | [Hydra configuration index](hydra.md) | Configuration README index by concern. Tool ownership: **Hydra**. |

@@ -24,7 +24,7 @@ policy may select the VM through `instance_tags`.
 | `project_id` | Project that owns the VM |
 | `service_account_email` | Existing reviewed VM identity |
 | `training_image` | Digest-pinned canonical training image |
-| `dataset_artifact_prefix` | `datasets/...` prefix holding payload + `dataset-artifact.json` |
+| `dataset_artifact_prefix` | `data/<data config>/<version>` prefix (or an earlier `datasets/...` prefix) holding payload + `dataset-artifact.json` |
 | `source_annotation_generation` | Retained generation of `payload/annotations/instances.json` |
 | `artifact_prefix` | Writable non-dataset `gs://` evidence prefix |
 

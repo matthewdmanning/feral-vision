@@ -223,6 +223,45 @@ run "rejects_a_bucket_qualified_dataset_prefix" {
   expect_failures = [google_compute_instance.trainer]
 }
 
+run "accepts_a_dataset_prefix_named_after_its_data_config" {
+  command = plan
+  module { source = "../runs/detection" }
+
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "data/coco_animals_augmented/v1"
+        source_annotation_generation = "1756000000000001"
+      })
+    }
+  }
+
+  assert {
+    condition     = output.dataset_artifact_uri == "${var.gcs_uri_prefix}test-dataset-bucket/data/coco_animals_augmented/v1"
+    error_message = "A data/<data config name>/<version> prefix must select that Dataset Artifact."
+  }
+}
+
+run "rejects_a_data_prefix_without_a_version" {
+  command = plan
+  module { source = "../runs/detection" }
+
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "data/coco_animals_augmented"
+        source_annotation_generation = "1756000000000001"
+      })
+    }
+  }
+
+  expect_failures = [google_compute_instance.trainer]
+}
+
 run "rejects_an_unpinned_annotation_generation" {
   command = plan
   module { source = "../runs/detection" }

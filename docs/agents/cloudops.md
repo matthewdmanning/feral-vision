@@ -138,10 +138,11 @@ published Dataset Artifact. Training derives all input paths from one
 `dataset_artifact_prefix`; it must not search for images or annotations across
 bucket prefixes.
 
-The training-facing layout is:
+The training-facing layout is below; [Bucket layout](bucket-layout.md) has
+every folder in both buckets:
 
 ~~~folder
-gs://<dataset-bucket>/datasets/<source>/<split>/<artifact>/
+gs://<dataset-bucket>/data/<data config>/<version>/
 ├── payload/
 │   ├── images/
 │   └── annotations/

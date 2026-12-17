@@ -25,7 +25,8 @@ contents; the workflow must retain the associated provenance.
 
 #### Feral Vision backend
 
-The published Cloud Storage prefix `datasets/<source>/<split>/<artifact>/`. It
+The published Cloud Storage prefix `data/<data config>/<version>/` (earlier
+Artifacts: `datasets/<source>/<split>/<artifact>/`). It
 holds `payload/` and `dataset-artifact.json`, the provenance manifest that GPU
 training consumes and hashes. Each prepared Dataset is registered independently through `dvc add` and
 `dvc push`. The cloud publisher still needs to link its published input to that

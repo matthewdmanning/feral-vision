@@ -34,7 +34,7 @@ The version holds these keys:
 | Key | Meaning |
 | --- | --- |
 | `training_image` | Digest-pinned canonical training image |
-| `dataset_artifact_prefix` | `datasets/...` prefix holding payload + `dataset-artifact.json` |
+| `dataset_artifact_prefix` | `data/<data config>/<version>` prefix (or an earlier `datasets/...` prefix) holding payload + `dataset-artifact.json` |
 | `source_annotation_generation` | Retained generation of `payload/annotations/instances.json` |
 
 To start a new run, add a version, then plan with the new `run_id`:

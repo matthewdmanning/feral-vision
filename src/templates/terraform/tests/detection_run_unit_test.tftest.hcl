@@ -274,6 +274,19 @@ run "rejects_an_artifact_uri_without_a_bucket" {
   expect_failures = [var.artifact_prefix]
 }
 
+run "accepts_a_dataset_prefix_named_after_its_data_config" {
+  command = plan
+  module { source = "../runs/detection" }
+  variables { dataset_artifact_prefix = "data/coco_animals_augmented/v1" }
+}
+
+run "rejects_a_data_prefix_without_a_version" {
+  command = plan
+  module { source = "../runs/detection" }
+  variables { dataset_artifact_prefix = "data/coco_animals_augmented" }
+  expect_failures = [var.dataset_artifact_prefix]
+}
+
 run "rejects_a_trailing_dataset_slash" {
   command = plan
   module { source = "../runs/detection" }

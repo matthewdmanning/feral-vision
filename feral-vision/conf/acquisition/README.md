@@ -35,6 +35,36 @@ Run Recipe responsibility.
    only for a new label format.
 4. Dry-run first, then run with `acquisition.dry_run=false`.
 
+## Cloud Storage sources
+
+Read metadata before downloading anything:
+
+1. List the source's folder first, not only the file you were given. Labels or
+   other splits often sit in a sibling file: the ATRW labels are a separate
+   99 KB archive beside the image archive.
+2. Pin each `md5` from the object's metadata instead of downloading to hash it.
+   Both steps use `sightkit_learn.google_cloud`:
+
+   ```python
+   import base64
+   from sightkit_learn.google_cloud import create_service, list_objects
+
+   storage = create_service("storage", "v1")
+   for item in list_objects(storage, "gs://public-datasets-lila/cvwc2019/train"):
+       print(item["name"], item["size"], base64.b64decode(item["md5Hash"]).hex())
+   ```
+
+   Metadata gives MD5 in base64; the config wants lowercase hex. An object
+   with no `md5Hash` is a composite upload: download it once and hash it.
+3. Write the source as a `gs://` URI, not `https://storage.googleapis.com/...`.
+   `gs://` goes through the authenticated client, so it also works for private
+   buckets.
+4. Dry-run, then download once. A complete workspace is never fetched again.
+
+To keep a copy of a source in the project's own bucket, put it under
+`acquisition/<config name>/`, as [Bucket layout](../../../docs/agents/bucket-layout.md)
+describes.
+
 ## Ownership
 
 The entrypoint writes `<workspace>/payload/images/`,
