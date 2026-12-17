@@ -50,9 +50,13 @@ def test_preflight_command_redacts_bucket_and_keeps_stderr() -> None:
         assert "private-output-bucket" not in report
 
 
-def test_only_one_complete_training_recipe_exists() -> None:
-    recipes = sorted((ROOT / "conf" / "runs").glob("*.yaml"))
-    assert [path.name for path in recipes] == ["detection.yaml"]
+def test_gpu_deployment_pins_the_detection_recipe() -> None:
+    """Other Run Recipes may exist locally; GPU deployment composes only detection."""
+    assert (ROOT / "conf" / "runs" / "detection.yaml").is_file()
+    locals_tf = (ROOT / "terraform" / "runs" / "detection" / "locals.tf").read_text()
+    assert 'run_config_name = "runs/detection"' in locals_tf
+    container = (ROOT / "scripts" / "runs" / "container_train.sh").read_text()
+    assert 'export CONFIG_NAME="runs/detection"' in container
 
 
 def test_only_one_gpu_training_dockerfile_exists() -> None:

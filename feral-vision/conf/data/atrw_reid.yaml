@@ -1,0 +1,10 @@
+# ATRW tiger re-ID Dataset written by scripts/acquire_atrw_reid.py: one
+# directory per tiger identity under images/.
+defaults:
+  - data_schema
+  - _self_
+
+source: local
+root: data/raw/atrw_reid_train/payload
+image_size: 224
+val_split: 0.2

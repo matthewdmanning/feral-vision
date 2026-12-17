@@ -1,0 +1,32 @@
+# Worked example: Amur tiger re-identification (ATRW, CVWC 2019) training split,
+# hosted by LILA in a public Cloud Storage bucket. The image archive has no
+# identities; they come from the separate labels archive, so only the 1,887
+# listed images of 107 tigers become part of the Dataset.
+#
+# dry_run is on: this example records the workflow without downloading
+# about 140 MB. Pass dry_run=false to acquire it.
+defaults:
+  - acquisition_schema
+  - _self_
+
+name: atrw_reid_train
+license: CC BY-NC-SA 4.0
+sources:
+  images:
+    uri: gs://public-datasets-lila/cvwc2019/train/atrw_reid_train.tar.gz
+    md5: d28a2fa65ef8a57ca812551ffc9d64d3
+  labels:
+    uri: gs://public-datasets-lila/cvwc2019/train/atrw_anno_reid_train.tar.gz
+    md5: 978e87d19a378c08f390f781fe8a3f5a
+converter:
+  _target_: sightkit_learn.data.acquisition.class_directories
+  _partial_: true
+  images: images
+  labels: labels
+  label_list: reid_list_train.csv  # headerless "identity,file_name" rows
+  label_column: 0
+  file_column: 1
+  has_header: false
+  pad: 3
+workspace: data/raw/atrw_reid_train
+dry_run: true

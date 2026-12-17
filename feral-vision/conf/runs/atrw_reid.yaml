@@ -1,0 +1,10 @@
+# Engine workflow for ATRW tiger re-identification as closed-set identity
+# classification. Acquire its Dataset first with scripts/acquire_atrw_reid.py.
+defaults:
+  - /data@_global_.data: atrw_reid
+  - /model@_global_.model: yolo11n_cls
+  - /train@_global_.train: atrw_reid
+  - /inference@_global_.inference: local
+  - /tracking@_global_.tracking: mlflow
+  - /augmentation@_global_.augmentation: standard
+  - _self_

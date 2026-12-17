@@ -89,6 +89,18 @@ run evidence back over a reviewed training input in place. A missing or
 malformed `dataset-artifact.json`, or a missing pinned annotation generation,
 fails deployment preflight.
 
+## Acquiring a new data source
+
+Start every acquisition from a Hydra config in
+`feral-vision/conf/acquisition/` and `feral-vision/scripts/acquire.py`; see
+[its README](../../feral-vision/conf/acquisition/README.md). Sources are
+`gs://`, HTTP(S), `file://` or local paths with pinned MD5s. Tar, zip and
+single-file gzip archives are unpacked with containment checks. A partial
+Hydra `converter` writes the canonical layout. `dry_run=true` fetches nothing;
+a workspace with `dataset-input.json` is complete and a re-run is a no-op.
+Add Python only for a new label format, as a new converter in
+`sightkit_learn.data.acquisition`.
+
 ## Acquisition and publication
 
 An acquisition image is source-specific. It writes a canonical

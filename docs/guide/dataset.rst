@@ -37,6 +37,51 @@ build still bypasses it; connecting the exact DVC version to the retained
 manifest remains open work. See ``ACTION_ITEMS.md``. GPU training continues to
 consume an already-published Artifact and does not run DVC.
 
+Acquire a new data source
+-------------------------
+
+Every acquisition starts from a Hydra config under
+``feral-vision/conf/acquisition/``, run by one entrypoint::
+
+   uv run python feral-vision/scripts/acquire.py \
+       --config-name acquisition/atrw_reid_train            # dry run: plan only
+   uv run python feral-vision/scripts/acquire.py \
+       --config-name acquisition/atrw_reid_train acquisition.dry_run=false
+
+The config lists each source file under ``sources`` with a ``uri`` and a
+pinned ``md5``, a ``converter``, the ``license`` and a ``workspace``. The
+workflow, in ``sightkit_learn.data.acquisition``, is the same for every
+source:
+
+1. **Fetch.** ``gs://bucket/object`` goes through the Cloud Storage JSON API
+   with ``sightkit_learn.google_cloud`` credentials (anonymous under the
+   Claude Code agent proxy, Application Default Credentials elsewhere).
+   ``https://`` and ``http://`` use a plain download; ``file://`` and local
+   paths are copied. Every file must match its MD5 before it is used.
+2. **Unpack.** Archives are detected by content: tar in any compression,
+   zip, or a single-file ``.gz``. Archives are untrusted, so tar uses Python's
+   ``data`` filter and zip members with absolute paths, ``..`` or links are
+   rejected. Other files are kept unchanged.
+3. **Convert.** The ``converter`` is a partial Hydra target called as
+   ``converter(unpacked_sources, payload)``. ``class_directories`` turns an
+   image source and a CSV label list into ``images/<class>/<file>`` (the
+   ``ImageFolder`` layout) and copies the label source into ``annotations/``.
+4. **Record.** ``<workspace>/dataset-input.json`` stores the sources, MD5s,
+   license and converter counts. It is written last; the staged workspace is
+   then moved into place in one step.
+
+A workspace with ``dataset-input.json`` is complete, and a later run does
+nothing. Any other existing workspace is refused. The result is the layout the
+Dataset Artifact publisher and ``register.sh`` accept, so registration and
+publication follow unchanged.
+
+The ATRW tiger re-identification example (``atrw_reid_train``) shows two
+archives in a public Cloud Storage bucket: the images and a separate labels
+archive. Only the 1,887 listed images of 107 tigers become part of the
+Dataset; 1,505 unlabelled images are left out and counted. It is a dry run by
+default. Its license, CC BY-NC-SA 4.0, forbids commercial use. Train on it with
+``--config-name runs/atrw_reid``; see :doc:`training`.
+
 Register one prepared Dataset
 -----------------------------
 
