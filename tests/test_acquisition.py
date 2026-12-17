@@ -222,19 +222,22 @@ def test_unpack_rejects_parent_traversal(tmp_path, pack):
     assert not (tmp_path / "escape.txt").exists()
 
 
-@pytest.mark.parametrize("pack", [_tar, _zip], ids=["tar", "zip"])
-def test_unpack_keeps_absolute_members_inside_destination(tmp_path, pack):
-    """Tar strips the leading slash; zip refuses the member. Neither escapes."""
+def test_unpack_tar_keeps_absolute_members_inside_destination(tmp_path):
+    """Python's tar ``data`` filter strips the leading slash instead of failing."""
     out = tmp_path / "out"
-    archive = pack(tmp_path / "abs.archive", {"/abs.txt": b"x"})
 
-    try:
-        unpack_source(archive, out)
-    except ValueError:
-        pass
+    unpack_source(_tar(tmp_path / "abs.tgz", {"/abs.txt": b"x"}), out)
 
-    written = [p for p in tmp_path.rglob("abs.txt")]
-    assert all(p.is_relative_to(out) for p in written)
+    assert [p.relative_to(tmp_path) for p in tmp_path.rglob("abs.txt")] == [
+        Path("out/abs.txt")
+    ]
+
+
+def test_unpack_zip_rejects_absolute_members(tmp_path):
+    with pytest.raises(ValueError, match="escapes"):
+        unpack_source(_zip(tmp_path / "abs.zip", {"/abs.txt": b"x"}), tmp_path / "out")
+
+    assert list(tmp_path.rglob("abs.txt")) == []
 
 
 def test_unpack_decompresses_single_gzip_file_and_keeps_plain_files(tmp_path):
