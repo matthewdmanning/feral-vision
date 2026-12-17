@@ -14,6 +14,11 @@ set -euo pipefail
 readonly run_id="${run_id}"
 readonly training_image="${training_image}"
 readonly registry_host="$${training_image%%/*}"
+# Ubuntu's python3 package installs /usr/bin/python3 on the host. The training
+# image's locked environment lives in /workspace/.venv; its Cloud Build check
+# runs this same interpreter.
+readonly host_python=/usr/bin/python3
+readonly container_python=/workspace/.venv/bin/python
 readonly dataset_base_uri="${dataset_base_uri}"
 readonly annotation_generation="${source_annotation_generation}"
 readonly run_artifact_uri="${run_artifact_uri}"
@@ -35,11 +40,12 @@ checkpoint() {
 }
 
 # Host-side Google calls use only the Python standard library: the VM image is
-# not documented to ship Google's Python clients. Commands:
+# not documented to ship Google's Python clients. They run Ubuntu's system
+# Python by its full path, so no other Python on PATH can stand in. Commands:
 #   host_google token             print an access token from the metadata server
 #   host_google upload FILE URI   upload FILE to gs://BUCKET/OBJECT
 host_google() {
-  python3 -I - "$@" <<'PY'
+  "$host_python" -I - "$@" <<'PY'
 import json
 import sys
 import urllib.parse
@@ -151,7 +157,7 @@ checkpoint "passed device=$local_ssd_device mount=$local_ssd_mount_dir"
 stage="verify_container_runtime"
 checkpoint "starting"
 command -v docker >/dev/null
-command -v python3 >/dev/null
+test -x "$host_python"
 command -v nvidia-smi >/dev/null
 checkpoint "passed"
 
@@ -174,7 +180,7 @@ checkpoint "passed"
 # payload plus its published manifest and never creates replacement lineage.
 stage="verify_dataset_artifact"
 checkpoint "starting uri=$dataset_base_uri"
-in_container python -m sightkit_learn.data.stage_dataset_artifact verify \
+in_container "$container_python" -m sightkit_learn.data.stage_dataset_artifact verify \
   --dataset-uri "$dataset_base_uri" --annotation-generation "$annotation_generation"
 checkpoint "passed"
 
@@ -184,7 +190,7 @@ checkpoint "starting"
 # Images download in parallel and skip files whose MD5 already matches. The
 # annotation is generation-pinned so a live object replacement cannot change
 # the training input after the plan has been reviewed.
-in_container python -m sightkit_learn.data.stage_dataset_artifact stage \
+in_container "$container_python" -m sightkit_learn.data.stage_dataset_artifact stage \
   --dataset-uri "$dataset_base_uri" --annotation-generation "$annotation_generation" \
   --destination "$dataset_container_mount_dir"
 checkpoint "passed"

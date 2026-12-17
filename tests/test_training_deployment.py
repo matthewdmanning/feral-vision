@@ -164,6 +164,25 @@ def test_vm_startup_calls_no_gcloud() -> None:
     assert "gcloud" not in _startup()
 
 
+def test_vm_startup_runs_python_by_full_path() -> None:
+    """Host and container Python never depend on PATH."""
+    import ast
+
+    startup = _startup()
+    assert "readonly host_python=/usr/bin/python3" in startup
+    assert "readonly container_python=/workspace/.venv/bin/python" in startup
+    assert 'test -x "$host_python"' in startup
+    # The host check runs before the first host-side Google call.
+    assert startup.index('test -x "$host_python"') < startup.index(
+        "host_google token |"
+    )
+    assert "in_container python " not in startup
+    assert 'in_container "$container_python" -m' in startup
+    # Ubuntu 22.04 ships Python 3.10; the helper must parse there.
+    helper = startup.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+    ast.parse(helper, feature_version=(3, 10))
+
+
 def test_vm_host_helper_uploads_with_a_metadata_token(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
