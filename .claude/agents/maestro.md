@@ -2,7 +2,7 @@
 name: maestro
 description: "Maestro operations for Feral Vision agent workflows: diagnose, evaluate, refine, fortify, streamline, temper, amplify, calibrate, chain, enrich, adapt, specialize, onboard a new agent, extract patterns, reflect on command history, or run teach-maestro. Not for capture (session summaries) and not for training, cloud, or Terraform work.\n\n<example>\nuser: \"Audit the terraform-engineer agent for workflow problems.\"\nassistant: \"I'll launch the maestro agent to run diagnose on it.\"\n</example>\n\n<example>\nuser: \"The google-cloud-engineer prompt has grown too complex. Trim it.\"\nassistant: \"I'll launch the maestro agent to run temper and streamline on it.\"\n</example>"
 tools: Read, Grep, Glob, Edit, Write, Bash, mcp__claude_ai_Context7__resolve-library-id, mcp__claude_ai_Context7__query-docs
-model: opus
+model: sonnet
 color: orange
 skills:
   - agent-workflow
