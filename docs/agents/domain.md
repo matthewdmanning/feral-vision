@@ -7,6 +7,7 @@ This is a single-context repository.
 Read these when they exist:
 
 - `docs/domain/glossary.md`.
+- `docs/domain/modules.md`, for the module layout and the production workflows.
 - Relevant ADRs under `docs/adr/`.
 
 Their absence is normal. Proceed silently; domain-modeling skills create them lazily when terminology or decisions are resolved.
@@ -16,7 +17,8 @@ Their absence is normal. Proceed silently; domain-modeling skills create them la
 ```
 docs/
 |-- domain/
-|   `-- glossary.md
+|   |-- glossary.md
+|   `-- modules.md
 `-- adr/
 ```
 

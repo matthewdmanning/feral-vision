@@ -40,6 +40,11 @@ or other project code outside its library package.
 
 All agents must read the [glossary](../domain/glossary.md) for project-specific vocabulary.
 
+Every task belongs to one production workflow. Before any other reference,
+read [Production workflows](../domain/modules.md#production-workflows): it says
+which workflow the task is in, where that workflow runs, and its starting
+document.
+
 Read only the sections and linked documents required for the task you were
 instructed to perform. Follow an explicitly required reference before acting;
 otherwise, do not load unrelated guidance merely because it is listed here.
@@ -107,6 +112,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 
 | If your task involves… | Reference | File contents |
 | --- | --- | --- |
+| choosing a workflow, or a new data source, dataset, training run, evaluation, or inference task | [Production workflows](../domain/modules.md#production-workflows) | Data versus Engine workflow, where each runs, and each workflow's starting document. |
 | project architecture or system integration | [Program flow](program-flow.md) | Data, model-sourcing, and cloud-training flows. Tool ownership: **DVC**. |
 | training code, training contracts, or deciding whether training code belongs in the release | [Training architecture](training.md) | Library training behavior versus concrete Hydra/Terraform choices; brownfield review constraints. |
 | inference, MLflow model reloading, or prediction input/output contracts | [Inference](inference.md) | Native MLflow loading, Hydra configuration, prepared inputs, and preserved model outputs. |

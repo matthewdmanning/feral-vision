@@ -66,6 +66,11 @@ visualizing model performance metrics.
 - **Model sourcing** is not a workflow. It is one operation that stages the engine environment.
 - **Model deployment** is out of scope for this project. There is no promotion step.
 
+| Workflow | Start here | Runs on |
+| --- | --- | --- |
+| Data | [Data and ingestion](../agents/data.md), then the [acquisition README](../../feral-vision/conf/acquisition/README.md) | CPU. Acquisition, conversion, publication, and DVC registration need no GPU; running them on a GPU VM wastes resources. |
+| Engine | [Configuration](../agents/configuration.md) and the [Run Recipe README](../../feral-vision/conf/runs/README.md); cloud training: [Cloud Operations](../agents/cloudops.md) | Cloud training runs on a GPU VM; see [Program flow](../agents/program-flow.md). |
+
 ## Templates tree
 
 `feral-vision/` has the same tree as `src/templates/`.
