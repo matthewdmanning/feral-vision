@@ -1,0 +1,37 @@
+# Closed-set tiger identity classification over the ATRW identity directories.
+# Ultralytics' native classification loss scales the uint8 images itself.
+defaults:
+  - train_schema
+  - optim: adamw
+  - scheduler: cosine
+  - loss_fn: cross_entropy
+  - _self_
+
+epochs: 30
+batch_size: 32
+num_workers: 0
+device: cuda
+task: classification
+num_classes: 107
+
+dataloader:
+  _target_: torch.utils.data.DataLoader
+  _convert_: all
+  dataset:
+    _target_: torchvision.datasets.ImageFolder
+    root: ${data.root}/images
+    transform:
+      _target_: torchvision.transforms.v2.Compose
+      transforms:
+        - _target_: torchvision.transforms.v2.ToImage
+        - _target_: torchvision.transforms.v2.Resize
+          size:
+            - ${data.image_size}
+            - ${data.image_size}
+          antialias: true
+  batch_size: ${train.batch_size}
+  shuffle: true
+  num_workers: ${train.num_workers}
+
+scheduler:
+  T_max: ${train.epochs}

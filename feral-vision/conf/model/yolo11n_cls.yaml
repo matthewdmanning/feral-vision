@@ -1,0 +1,13 @@
+# Downloaded through the Ultralytics source adapter; the classification head is
+# resized to the selected training task's identity count.
+defaults:
+  - model_schema
+  - _self_
+
+architecture:
+  source: ultralytics
+  id: yolo11n-cls.pt
+  location: ultralytics.YOLO
+  num_classes: ${train.num_classes}
+
+weights: null

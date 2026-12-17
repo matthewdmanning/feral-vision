@@ -16,6 +16,8 @@ from typing import Any, Optional
 
 from omegaconf import MISSING
 
+from sightkit_learn.constants import DOWNLOAD_TIMEOUT_SECONDS
+
 
 # --- Data -------------------------------------------------------------------
 @dataclass
@@ -277,6 +279,35 @@ class AugmentationConfig:
     # Ordered Albumentations operation mappings. Each mapping declares its
     # class name and operation-specific parameters, including probability.
     ops: list[dict[str, Any]] = field(default_factory=list)
+
+
+# --- Acquisition ------------------------------------------------------------
+@dataclass
+class SourceFileConfig:
+    """One published source file and the checksum that pins its contents."""
+
+    uri: str = MISSING  # gs://, https://, http://, file:// or a local path
+    md5: str = MISSING  # lowercase hex digest, checked before unpacking
+
+
+@dataclass
+class AcquisitionConfig:
+    """Data-workflow inputs that turn published source files into a Dataset.
+
+    Acquisition is composed by its own entrypoint, never by a Run Recipe.
+    ``workspace`` receives ``payload/`` (the Dataset) and the sibling
+    ``dataset-input.json`` provenance record; an already complete workspace
+    makes acquisition a no-op. ``converter`` is a partial Hydra target called
+    as ``converter(unpacked_sources, payload)``.
+    """
+
+    name: str = MISSING
+    license: str = MISSING
+    sources: dict[str, SourceFileConfig] = field(default_factory=dict)
+    converter: Any = MISSING
+    workspace: str = MISSING
+    dry_run: bool = False
+    timeout_seconds: float = DOWNLOAD_TIMEOUT_SECONDS
 
 
 # --- Top-level (type-hint convenience; group schemas are what get registered) ---

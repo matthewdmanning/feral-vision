@@ -228,6 +228,18 @@ Choose a prepared dataset implementing the selected task's native targets.
 The example's class-directory ImageFolder layout is a selectable library input,
 not a change to the existing production Dataset layout or Run Recipe.
 
+``runs/atrw_reid`` is a complete recipe built this way: ``train/atrw_reid``
+reads the class directories that ``acquisition/atrw_reid_train`` writes and
+trains ``yolo11n-cls`` to classify 107 tigers. Ultralytics' native
+classification loss scales the ``uint8`` images itself, so the transform only
+converts and resizes. Run it locally with::
+
+   uv run python -m sightkit_learn.training.trainer \
+       --config-dir feral-vision/conf --config-name runs/atrw_reid
+
+It has no validation split or re-identification metrics yet, and GPU
+deployment still composes only ``runs/detection``.
+
 MLflow publication
 ------------------
 

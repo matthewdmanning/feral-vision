@@ -125,7 +125,8 @@ def ultralytics_loss(
     Returns
     -------
     tuple[Tensor, dict[str, Tensor]]
-        Sum of the provider's weighted loss vector and all native reporting terms.
+        Sum of the provider's weighted loss vector and all native reporting terms:
+        ``native_<name>`` for named terms, else ``native_loss_<index>``.
     """
     from ultralytics.cfg import get_cfg
     from torchvision.transforms.v2.functional import to_dtype
@@ -138,6 +139,9 @@ def ultralytics_loss(
     native_batch = to_device(batch, next(model.parameters()).device)
     native_batch["img"] = to_dtype(native_batch["img"], torch.float32, scale=True)
     losses, terms = model.loss(native_batch)
+    if isinstance(terms, Mapping):
+        # Current Ultralytics releases name each reporting term.
+        return losses.sum(), {f"native_{name}": term for name, term in terms.items()}
     return losses.sum(), {
         f"native_loss_{index}": term for index, term in enumerate(terms.reshape(-1))
     }

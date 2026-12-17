@@ -13,6 +13,7 @@ from __future__ import annotations
 from hydra.core.config_store import ConfigStore
 
 from sightkit_learn.config.schema import (
+    AcquisitionConfig,
     AdamConfig,
     # Optim variants
     AdamWConfig,
@@ -67,6 +68,8 @@ _SCHEMAS: tuple[tuple[str, str, type], ...] = (
     ("inference", "inference_schema", InferenceConfig),
     ("tracking", "tracking_schema", TrackingConfig),
     ("augmentation", "augmentation_schema", AugmentationConfig),
+    # Data-workflow entrypoints compose acquisition configs directly.
+    ("acquisition", "acquisition_schema", AcquisitionConfig),
 )
 
 _registered = False
