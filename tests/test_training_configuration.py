@@ -215,6 +215,27 @@ def test_hydra_uses_native_ultralytics_mask_and_keypoint_losses(
     assert history["native_loss_1"] == pytest.approx([0.25])
 
 
+def test_ultralytics_named_loss_terms_are_reported_by_name(configuration, monkeypatch):
+    """Current Ultralytics criteria return named terms, which keep their names."""
+    configuration.model.architecture.source = "ultralytics"
+    configuration.train.task = "classification"
+    model, weights = _model_mock(BaseModel)
+    model.args = {}
+    loss = weights.square().sum()
+    model.loss.return_value = loss, {"loss": loss.detach()}
+    monkeypatch.setattr(
+        register_model,
+        "model_builder",
+        create_autospec(register_model.model_builder, return_value=model),
+    )
+    batch = (torch.zeros(2, 3, 8, 8, dtype=torch.uint8), torch.tensor([0, 1]))
+
+    history = build_trainer(configuration).fit([batch])
+
+    assert history["train_loss"] == pytest.approx([0.5])
+    assert history["native_loss"] == pytest.approx([0.5])
+
+
 def test_hydra_instantiates_prepared_dataset_and_dataloader(configuration):
     """Users can select an existing dataset/collator through Hydra without writing Python."""
     configuration.train.task = "classification"
