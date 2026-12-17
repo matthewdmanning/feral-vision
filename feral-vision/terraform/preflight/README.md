@@ -105,9 +105,11 @@ Major checkpoints are:
 4. `TERRAFORM_PLAN`
 5. `PLAN_CHECKS`
 6. `GCP_PREREQUISITES`
-7. `ARTIFACT_WRITE_PROBE`
-8. `DEPLOYMENT_MANIFEST`
-9. `SUMMARY`
+7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
+   uses this `run_id`, for any dataset. Choose a new `run_id`.
+8. `ARTIFACT_WRITE_PROBE`
+9. `DEPLOYMENT_MANIFEST`
+10. `SUMMARY`
 
 A `FAIL` is blocking. A `WARN` records reduced certainty only where Google Cloud
 does not expose a dependable blocking signal. Do not downgrade a failed

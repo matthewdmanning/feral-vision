@@ -74,6 +74,7 @@ The dataset's own prefix, `data/{data config}/{version}`, sits between the run
 recipe and the run ID. Runs of one recipe on different datasets, or on
 different versions of one dataset, therefore land in different folders.
 Searching for `data/atrw_reid/v1` finds the dataset and every run trained on it.
+Each run ID is used once: preflight fails if any run folder already has it.
 A run on an earlier `datasets/...` prefix keeps that whole path in the same
 place.
 

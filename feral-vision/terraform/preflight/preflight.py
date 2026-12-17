@@ -38,6 +38,7 @@ from sightkit_learn.google_cloud import (
     execute,
     get_object,
     list_objects,
+    split_gcs_uri,
     upload_file,
 )
 
@@ -569,6 +570,9 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
         "dataset_uri": _output(plan, "dataset_artifact_uri"),
         "annotation_generation": str(_output(plan, "source_annotation_generation")),
         "run_artifact_uri": _output(plan, "run_artifact_uri"),
+        "artifact_prefix": plan.get("variables", {})
+        .get("artifact_prefix", {})
+        .get("value"),
         "vm_name": _output(plan, "trainer_instance_name"),
     }
 
@@ -804,6 +808,39 @@ def _cloud_checks(
         )
 
 
+def _run_id_unused(facts: dict[str, Any], reporter: Reporter) -> None:
+    """Fail when any run folder under ``artifact_prefix`` already uses this run ID.
+
+    A run folder is ``<artifact_prefix>/<dataset prefix>/<run_id>``, so one
+    server-side glob covers every dataset. Folders written before the dataset
+    was part of the path, ``<artifact_prefix>/<run_id>``, are checked too.
+    """
+    checkpoint = "RUN_ID_UNUSED"
+    run_id = str(facts["run_id"])
+    base = str(facts.get("artifact_prefix") or "").rstrip("/")
+    if not base:
+        raise PreflightFailure(f"{checkpoint}/artifact_prefix missing from the plan")
+    _, base_name, _ = split_gcs_uri(base)
+    storage = reporter.api(
+        checkpoint, "storage_client", lambda: create_service("storage", "v1")
+    )
+    used = reporter.api(
+        checkpoint,
+        "run_folders_with_this_id",
+        lambda: (
+            list_objects(storage, base, match_glob=f"{base_name}/**/{run_id}/**")
+            + list_objects(storage, f"{base}/{run_id}", max_results=1)
+        ),
+    )
+    reporter.assertion(
+        checkpoint,
+        "run_id_unused",
+        not used,
+        f"run_id={run_id}; objects already under a run folder with this ID: "
+        f"{len(used)}. Choose a new run_id.",
+    )
+
+
 def _artifact_write_probe(facts: dict[str, Any], reporter: Reporter) -> None:
     checkpoint = "ARTIFACT_WRITE_PROBE"
     with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt") as handle:
@@ -1013,6 +1050,7 @@ def main() -> int:
 
         _cloud_checks(facts, reporter, report_dir)
         metadata.update(facts)
+        _run_id_unused(facts, reporter)
 
         if args.skip_write_probe:
             reporter.warning(

@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from unittest.mock import patch
 
+import pytest
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 ROOT = REPOSITORY_ROOT / "feral-vision"
 
@@ -156,3 +158,53 @@ def test_preflight_and_launcher_pin_the_handoff() -> None:
     assert "dataset_artifact_sha256" in preflight
     assert "terraform_plan_sha256" in launcher
     assert "dataset_artifact_sha256" in launcher
+
+
+@pytest.mark.parametrize(
+    "preflight",
+    [
+        ROOT / "terraform" / "preflight" / "preflight.py",
+        REPOSITORY_ROOT
+        / "src"
+        / "templates"
+        / "terraform"
+        / "preflight"
+        / "preflight.py",
+    ],
+)
+def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
+    """Use this function to guard against a second run writing into a used run folder.
+
+    Parameters
+    ----------
+    preflight : Path
+        Preflight script under test (repository and starter template copies).
+    """
+    namespace = runpy.run_path(str(preflight))
+    calls: list[tuple[str, int | None, str | None]] = []
+    answers: list[list[dict[str, str]]] = []
+
+    def fake_list(storage, uri, *, max_results=None, match_glob=None):
+        calls.append((uri, max_results, match_glob))
+        return answers.pop(0)
+
+    # run_path returns a copy; patch the globals the functions actually read.
+    module_globals = namespace["_run_id_unused"].__globals__
+    module_globals["create_service"] = lambda *_: object()
+    module_globals["list_objects"] = fake_list
+    facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs/detection"}
+
+    answers[:] = [[], []]
+    namespace["_run_id_unused"](facts, namespace["Reporter"]())
+    assert calls == [
+        ("gs://out/runs/detection", None, "runs/detection/**/run-1/**"),
+        ("gs://out/runs/detection/run-1", 1, None),
+    ]
+
+    for used in (
+        [[{"name": "runs/detection/data/a/v1/run-1/x"}], []],
+        [[], [{"name": "runs/detection/run-1/x"}]],
+    ):
+        answers[:] = used
+        with pytest.raises(namespace["PreflightFailure"]):
+            namespace["_run_id_unused"](facts, namespace["Reporter"]())
