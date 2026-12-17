@@ -59,7 +59,7 @@ produces: model outputs, checkpoints, logs and the MLflow export. It must not be
 the dataset bucket.
 
 ~~~folder
-gs://{output bucket}/runs/{runs config}/{run id}/
+gs://{output bucket}/runs/{runs config}/data/{data config}/{version}/{run id}/
 ├── training-evidence.json
 ├── dataset-artifact.json
 └── instances/{VM instance ID}/{attempt}/
@@ -70,12 +70,20 @@ gs://{output bucket}/runs/{runs config}/{run id}/
     └── mlflow-export/
 ~~~
 
+The dataset's own prefix, `data/{data config}/{version}`, sits between the run
+recipe and the run ID. Runs of one recipe on different datasets, or on
+different versions of one dataset, therefore land in different folders.
+Searching for `data/atrw_reid/v1` finds the dataset and every run trained on it.
+A run on an earlier `datasets/...` prefix keeps that whole path in the same
+place.
+
 Preflight sets the run deployment's `artifact_prefix` to
-`{output bucket}/runs/detection`, named after `conf/runs/detection.yaml`. The
-VM adds `{run id}` and one folder per attempt. MLflow has no folder of its own:
-its export sits in the attempt folder. For a manual
-`scripts/runs/cloud_train.sh` run, set `TRAINING_DATA_BUCKET_URI` to
-`{output bucket}/runs/{runs config}/{run id}`.
+`{output bucket}/runs/detection`, named after `conf/runs/detection.yaml`.
+Terraform adds the run's `dataset_artifact_prefix` and `{run id}`, and the VM
+adds one folder per attempt. MLflow has no folder of its own: its export sits in
+the attempt folder. Build the run folder with `storage_layout.run_prefix`. For a
+manual `scripts/runs/cloud_train.sh` run, set `TRAINING_DATA_BUCKET_URI` to
+`{output bucket}/runs/{runs config}/data/{data config}/{version}/{run id}`.
 
 ## Earlier paths
 

@@ -62,8 +62,8 @@ The runner prints the destination and saves it in ``console.log``:
 ``<TRAINING_DATA_BUCKET_URI>/instances/<numeric-instance-id>/<attempt-id>/``
 
 For a manual run, set ``TRAINING_DATA_BUCKET_URI`` to
-``gs://<output bucket>/runs/<runs config>/<run id>`` so outputs follow the
-bucket layout in ``docs/agents/bucket-layout.md``.
+``gs://<output bucket>/runs/<runs config>/data/<data config>/<version>/<run id>``
+so outputs follow the bucket layout in ``docs/agents/bucket-layout.md``.
 
 Each attempt has a new folder. It contains:
 

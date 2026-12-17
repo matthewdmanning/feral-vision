@@ -112,8 +112,8 @@ run "single_gpu_trainer_shape_is_fixed" {
   }
 
   assert {
-    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/run-20260921-abc"
-    error_message = "Run artifact URI must be scoped to run_id."
+    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/datasets/coco/train2017/variant-a/run-20260921-abc"
+    error_message = "Run artifact URI must be scoped to the dataset prefix and run_id."
   }
 
   assert {

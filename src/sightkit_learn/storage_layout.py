@@ -16,6 +16,7 @@ DATA_GROUP = "data"
 MODEL_GROUP = "model"
 RUNS_GROUP = "runs"
 DVC_REMOTE_FOLDER = "dvc"
+LEGACY_DATASETS_FOLDER = "datasets"
 
 _SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -113,27 +114,73 @@ def model_checkpoint_name(model_config: str, checkpoint: str) -> str:
     )
 
 
-def run_prefix(runs_config: str, run_id: str) -> str:
+def run_prefix(runs_config: str, dataset_prefix: str, run_id: str) -> str:
     """Use this function to name the output folder of one run of a run recipe.
+
+    The dataset's own prefix sits between the recipe and the run ID, so runs of
+    one recipe on different datasets, or on different versions of one dataset,
+    land in different folders. Searching for a dataset prefix such as
+    ``data/atrw_reid/v1`` finds both the dataset and every run trained on it.
 
     Parameters
     ----------
     runs_config : str
         File name of ``conf/runs/<runs_config>.yaml`` without ``.yaml``.
+    dataset_prefix : str
+        Dataset Artifact prefix the run trained on: ``data/<data config>/<version>``
+        or an earlier ``datasets/...`` prefix. Surrounding slashes are ignored.
     run_id : str
         Unique ID of this run.
 
     Returns
     -------
     str
-        Object prefix ``runs/<runs_config>/<run_id>`` inside the output bucket.
+        Object prefix ``runs/<runs_config>/<dataset_prefix>/<run_id>`` inside the
+        output bucket.
+
+    Raises
+    ------
+    ValueError
+        If a name is not one safe folder name, or the dataset prefix is neither
+        ``data/<data config>/<version>`` nor ``datasets/<one or more folders>``.
     """
     return "/".join(
         (
             RUNS_GROUP,
             _segment(runs_config, "runs config name"),
+            _dataset_folders(dataset_prefix),
             _segment(run_id, "run ID"),
         )
+    )
+
+
+def _dataset_folders(prefix: str) -> str:
+    """Use this function to check a Dataset Artifact prefix used inside a run path.
+
+    Parameters
+    ----------
+    prefix : str
+        ``data/<data config>/<version>`` or an earlier ``datasets/...`` prefix.
+
+    Returns
+    -------
+    str
+        The prefix without surrounding slashes.
+
+    Raises
+    ------
+    ValueError
+        If the prefix has another shape or a folder name is unsafe.
+    """
+    parts = prefix.strip("/").split("/")
+    if parts[0] == DATA_GROUP:
+        data_config, version = parse_dataset_artifact_prefix(prefix)
+        return f"{DATA_GROUP}/{data_config}/{version}"
+    if parts[0] == LEGACY_DATASETS_FOLDER and len(parts) > 1:
+        return "/".join(_segment(part, "dataset folder name") for part in parts)
+    raise ValueError(
+        "dataset prefix must be data/<data config name>/<version> "
+        "or an earlier datasets/... prefix"
     )
 
 

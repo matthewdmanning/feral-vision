@@ -44,7 +44,7 @@ The published Dataset Artifact is the input boundary:
 5. the exact manifest is copied to the run evidence prefix;
 6. the container uploads every training output (checkpoint, MLflow store and
    artifacts, console log) every 30 seconds and at exit to
-   `<artifact_prefix>/<run_id>/instances/<VM instance ID>/<attempt>/`.
+   `<artifact_prefix>/<dataset_artifact_prefix>/<run_id>/instances/<VM instance ID>/<attempt>/`.
 
 A `.dvc` tracker or `dvc.lock` is not created, required, or uploaded by this GPU
 workflow. Upstream dataset publication owns those concerns where applicable.

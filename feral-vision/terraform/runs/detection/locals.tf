@@ -9,7 +9,8 @@ locals {
   source_annotation_generation = tostring(local.run_settings.source_annotation_generation)
 
   dataset_base_uri = "gs://${data.google_storage_bucket.dataset.name}/${local.dataset_artifact_prefix}"
-  run_artifact_uri = "${trimsuffix(var.artifact_prefix, "/")}/${var.run_id}"
+  # The dataset prefix keeps runs of one recipe on different datasets apart.
+  run_artifact_uri = "${trimsuffix(var.artifact_prefix, "/")}/${local.dataset_artifact_prefix}/${var.run_id}"
 
   labels = merge(var.labels, { run-id = var.run_id })
 

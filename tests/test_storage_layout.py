@@ -22,9 +22,35 @@ def test_prefixes_use_hydra_group_and_config_names() -> None:
     assert storage_layout.model_checkpoint_name("yolo11n_cls", "yolo11n-cls.pt") == (
         "model/yolo11n_cls/yolo11n-cls.pt"
     )
-    assert storage_layout.run_prefix("detection", "run-20260921-abc") == (
-        "runs/detection/run-20260921-abc"
-    )
+    assert storage_layout.run_prefix(
+        "detection", "data/coco_animals_augmented/v1", "run-20260921-abc"
+    ) == ("runs/detection/data/coco_animals_augmented/v1/run-20260921-abc")
+
+
+def test_run_prefix_separates_datasets_for_one_recipe() -> None:
+    """One recipe trained on two datasets, or two versions, gets two folders."""
+    prefixes = {
+        storage_layout.run_prefix("atrw_reid", dataset, "run-1")
+        for dataset in ("data/atrw_reid/v1", "data/atrw_reid/v2", "data/other/v1")
+    }
+    assert len(prefixes) == 3
+
+
+def test_run_prefix_accepts_earlier_dataset_prefixes() -> None:
+    """Runs on an earlier datasets/ prefix keep that whole path."""
+    assert storage_layout.run_prefix(
+        "detection", "/datasets/coco/train2017/variant-a/", "run-1"
+    ) == ("runs/detection/datasets/coco/train2017/variant-a/run-1")
+
+
+@pytest.mark.parametrize(
+    "dataset",
+    ["", "data/atrw_reid", "datasets", "models/x", "datasets/../up", "data/a b/v1"],
+)
+def test_run_prefix_rejects_other_dataset_prefixes(dataset: str) -> None:
+    """A run path names a Dataset Artifact prefix, nothing else."""
+    with pytest.raises(ValueError):
+        storage_layout.run_prefix("detection", dataset, "run-1")
 
 
 def test_layout_groups_are_hydra_config_groups() -> None:
@@ -66,4 +92,4 @@ def test_parse_dataset_artifact_prefix_rejects_other_shapes(prefix: str) -> None
 def test_names_must_be_one_folder(name: str) -> None:
     """A config name or version is exactly one safe folder name."""
     with pytest.raises(ValueError):
-        storage_layout.run_prefix(name, "run-1")
+        storage_layout.run_prefix(name, "data/atrw_reid/v1", "run-1")
