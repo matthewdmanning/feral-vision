@@ -3,7 +3,8 @@
 The steps: pack the folder's files into a ``.tar.gz``, upload it to Cloud
 Storage, create the build from a build config file, and wait for it to end.
 The packed files are the ones Git lists: tracked files plus untracked files
-that ``.gitignore`` does not exclude. Uncommitted edits are included.
+that ``.gitignore`` does not exclude, less anything ``.gcloudignore`` excludes,
+as ``gcloud builds submit`` did. Uncommitted edits are included.
 """
 
 from __future__ import annotations
@@ -36,15 +37,27 @@ def source_files(root: Path) -> list[str]:
     """List the files to pack, relative to ``root``, in sorted order.
 
     Tracked files plus untracked files that ``.gitignore`` does not exclude.
-    Tracked files deleted from the working tree are left out.
+    Tracked files deleted from the working tree are left out. When
+    ``root/.gcloudignore`` exists, files it excludes are left out too. Its
+    ``#!include:.gitignore`` line is a comment to Git, so ``.gitignore`` is
+    added with ``--exclude-standard``. Git reads both files with its own
+    ignore rules, ``!`` negations included.
     """
-    listing = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=root,
-        check=True,
-        capture_output=True,
-    ).stdout.decode()
-    names = {name for name in listing.split("\0") if name}
+    excludes = ["--exclude-standard"]
+    if (root / ".gcloudignore").is_file():
+        excludes.append("--exclude-from=.gcloudignore")
+
+    def listed(*options: str) -> set[str]:
+        output = subprocess.run(
+            ["git", "ls-files", "-z", *options],
+            cwd=root,
+            check=True,
+            capture_output=True,
+        ).stdout.decode()
+        return {name for name in output.split("\0") if name}
+
+    tracked = listed("--cached") - listed("--cached", "--ignored", *excludes)
+    names = tracked | listed("--others", *excludes)
     return sorted(name for name in names if (root / name).is_file())
 
 
