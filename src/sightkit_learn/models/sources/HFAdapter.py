@@ -19,9 +19,21 @@ from sightkit_learn.utils import get_logger
 SOURCE_KEY = "hf_hub"
 log = get_logger(__name__)
 
+# Hub pipeline tags with a project task, from huggingface.js
+# packages/tasks/src/pipelines.ts. Pose estimation is a keypoint-detection
+# subtask there, so keypoint-detection is the tag that Hub models carry.
+_PIPELINE_TAGS = (
+    "image-classification",
+    "object-detection",
+    "image-segmentation",
+    "keypoint-detection",
+)
+
 _TAG_TO_OUTPUTS: dict[str, list[CVTask]] = {
     "image-classification": [CVTask.CLASSIFICATION],
     "object-detection": [CVTask.DETECTION],
+    "keypoint-detection": [CVTask.POSE],
+    # Subtask names; kept for metadata that reports them directly.
     "pose-estimation": [CVTask.POSE],
     "semantic-segmentation": [CVTask.SEG_SEMANTIC],
     "instance-segmentation": [CVTask.SEG_INSTANCE],
@@ -33,6 +45,11 @@ class HFAdapter(SourceAdapter):
     """Inspect Hub metadata and load the Hydra-selected Transformers task head."""
 
     discovery_filters = SourceAdapter.discovery_filters | {"pipeline_tag"}
+    filter_values = {"pipeline_tag": _PIPELINE_TAGS}
+
+    def default_location(self, model_id: str) -> str:
+        """Use this function to point architecture.location at the model's Hub page."""
+        return f"https://huggingface.co/{model_id}"
 
     def list_models(self, *, query=None, repository=None, pipeline_tag=None):
         """Use this function to discover Hugging Face repositories without downloading model weights."""

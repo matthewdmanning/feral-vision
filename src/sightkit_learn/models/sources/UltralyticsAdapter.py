@@ -35,6 +35,10 @@ _TASK_TO_OUTPUTS: dict[str, list[CVTask]] = {
 }
 
 
+# Ultralytics constructors that inspection can describe.
+_CONSTRUCTORS = ("YOLO", "YOLOWorld", "YOLOE", "SAM", "FastSAM", "NAS", "RTDETR")
+
+
 def _model_class(model_id: str) -> str:
     """Use this function to select the native Ultralytics constructor for a catalogue entry."""
     name = Path(model_id).name.casefold()
@@ -53,6 +57,14 @@ class UltralyticsAdapter(SourceAdapter):
     """Load native task models while preserving provider head and criterion selection."""
 
     discovery_filters = SourceAdapter.discovery_filters | {"kind"}
+    filter_values = {
+        "kind": ("architecture", "checkpoint"),
+        "architecture_location": tuple(f"ultralytics.{name}" for name in _CONSTRUCTORS),
+    }
+
+    def default_location(self, model_id: str) -> str:
+        """Use this function to pick the Ultralytics constructor from the model filename."""
+        return f"ultralytics.{_model_class(model_id)}"
 
     def list_models(self, *, query=None, repository=None, pipeline_tag=None):
         """Use this function to enumerate installed Ultralytics architectures and known pretrained checkpoints."""
@@ -117,16 +129,11 @@ class UltralyticsAdapter(SourceAdapter):
             if location
             else _model_class(model_id)
         )
-        if class_name not in {
-            "YOLO",
-            "YOLOWorld",
-            "YOLOE",
-            "SAM",
-            "FastSAM",
-            "NAS",
-            "RTDETR",
-        }:
-            raise ValueError(f"unsupported Ultralytics constructor {location!r}")
+        if class_name not in _CONSTRUCTORS:
+            raise ValueError(
+                f"unsupported Ultralytics constructor {location!r}; valid: "
+                + ", ".join(f"ultralytics.{name}" for name in _CONSTRUCTORS)
+            )
         path = Path(model_id)
         stem = path.stem
         canonical = re.sub(r"(\d+)[nslmx](?=$|-)", r"\1", stem)

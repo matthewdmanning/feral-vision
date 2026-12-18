@@ -21,6 +21,12 @@ from sightkit_learn.models.ModelProperties import ModelProperties
 
 class SourceAdapter:
     discovery_filters = frozenset({"model_id", "architecture_location"})
+    # Filters whose valid values are a fixed set, reported to MCP clients.
+    filter_values: dict[str, tuple[str, ...]] = {}
+
+    def default_location(self, model_id: str) -> str | None:
+        """Use this function to choose architecture.location when inspection names none."""
+        return None
 
     def list_models(
         self,

@@ -14,20 +14,25 @@ stream. Tools run on worker threads, so do not swap ``sys.stdout`` per call.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
 import sys
 from pathlib import Path
 from itertools import islice
+from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
 
 PROJECT_ROOT = Path(os.environ.get("PROJECT_ROOT", ".")).resolve()
 SOURCES_DIR = PROJECT_ROOT / "src" / "sightkit_learn" / "models" / "sources"
 
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from sightkit_learn.tasks import CVTask  # noqa: E402
 
 mcp = MCPServer("model-inspector")
 
@@ -60,6 +65,39 @@ def _load_adapters() -> dict[str, Path]:
         if key:
             result[key] = f
     return result
+
+
+def _scan_source_keys() -> tuple[str, ...]:
+    """Use this function to read each adapter's SOURCE_KEY without importing provider libraries.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Sorted SOURCE_KEY strings declared at module level in ``*Adapter.py``.
+    """
+    keys = set()
+    for path in SOURCES_DIR.glob("*Adapter.py"):
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            if (
+                isinstance(node, ast.Assign)
+                and any(
+                    isinstance(target, ast.Name) and target.id == "SOURCE_KEY"
+                    for target in node.targets
+                )
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                keys.add(node.value.value)
+    return tuple(sorted(keys))
+
+
+# The schema lists valid sources; the server reads them once at startup.
+_SOURCE_KEYS = _scan_source_keys()
+SourceKey = Literal[_SOURCE_KEYS] if _SOURCE_KEYS else str  # type: ignore[valid-type]
+SOURCE_ARG = Annotated[
+    SourceKey,
+    Field(description="Adapter key; list_adapters returns each one with its filters."),
+]
 
 
 def _resolve_adapter(source: str):
@@ -107,6 +145,7 @@ def _resolve_adapter(source: str):
 
 
 def _build_cfg(
+    adapter,
     source: str,
     model_id: str,
     weights_id: list[str] | None,
@@ -118,6 +157,8 @@ def _build_cfg(
 
     Parameters
     ----------
+    adapter : SourceAdapter
+        Adapter that chooses ``architecture.location`` when none is given.
     source : str
         Adapter source key written into ``architecture.source`` and, when weights
         are provided, ``weights.source``.
@@ -138,19 +179,16 @@ def _build_cfg(
     """
     from omegaconf import OmegaConf
 
-    locations = {
-        "hf_hub": f"https://huggingface.co/{model_id}",
-        "ultralytics": "ultralytics.YOLO",
-    }
-    if source == "torch_hub" and not architecture_location:
+    location = architecture_location or adapter.default_location(model_id)
+    if not location:
         raise ToolError(
-            "torch_hub requires architecture_location: the hubconf.py model entrypoint, such as resnet18"
+            f"{source} requires architecture_location, such as the hubconf.py entrypoint resnet18"
         )
     d: dict = {
         "architecture": {
             "source": source,
             "id": model_id,
-            "location": architecture_location or locations.get(source),
+            "location": location,
             "kwargs": architecture_kwargs or {},
         },
         "weights": None,
@@ -171,12 +209,28 @@ def _build_cfg(
 
 @mcp.tool()
 def list_models(
-    source: str,
-    query: str | None = None,
-    repository: str | None = None,
-    filters: dict[str, str] | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    source: SOURCE_ARG,
+    query: Annotated[
+        str | None, Field(description="Text to search for in model names.")
+    ] = None,
+    repository: Annotated[
+        str | None,
+        Field(
+            description="torch_hub: required owner/repo[:ref]. hf_hub: optional author. "
+            "ultralytics: not accepted."
+        ),
+    ] = None,
+    filters: Annotated[
+        dict[str, str] | None,
+        Field(
+            description="Exact-match fields. list_adapters returns each source's "
+            "filter names and, under filter_values, the valid values for fixed ones."
+        ),
+    ] = None,
+    limit: Annotated[int, Field(ge=1, le=1000, description="Page size.")] = 100,
+    offset: Annotated[
+        int, Field(ge=0, description="Zero-based offset; pass next_offset for more.")
+    ] = 0,
 ) -> str:
     """Use this function to discover models from a registered provider before inspecting them.
 
@@ -191,7 +245,9 @@ def list_models(
     filters : dict[str, str], optional
         Exact-match fields reported by list_adapters. All providers support
         model_id and architecture_location; HF adds pipeline_tag and Ultralytics
-        adds kind (architecture or checkpoint). Filtering precedes pagination.
+        adds kind (architecture or checkpoint). list_adapters reports the valid
+        values of fixed filters, and others are rejected. Filtering precedes
+        pagination.
     limit, offset : int
         Page size (1–1000) and zero-based offset. Follow next_offset for more.
 
@@ -201,10 +257,6 @@ def list_models(
         JSON models with model_id and architecture_location for inspect_model,
         plus next_offset when another page is available.
     """
-    if not 1 <= limit <= 1000 or offset < 0:
-        raise ToolError(
-            "limit must be between 1 and 1000 and offset must be nonnegative"
-        )
     adapter = _resolve_adapter(source)
     filters = filters or {}
     unsupported = filters.keys() - adapter.discovery_filters
@@ -212,6 +264,12 @@ def list_models(
         raise ToolError(
             f"unsupported {source} filters: {sorted(unsupported)}; supported: {sorted(adapter.discovery_filters)}"
         )
+    for key, value in filters.items():
+        allowed = adapter.filter_values.get(key)
+        if allowed is not None and value not in allowed:
+            raise ToolError(
+                f"invalid {source} {key} {value!r}; valid: {', '.join(allowed)}"
+            )
     try:
         candidates = adapter.list_models(
             query=query,
@@ -238,12 +296,43 @@ def list_models(
 
 @mcp.tool()
 def inspect_model(
-    source: str,
-    model_id: str,
-    weights_id: list[str] | None = None,
-    weights_location: str | None = None,
-    architecture_location: str | None = None,
-    architecture_kwargs: dict | None = None,
+    source: SOURCE_ARG,
+    model_id: Annotated[
+        str,
+        Field(
+            description="Provider model ID. hf_hub: owner/name, such as facebook/detr-resnet-50. "
+            "torch_hub: owner/repo[:ref], such as pytorch/vision:v0.20.1. "
+            "ultralytics: checkpoint or architecture file, such as yolo11n.pt or "
+            "cfg/models/rt-detr/rtdetr-l.yaml. list_models returns valid IDs."
+        ),
+    ],
+    weights_id: Annotated[
+        list[str] | None,
+        Field(
+            description="Weight filenames or hub asset names to record; "
+            "inspect_model reports available ones under metadata."
+        ),
+    ] = None,
+    weights_location: Annotated[
+        str | None,
+        Field(description="Local directory for downloaded weights."),
+    ] = None,
+    architecture_location: Annotated[
+        str | None,
+        Field(
+            description="torch_hub: required hubconf.py entrypoint, such as resnet18. "
+            "ultralytics: constructor, such as ultralytics.RTDETR; list_adapters "
+            "lists the valid ones, and the default comes from the filename. "
+            "hf_hub: defaults to the model's Hub page. Copy it from list_models."
+        ),
+    ] = None,
+    architecture_kwargs: Annotated[
+        dict | None,
+        Field(
+            description="Provider constructor options to record, such as Torch Hub "
+            "weights=None; inspect_model returns the constructor documentation."
+        ),
+    ] = None,
 ) -> str:
     """Use this function to inspect a model via its source adapter and return metadata as JSON.
 
@@ -257,13 +346,15 @@ def inspect_model(
     source : str
         Adapter source key (e.g. ``"hf_hub"``, ``"ultralytics"``, ``"torch_hub"``).
     model_id : str
-        Hub repo ID or model filename (e.g. ``"facebook/detr-resnet-50"``).
+        Hugging Face ``owner/name``, Torch Hub ``owner/repo[:ref]``, or an
+        Ultralytics checkpoint or architecture file (e.g. ``"yolo11n.pt"``).
     weights_id : list[str], optional
         Weight filenames or hub asset names.
     weights_location : str, optional
         Local directory for caching downloaded weights.
     architecture_location : str, optional
-        Required Torch Hub entrypoint (for example ``resnet18``).
+        Required Torch Hub entrypoint (for example ``resnet18``). For
+        Ultralytics, the constructor; defaults to the one the filename names.
     architecture_kwargs : dict, optional
         Provider constructor options, such as Torch Hub ``weights=None``.
 
@@ -275,6 +366,7 @@ def inspect_model(
     """
     adapter = _resolve_adapter(source)
     cfg = _build_cfg(
+        adapter,
         source,
         model_id,
         weights_id,
@@ -307,11 +399,22 @@ def inspect_model(
 
 @mcp.tool()
 def save_model(
-    name: str,
-    config: dict,
-    model_outputs: list[str],
-    metadata: dict,
-    overwrite: bool = False,
+    name: Annotated[
+        str,
+        Field(
+            min_length=1,
+            description="Local registry name, including a variant when applicable, "
+            "such as yolo11n-seg.",
+        ),
+    ],
+    config: Annotated[dict, Field(description="config returned by inspect_model.")],
+    model_outputs: Annotated[
+        list[CVTask], Field(description="model_outputs returned by inspect_model.")
+    ],
+    metadata: Annotated[dict, Field(description="metadata returned by inspect_model.")],
+    overwrite: Annotated[
+        bool, Field(description="Replace an existing entry with this name.")
+    ] = False,
 ) -> str:
     """Use this function to save an inspected model in models/registry/model_registry.json.
 
@@ -333,7 +436,11 @@ def save_model(
         entry = save_model_definition(
             PROJECT_ROOT / "models/registry/model_registry.json",
             name,
-            {"config": config, "model_outputs": model_outputs, "metadata": metadata},
+            {
+                "config": config,
+                "model_outputs": [CVTask(task).value for task in model_outputs],
+                "metadata": metadata,
+            },
             overwrite=overwrite,
         )
     except (ValueError, TypeError, OSError, OmegaConfBaseException) as exc:
@@ -342,7 +449,12 @@ def save_model(
 
 
 @mcp.tool()
-def get_model(name: str) -> str:
+def get_model(
+    name: Annotated[
+        str,
+        Field(description="Saved registry name; an unknown name lists saved names."),
+    ],
+) -> str:
     """Use this function to retrieve offline model information and Hydra YAML without provider access.
 
     Parameters
@@ -353,11 +465,17 @@ def get_model(name: str) -> str:
     from omegaconf import OmegaConf
     from sightkit_learn.models.offline_registry import load_model_definition
 
+    registry = PROJECT_ROOT / "models/registry/model_registry.json"
     try:
-        cfg, props, metadata = load_model_definition(
-            PROJECT_ROOT / "models/registry/model_registry.json", name
-        )
-    except (KeyError, ValueError, OSError) as exc:
+        cfg, props, metadata = load_model_definition(registry, name)
+    except KeyError as exc:
+        saved = sorted(json.loads(registry.read_text(encoding="utf-8")))
+        if name in saved:
+            raise ToolError(f"could not read model {name!r}: {exc}") from exc
+        raise ToolError(
+            f"no saved model {name!r}; saved: {', '.join(saved) or 'none'}"
+        ) from exc
+    except (ValueError, OSError) as exc:
         raise ToolError(f"could not read model {name!r}: {exc}") from exc
     return json.dumps(
         {
@@ -378,12 +496,20 @@ def list_adapters() -> str:
     Returns
     -------
     str
-        JSON array of provider keys and their accepted discovery filters.
+        JSON array of provider keys, their accepted discovery filters and,
+        under ``filter_values``, the valid values of fixed filters.
     """
     adapters = _load_adapters()
     rows = [
-        {"source_key": key, "filters": sorted(_resolve_adapter(key).discovery_filters)}
+        {
+            "source_key": key,
+            "filters": sorted(adapter.discovery_filters),
+            "filter_values": {
+                field: list(values) for field, values in adapter.filter_values.items()
+            },
+        }
         for key in sorted(adapters)
+        for adapter in [_resolve_adapter(key)]
     ]
     return json.dumps(rows, indent=2)
 

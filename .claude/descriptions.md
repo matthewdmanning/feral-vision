@@ -4,6 +4,22 @@
 
 Use this function to discover all registered source adapters by scanning SOURCES_DIR.
 
+## `_scan_source_keys` — mcp/server/main.py
+
+Use this function to read each adapter's SOURCE_KEY without importing provider libraries.
+
+## `SourceAdapter.default_location` — src/sightkit_learn/models/sources/SourceAdapter.py
+
+Use this function to choose architecture.location when inspection names none.
+
+## `HFAdapter.default_location` — src/sightkit_learn/models/sources/HFAdapter.py
+
+Use this function to point architecture.location at the model's Hub page.
+
+## `UltralyticsAdapter.default_location` — src/sightkit_learn/models/sources/UltralyticsAdapter.py
+
+Use this function to pick the Ultralytics constructor from the model filename.
+
 ## `_resolve_adapter` — mcp/server/main.py
 
 Use this function to load and instantiate the SourceAdapter subclass for a given source key.

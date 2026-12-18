@@ -91,6 +91,7 @@ def unregistered_model(monkeypatch):
     [
         ("image-classification", [CVTask.CLASSIFICATION]),
         ("object-detection", [CVTask.DETECTION]),
+        ("keypoint-detection", [CVTask.POSE]),
         ("semantic-segmentation", [CVTask.SEG_SEMANTIC]),
         ("instance-segmentation", [CVTask.SEG_INSTANCE]),
         ("image-segmentation", [CVTask.SEG_SEMANTIC, CVTask.SEG_INSTANCE]),

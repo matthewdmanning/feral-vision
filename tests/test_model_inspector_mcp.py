@@ -92,6 +92,29 @@ server["mcp"].run()
         }
         for provider in providers:
             assert "model_id" in provider["filters"]
+            assert provider["filter_values"].keys() <= set(provider["filters"])
+        schemas = {tool.name: tool.input_schema for tool in tools.tools}
+        for name in ("list_models", "inspect_model"):
+            assert set(schemas[name]["properties"]["source"]["enum"]) == {
+                provider["source_key"] for provider in providers
+            }
+        limit = schemas["list_models"]["properties"]["limit"]
+        assert (limit["minimum"], limit["maximum"]) == (1, 1000)
+        outputs = schemas["save_model"]["properties"]["model_outputs"]["items"]
+        task_enum = schemas["save_model"]["$defs"][outputs["$ref"].rsplit("/", 1)[1]]
+        assert set(task_enum["enum"]) == {
+            "seg_instance",
+            "seg_semantic",
+            "detection",
+            "classification",
+            "pose",
+        }
+        rejected = await session.call_tool(
+            "save_model",
+            {"name": "bad", "config": {}, "model_outputs": ["detect"], "metadata": {}},
+        )
+        assert rejected.is_error
+        assert "detection" in rejected.content[0].text
         for source, model_id, location, expected_task in [
             ("hf_hub", "test/classifier", None, "classification"),
             ("torch_hub", "pytorch/vision:v0.20.1", "resnet18", "classification"),
@@ -193,6 +216,32 @@ server["mcp"].run()
             assert all(
                 all(row[key] == value for key, value in filters.items()) for row in rows
             )
+        for source, filters in [
+            ("hf_hub", {"pipeline_tag": "pose-estimation"}),
+            ("ultralytics", {"kind": "weights"}),
+        ]:
+            invalid = await session.call_tool(
+                "list_models", {"source": source, "filters": filters}
+            )
+            assert invalid.is_error
+            allowed = next(
+                provider["filter_values"]
+                for provider in providers
+                if provider["source_key"] == source
+            )[next(iter(filters))]
+            assert all(value in invalid.content[0].text for value in allowed)
+        rtdetr = await session.call_tool(
+            "inspect_model", {"source": "ultralytics", "model_id": "rtdetr-l.pt"}
+        )
+        assert not rtdetr.is_error, rtdetr.content
+        rtdetr_entry = json.loads(rtdetr.content[0].text)
+        assert (
+            rtdetr_entry["config"]["architecture"]["location"] == "ultralytics.RTDETR"
+        )
+        assert rtdetr_entry["model_outputs"] == ["detection"]
+        unknown = await session.call_tool("get_model", {"name": "absent"})
+        assert unknown.is_error
+        assert "hf_hub-example" in unknown.content[0].text
         refused = await session.call_tool(
             "inspect_model", {"source": "ultralytics", "model_id": "absent.pt"}
         )

@@ -58,14 +58,22 @@ Set ``PROJECT_ROOT`` when the client operates on another checkout. MCP exposes
 five prep tools: ``list_adapters``, ``list_models``, ``inspect_model``,
 ``save_model`` and ``get_model``. There are no source-code editing tools.
 
-``list_adapters`` reports each provider and its accepted filters. Use
+``list_adapters`` reports each provider, its accepted filters and, under
+``filter_values``, the valid values of filters with a fixed set. Use
 ``list_models(source=..., query=..., filters=...)`` for both discovery and
 search. ``query`` searches model names; ``filters`` matches returned fields
 exactly, before pagination. All providers accept ``model_id`` and
-``architecture_location`` filters. Hugging Face also accepts ``pipeline_tag``;
-Ultralytics also accepts ``kind`` (``architecture`` or ``checkpoint``).
-Unsupported filter fields are errors. Follow ``next_offset`` using ``offset``
-to retrieve more results; ``limit`` defaults to 100 and accepts 1–1000.
+``architecture_location`` filters. Hugging Face also accepts ``pipeline_tag``
+(``image-classification``, ``object-detection``, ``image-segmentation`` or
+``keypoint-detection``, the Hub tags that map to project tasks); Ultralytics
+also accepts ``kind`` (``architecture`` or ``checkpoint``). Unsupported filter
+fields and values are errors that list the valid ones. Follow ``next_offset``
+using ``offset`` to retrieve more results; ``limit`` defaults to 100 and
+accepts 1–1000.
+
+Each tool argument carries its description, and fixed choices (``source``,
+``limit``, ``offset`` and ``save_model``'s ``model_outputs``) are part of the
+tool schema, so invalid values are rejected before the tool runs.
 
 Examples of MCP arguments:
 
@@ -79,7 +87,10 @@ Examples of MCP arguments:
   Hub requires a repository; there is no global repository catalogue.
 
 Pass a candidate's ``model_id`` and ``architecture_location`` to
-``inspect_model``. Prep reads metadata without constructing models, loading
+``inspect_model``. When ``architecture_location`` is omitted, Hugging Face
+uses the model's Hub page and Ultralytics picks the constructor the filename
+names (for example ``ultralytics.RTDETR`` for ``rtdetr-l.pt``); Torch Hub
+requires it. Prep reads metadata without constructing models, loading
 weights, downloading repository archives or executing their code:
 
 * Hugging Face reads Hub metadata and the small ``config.json``.
@@ -101,7 +112,8 @@ as configuration, not executed.
 
 ``save_model`` takes a local ``name`` plus ``config``, ``model_outputs`` and
 ``metadata``. It saves them in ``models/registry/model_registry.json``.
-Replacing an entry requires ``overwrite=True``. Configuration must satisfy
+Replacing an entry requires ``overwrite=True``. ``get_model`` with an unknown
+name lists the saved names. Configuration must satisfy
 ``ModelConfig``; unresolved ``???`` values currently fail save validation.
 ``get_model`` retrieves the saved information and Hydra YAML without contacting
 a provider or MLflow.
