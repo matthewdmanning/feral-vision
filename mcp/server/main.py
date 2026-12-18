@@ -6,6 +6,10 @@ Tools:
   save_model        — save gathered information to the offline prep registry
   get_model         — retrieve offline information and its Hydra YAML
   list_adapters     — scan sources/ for registered SOURCE_KEY adapters
+
+Provider libraries may print to stdout. While serving, the MCP 2 stdio
+transport points fd 1 at stderr, so that output cannot reach the protocol
+stream. Tools run on worker threads, so do not swap ``sys.stdout`` per call.
 """
 
 from __future__ import annotations
@@ -14,7 +18,6 @@ import importlib.util
 import json
 import os
 import sys
-from contextlib import redirect_stdout
 from pathlib import Path
 from itertools import islice
 
@@ -210,18 +213,17 @@ def list_models(
             f"unsupported {source} filters: {sorted(unsupported)}; supported: {sorted(adapter.discovery_filters)}"
         )
     try:
-        with redirect_stdout(sys.stderr):
-            candidates = adapter.list_models(
-                query=query,
-                repository=repository,
-                pipeline_tag=filters.get("pipeline_tag"),
-            )
-            candidates = (
-                row
-                for row in candidates
-                if all(row.get(key) == value for key, value in filters.items())
-            )
-            rows = list(islice(candidates, offset, offset + limit + 1))
+        candidates = adapter.list_models(
+            query=query,
+            repository=repository,
+            pipeline_tag=filters.get("pipeline_tag"),
+        )
+        candidates = (
+            row
+            for row in candidates
+            if all(row.get(key) == value for key, value in filters.items())
+        )
+        rows = list(islice(candidates, offset, offset + limit + 1))
     except Exception as exc:
         raise ToolError(f"could not list {source} models: {exc}") from exc
     return json.dumps(
@@ -283,9 +285,7 @@ def inspect_model(
     from omegaconf import OmegaConf
 
     try:
-        # Provider summaries must not corrupt the MCP stdio transport.
-        with redirect_stdout(sys.stderr):
-            props, metadata = adapter.inspect(cfg)
+        props, metadata = adapter.inspect(cfg)
     except Exception as exc:
         raise ToolError(
             f"could not inspect {source} model {model_id!r}: {exc}"

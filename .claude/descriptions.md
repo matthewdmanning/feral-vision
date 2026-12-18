@@ -20,18 +20,6 @@ Use this function to inspect a model via its source adapter and return metadata 
 
 Use this function to list all source adapters currently registered in sources/.
 
-## `read_adapter` — mcp/server/main.py
-
-Use this function to retrieve the full source code of a named adapter for inspection or reference.
-
-## `write_adapter` — mcp/server/main.py
-
-Use this function to write or overwrite an adapter file when adding support for a new model source.
-
-## `search_hf_models` — mcp/server/main.py
-
-Use this function to search HuggingFace Hub for models by keyword or task type.
-
 ## `main` — scripts/register_model.py
 
 Use this function to run the register-model CLI, which inspects a model and writes the result to model_registry.json.
