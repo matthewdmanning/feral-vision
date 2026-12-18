@@ -34,15 +34,23 @@ The version holds these keys:
 | Key | Meaning |
 | --- | --- |
 | `training_image` | Digest-pinned canonical training image |
-| `dataset_artifact_prefix` | `datasets/...` prefix holding payload + `dataset-artifact.json` |
+| `dataset_artifact_prefix` | `data/<data config>/<version>` prefix (or an earlier `datasets/...` prefix) holding payload + `dataset-artifact.json` |
 | `source_annotation_generation` | Retained generation of `payload/annotations/instances.json` |
 
 To start a new run, add a version, then plan with the new `run_id`:
 
 ```bash
-gcloud parametermanager parameters versions create RUN_ID \
-  --parameter=RUN_PARAMETER --location=global --project=PROJECT_ID \
-  --payload-data-from-file=run-settings.yaml
+uv run --frozen python -I - RUN_ID run-settings.yaml <<'PY'
+import base64, os, pathlib, sys
+
+from sightkit_learn.google_cloud import create_service, execute
+
+run_id, path = sys.argv[1:]
+parent = f"projects/{os.environ['PROJECT_ID']}/locations/global/parameters/RUN_PARAMETER"
+data = base64.b64encode(pathlib.Path(path).read_bytes()).decode()
+versions = create_service("parametermanager", "v1").projects().locations().parameters().versions()
+execute(versions.create(parent=parent, parameterVersionId=run_id, body={"payload": {"data": data}}))
+PY
 ```
 
 The operator who runs `terraform plan` needs `parametermanager.parameterVersions.get`
@@ -65,7 +73,7 @@ The published Dataset Artifact is the input boundary:
 5. the exact manifest is copied to the run evidence prefix;
 6. the container uploads every training output (checkpoint, MLflow store and
    artifacts, console log) every 30 seconds and at exit to
-   `<artifact_prefix>/<run_id>/instances/<VM instance ID>/<attempt>/`.
+   `<artifact_prefix>/<dataset_artifact_prefix>/<run_id>/instances/<VM instance ID>/<attempt>/`.
 
 A `.dvc` tracker or `dvc.lock` is not created, required, or uploaded by this GPU
 workflow. Upstream dataset publication owns those concerns where applicable.

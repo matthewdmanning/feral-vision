@@ -47,8 +47,9 @@ From the `feral-vision/` production folder:
 
 Terraform resolves through `PATH`. Preflight reads Google Cloud through the
 Python API clients in `sightkit_learn.google_cloud` with Application Default
-Credentials, the same credentials the Terraform Google provider uses. Run
-`gcloud auth application-default login` once; the `gcloud` CLI is not called.
+Credentials, the same credentials the Terraform Google provider uses. See
+[Google Cloud access from code](../../../docs/agents/cloudops.md#google-cloud-access-from-code)
+for how ADC is set up.
 Run preflight with the project environment (`uv run --frozen python ...`).
 
 Preflight reads `TRAINING_DATA_BUCKET_URI` from the repository-root `.env.local`
@@ -105,9 +106,11 @@ Major checkpoints are:
 4. `TERRAFORM_PLAN`
 5. `PLAN_CHECKS`
 6. `GCP_PREREQUISITES`
-7. `ARTIFACT_WRITE_PROBE`
-8. `DEPLOYMENT_MANIFEST`
-9. `SUMMARY`
+7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
+   uses this `run_id`, for any dataset. Choose a new `run_id`.
+8. `ARTIFACT_WRITE_PROBE`
+9. `DEPLOYMENT_MANIFEST`
+10. `SUMMARY`
 
 A `FAIL` is blocking. A `WARN` records reduced certainty only where Google Cloud
 does not expose a dependable blocking signal. Do not downgrade a failed

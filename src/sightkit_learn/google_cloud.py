@@ -162,18 +162,29 @@ def get_object(storage: Resource, uri: str) -> dict[str, Any]:
 
 
 def list_objects(
-    storage: Resource, prefix_uri: str, *, max_results: int | None = None
+    storage: Resource,
+    prefix_uri: str,
+    *,
+    max_results: int | None = None,
+    match_glob: str | None = None,
 ) -> list[dict[str, Any]]:
-    """List objects under a folder prefix. ``max_results`` reads one page only."""
+    """List objects under a folder prefix.
+
+    ``max_results`` reads one page only. ``match_glob`` is the Cloud Storage
+    ``matchGlob`` filter on full object names, where ``**`` also matches ``/``.
+    """
     bucket, name, _ = split_gcs_uri(prefix_uri)
-    prefix = f"{name.rstrip('/')}/" if name else ""
+    params: dict[str, Any] = {
+        "bucket": bucket,
+        "prefix": f"{name.rstrip('/')}/" if name else "",
+    }
+    if match_glob is not None:
+        params["matchGlob"] = match_glob
     objects = storage.objects()
     if max_results is not None:
-        response = execute(
-            objects.list(bucket=bucket, prefix=prefix, maxResults=max_results)
-        )
+        response = execute(objects.list(maxResults=max_results, **params))
         return response.get("items", [])
-    return list_items(objects, "list", "items", bucket=bucket, prefix=prefix)
+    return list_items(objects, "list", "items", **params)
 
 
 def download_object(storage: Resource, uri: str, path: Path) -> Path:

@@ -8,6 +8,10 @@ set -euo pipefail
 : "${VARIANT_ARTIFACT_PREFIX:?VARIANT_ARTIFACT_PREFIX must name a new immutable Variant prefix}"
 : "${AUGMENTATION_CONFIG_PATH:?AUGMENTATION_CONFIG_PATH must name the augmentation recipe}"
 
+# Fail before any download: a Variant publishes to data/<data config>/<version>.
+VARIANT_ARTIFACT_PREFIX="$VARIANT_ARTIFACT_PREFIX" python3 -c \
+  'import os; from sightkit_learn.storage_layout import parse_dataset_artifact_prefix; parse_dataset_artifact_prefix(os.environ["VARIANT_ARTIFACT_PREFIX"])'
+
 workspace_dir="$(mktemp -d)"
 trap 'rm -rf "$workspace_dir"' EXIT
 raw_root="$workspace_dir/raw"

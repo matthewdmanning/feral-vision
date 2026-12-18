@@ -62,8 +62,11 @@ inputs/targets explicitly through Hydra-instantiated standard callables, such
 as `operator.itemgetter` or `operator.attrgetter`. Input-only streams continue
 using `predict_batches`. See [Inference](inference.md).
 
+Published Dataset Artifacts use this layout, named after the data config. See
+[Bucket layout](bucket-layout.md) for every folder in the dataset bucket:
+
 ~~~folder
-datasets/<dataset>/<artifact>/
+data/<data config>/<version>/
 ├── payload/
 │   ├── images/
 │   └── annotations/
@@ -109,13 +112,14 @@ publication image validates this shared workspace, uploads the payload and
 `dataset-artifact.json` with object retention, and prints the artifact URI.
 
 Every publication supplies immutable acquisition and DVC image digests and a
-new, reviewed `DATASET_ARTIFACT_PREFIX`. The prefix is intentionally a required
+new, reviewed `DATASET_ARTIFACT_PREFIX` of the form
+`data/<data config>/<version>`. The prefix is intentionally a required
 build substitution: a rerun must choose a new artifact prefix rather than
 overwrite a training input. New download sources implement this workspace
 layout without adding their download libraries to the publication image.
 
-Publication scripts and the publication API require `GCS_URI_PREFIX` in the
-environment. Cloud Build supplies it through `_GCS_URI_PREFIX`. The bucket URI
+Publication scripts and the publication API require `GCS_URI_PREFIX`, the
+URI scheme placed before a bucket name (`gs://`), in the environment. Cloud Build supplies it through `_GCS_URI_PREFIX`. The bucket URI
 remains in `TRAINING_DATA_BUCKET_URI`; no URI prefix is hard-coded.
 
 ## Dataset tracking boundary

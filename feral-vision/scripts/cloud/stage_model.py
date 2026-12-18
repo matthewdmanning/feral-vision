@@ -4,7 +4,8 @@ Usage:
   uv run --frozen python scripts/cloud/stage_model.py conf/model/<model>.yaml
 
 TRAINING_DATA_BUCKET_URI names the destination bucket. The checkpoint goes to
-<bucket>/models/pretrained/<checkpoint file name>. Authentication uses
+<bucket>/model/<model config name>/<checkpoint file name>, so the folder
+shares its name with conf/model/<model config name>.yaml. Authentication uses
 Application Default Credentials.
 """
 
@@ -19,6 +20,7 @@ from typing import Any
 from omegaconf import OmegaConf
 
 from sightkit_learn.google_cloud import create_service, upload_file
+from sightkit_learn.storage_layout import model_checkpoint_name
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,7 +47,8 @@ def stage_model(
 ) -> str:
     """Upload the checkpoint for ``model_config`` and return its Cloud Storage URI."""
     checkpoint = resolve_checkpoint(model_config)
-    destination = f"{bucket_uri.rstrip('/')}/models/pretrained/{checkpoint.name}"
+    name = model_checkpoint_name(model_config.stem, checkpoint.name)
+    destination = f"{bucket_uri.rstrip('/')}/{name}"
     upload_file(storage or create_service("storage", "v1"), checkpoint, destination)
     return destination
 

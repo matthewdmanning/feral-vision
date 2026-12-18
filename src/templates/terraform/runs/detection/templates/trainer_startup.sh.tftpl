@@ -14,9 +14,13 @@ set -euo pipefail
 readonly run_id="${run_id}"
 readonly training_image="${training_image}"
 readonly registry_host="$${training_image%%/*}"
+# Ubuntu's python3 package installs /usr/bin/python3 on the host. The training
+# image's locked environment lives in /workspace/.venv; its Cloud Build check
+# runs this same interpreter.
+readonly host_python=/usr/bin/python3
+readonly container_python=/workspace/.venv/bin/python
 readonly dataset_base_uri="${dataset_base_uri}"
-readonly dataset_payload_uri="$dataset_base_uri/payload"
-readonly source_annotation_uri="$dataset_payload_uri/annotations/instances.json#${source_annotation_generation}"
+readonly annotation_generation="${source_annotation_generation}"
 readonly run_artifact_uri="${run_artifact_uri}"
 readonly local_ssd_mount_dir="${local_ssd_mount_dir}"
 readonly dataset_host_mount_dir="${dataset_host_mount_dir}"
@@ -35,8 +39,63 @@ checkpoint() {
   printf '[feral-training] %s stage=%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stage" "$1"
 }
 
-# Use the pinned tools shipped inside the training image for artifact reads so
-# preflight and runtime use the same authenticated container environment.
+# Host-side Google calls use only the Python standard library: the VM image is
+# not documented to ship Google's Python clients. They run Ubuntu's system
+# Python by its full path, so no other Python on PATH can stand in. Commands:
+#   host_google token             print an access token from the metadata server
+#   host_google upload FILE URI   upload FILE to gs://BUCKET/OBJECT
+host_google() {
+  "$host_python" -I - "$@" <<'PY'
+import json
+import sys
+import urllib.parse
+import urllib.request
+
+TOKEN_URL = (
+    "http://metadata.google.internal/computeMetadata/v1/"
+    "instance/service-accounts/default/token"
+)
+
+
+def token():
+    request = urllib.request.Request(TOKEN_URL, headers={"Metadata-Flavor": "Google"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.load(response)["access_token"]
+
+
+def upload(path, uri):
+    bucket, _, name = uri.removeprefix("gs://").partition("/")
+    url = (
+        "https://storage.googleapis.com/upload/storage/v1/b/"
+        + urllib.parse.quote(bucket, safe="")
+        + "/o?uploadType=media&name="
+        + urllib.parse.quote(name, safe="")
+    )
+    with open(path, "rb") as stream:
+        body = stream.read()
+    request = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": "Bearer " + token(),
+            "Content-Type": "application/octet-stream",
+        },
+    )
+    urllib.request.urlopen(request, timeout=120).close()
+
+
+if sys.argv[1] == "token":
+    print(token())
+elif sys.argv[1] == "upload":
+    upload(sys.argv[2], sys.argv[3])
+else:
+    sys.exit("unknown command: " + sys.argv[1])
+PY
+}
+
+# Dataset reads run in the training image's Python, which ships Google's
+# Storage client, so preflight and runtime share one environment.
 in_container() {
   docker run --rm \
     -v "$local_ssd_mount_dir:/data" \
@@ -70,12 +129,9 @@ export_evidence() {
   else
     write_evidence "FAILED" "$stage"
   fi
-  gcloud storage cp "$evidence_path" "$run_artifact_uri/training-evidence.json" --quiet
+  host_google upload "$evidence_path" "$run_artifact_uri/training-evidence.json"
   if [ -f "$dataset_manifest_host_path" ]; then
-    gcloud storage cp \
-      "$dataset_manifest_host_path" \
-      "$run_artifact_uri/dataset-artifact.json" \
-      --quiet
+    host_google upload "$dataset_manifest_host_path" "$run_artifact_uri/dataset-artifact.json"
   fi
   # Training outputs are uploaded by the container (scripts/runs/cloud_train.sh).
   checkpoint "terminal evidence export attempted"
@@ -101,16 +157,17 @@ checkpoint "passed device=$local_ssd_device mount=$local_ssd_mount_dir"
 stage="verify_container_runtime"
 checkpoint "starting"
 command -v docker >/dev/null
-command -v gcloud >/dev/null
+test -x "$host_python"
 command -v nvidia-smi >/dev/null
 checkpoint "passed"
 
-# Artifact Registry is private. IAM on the VM service account is necessary but
-# Docker must also be configured to obtain short-lived credentials through the
-# gcloud credential helper before the first pull.
+# Artifact Registry is private. IAM on the VM service account is necessary, and
+# Docker must also sign in. The metadata-server token lasts 60 minutes, which
+# covers the single pull below.
 stage="authenticate_training_registry"
 checkpoint "starting registry=$registry_host"
-gcloud auth configure-docker "$registry_host" --quiet >/dev/null
+host_google token |
+  docker login --username oauth2accesstoken --password-stdin "https://$registry_host" >/dev/null
 checkpoint "passed"
 
 stage="pull_training_image"
@@ -123,24 +180,19 @@ checkpoint "passed"
 # payload plus its published manifest and never creates replacement lineage.
 stage="verify_dataset_artifact"
 checkpoint "starting uri=$dataset_base_uri"
-in_container gcloud storage ls "$dataset_payload_uri/images" --quiet >/dev/null
-in_container gcloud storage ls "$dataset_base_uri/dataset-artifact.json" --quiet >/dev/null
-in_container gcloud storage objects describe "$source_annotation_uri" --format=json >/dev/null
+in_container "$container_python" -m sightkit_learn.data.stage_dataset_artifact verify \
+  --dataset-uri "$dataset_base_uri" --annotation-generation "$annotation_generation"
 checkpoint "passed"
 
 # --- Stage the Dataset payload on the Local SSD ----------------------------
 stage="stage_dataset_payload"
 checkpoint "starting"
-in_container gcloud storage rsync --recursive --checksums-only --quiet \
-  "$dataset_payload_uri/images" "$dataset_container_mount_dir/images"
-
-# The annotation is generation-pinned so a live object replacement cannot
-# change the training input after the plan has been reviewed.
-in_container gcloud storage cp --quiet \
-  "$source_annotation_uri" "$dataset_container_mount_dir/annotations/instances.json"
-
-in_container gcloud storage cp --quiet \
-  "$dataset_base_uri/dataset-artifact.json" "$dataset_manifest_container_path"
+# Images download in parallel and skip files whose MD5 already matches. The
+# annotation is generation-pinned so a live object replacement cannot change
+# the training input after the plan has been reviewed.
+in_container "$container_python" -m sightkit_learn.data.stage_dataset_artifact stage \
+  --dataset-uri "$dataset_base_uri" --annotation-generation "$annotation_generation" \
+  --destination "$dataset_container_mount_dir"
 checkpoint "passed"
 
 # --- Validate the data-versioning / training seam --------------------------

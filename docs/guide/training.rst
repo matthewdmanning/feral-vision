@@ -21,8 +21,8 @@ prefix and redacts both bucket values in reports and checkpoint output.
 
 Start inside a prepared Compute Engine container with ``sightkit_learn`` and
 the runner files installed. Assume the selected data, model, DVC files and
-configs already exist in Cloud Storage. Download them using Google SDKs or
-``gcloud`` before invoking the runner. DVC files remain unchanged inputs; the
+configs already exist in Cloud Storage. Download them with the Google Python
+clients (``sightkit_learn.google_cloud``) before invoking the runner. DVC files remain unchanged inputs; the
 runner does not perform DVC operations or download inputs itself.
 
 Export these environment variables:
@@ -60,6 +60,10 @@ Find your outputs
 The runner prints the destination and saves it in ``console.log``:
 
 ``<TRAINING_DATA_BUCKET_URI>/instances/<numeric-instance-id>/<attempt-id>/``
+
+For a manual run, set ``TRAINING_DATA_BUCKET_URI`` to
+``gs://<output bucket>/runs/<runs config>/data/<data config>/<version>/<run id>``
+so outputs follow the bucket layout in ``docs/agents/bucket-layout.md``.
 
 Each attempt has a new folder. It contains:
 

@@ -112,8 +112,8 @@ run "single_gpu_trainer_shape_is_fixed" {
   }
 
   assert {
-    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/run-20260921-abc"
-    error_message = "Run artifact URI must be scoped to run_id."
+    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/datasets/coco/train2017/variant-a/run-20260921-abc"
+    error_message = "Run artifact URI must be scoped to the dataset prefix and run_id."
   }
 
   assert {
@@ -272,6 +272,19 @@ run "rejects_an_artifact_uri_without_a_bucket" {
   module { source = "../runs/detection" }
   variables { artifact_prefix = "${var.test_gcs_uri_prefix}/runs/detection" }
   expect_failures = [var.artifact_prefix]
+}
+
+run "accepts_a_dataset_prefix_named_after_its_data_config" {
+  command = plan
+  module { source = "../runs/detection" }
+  variables { dataset_artifact_prefix = "data/coco_animals_augmented/v1" }
+}
+
+run "rejects_a_data_prefix_without_a_version" {
+  command = plan
+  module { source = "../runs/detection" }
+  variables { dataset_artifact_prefix = "data/coco_animals_augmented" }
+  expect_failures = [var.dataset_artifact_prefix]
 }
 
 run "rejects_a_trailing_dataset_slash" {

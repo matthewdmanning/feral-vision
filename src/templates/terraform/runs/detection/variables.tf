@@ -32,8 +32,9 @@ variable "dataset_artifact_prefix" {
   nullable    = false
 
   validation {
-    condition     = can(regex("^datasets/[A-Za-z0-9._/-]+$", var.dataset_artifact_prefix))
-    error_message = "dataset_artifact_prefix must be a datasets/ prefix without a gs:// URI."
+    # New Artifacts use data/<data config name>/<version>; datasets/ is the earlier layout, still readable.
+    condition     = can(regex("^(data/[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*|datasets/[A-Za-z0-9._/-]+)$", var.dataset_artifact_prefix))
+    error_message = "dataset_artifact_prefix must be data/<data config name>/<version> (or an earlier datasets/ prefix) without a gs:// URI."
   }
 
   validation {

@@ -62,18 +62,18 @@ def test_publish_dataset_artifact_uploads_payload_then_manifest(
     uri = publish_dataset_artifact(
         storage_client,
         bucket_name="dataset-bucket",
-        artifact_prefix="/datasets/example/v1/",
+        artifact_prefix="/data/example/v1/",
         payload_root=dataset_root,
         input_path=input_path,
         retention_days=30,
     )
 
-    assert uri == f"{os.environ['GCS_URI_PREFIX']}dataset-bucket/datasets/example/v1"
+    assert uri == f"{os.environ['GCS_URI_PREFIX']}dataset-bucket/data/example/v1"
     storage_client.bucket.assert_called_once_with("dataset-bucket")
     assert bucket.blob.call_args_list == [
-        call("datasets/example/v1/payload/annotations/instances.json"),
-        call("datasets/example/v1/payload/images/a.jpg"),
-        call("datasets/example/v1/dataset-artifact.json"),
+        call("data/example/v1/payload/annotations/instances.json"),
+        call("data/example/v1/payload/images/a.jpg"),
+        call("data/example/v1/dataset-artifact.json"),
     ]
     assert [upload[0] for upload in uploads.mock_calls] == [
         "annotation",
@@ -121,7 +121,7 @@ def test_publish_dataset_artifact_rejects_empty_input(
         publish_dataset_artifact(
             storage_client,
             bucket_name="dataset-bucket",
-            artifact_prefix="datasets/example/v1",
+            artifact_prefix="data/example/v1",
             payload_root=dataset_root,
             input_path=input_path,
             retention_days=30,
@@ -141,11 +141,31 @@ def test_publish_dataset_artifact_rejects_input_that_defines_files(
         publish_dataset_artifact(
             storage_client,
             bucket_name="dataset-bucket",
-            artifact_prefix="datasets/example/v1",
+            artifact_prefix="data/example/v1",
             payload_root=dataset_root,
             input_path=input_path,
             retention_days=30,
         )
+
+
+def test_publish_dataset_artifact_rejects_a_prefix_outside_the_data_layout(
+    dataset_root: Path, tmp_path: Path, storage_client
+) -> None:
+    """New Dataset Artifacts go under data/<data config name>/<version>."""
+    input_path = tmp_path / "dataset-input.json"
+    input_path.write_text(json.dumps({"dataset": "example"}))
+
+    with pytest.raises(ValueError, match="data/<data config name>/<version>"):
+        publish_dataset_artifact(
+            storage_client,
+            bucket_name="dataset-bucket",
+            artifact_prefix="datasets/example/train/v1",
+            payload_root=dataset_root,
+            input_path=input_path,
+            retention_days=30,
+        )
+
+    storage_client.bucket.assert_not_called()
 
 
 def test_publish_dataset_artifact_rejects_zero_retention(
@@ -159,7 +179,7 @@ def test_publish_dataset_artifact_rejects_zero_retention(
         publish_dataset_artifact(
             storage_client,
             bucket_name="dataset-bucket",
-            artifact_prefix="datasets/example/v1",
+            artifact_prefix="data/example/v1",
             payload_root=dataset_root,
             input_path=input_path,
             retention_days=0,

@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from unittest.mock import patch
 
+import pytest
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 ROOT = REPOSITORY_ROOT / "feral-vision"
 
@@ -142,9 +144,81 @@ def test_vm_authenticates_registry_before_pull_and_checks_host_gpu_runtime() -> 
 
     assert 'stage="verify_container_runtime"' in startup
     assert "command -v nvidia-smi" in startup
-    authenticate = startup.index("gcloud auth configure-docker")
+    authenticate = startup.index("docker login --username oauth2accesstoken")
     pull = startup.index('docker pull "$training_image"')
     assert authenticate < pull
+
+
+def _startup() -> str:
+    return (
+        ROOT
+        / "terraform"
+        / "runs"
+        / "detection"
+        / "templates"
+        / "trainer_startup.sh.tftpl"
+    ).read_text()
+
+
+def test_vm_startup_calls_no_gcloud() -> None:
+    assert "gcloud" not in _startup()
+
+
+def test_vm_startup_runs_python_by_full_path() -> None:
+    """Host and container Python never depend on PATH."""
+    import ast
+
+    startup = _startup()
+    assert "readonly host_python=/usr/bin/python3" in startup
+    assert "readonly container_python=/workspace/.venv/bin/python" in startup
+    assert 'test -x "$host_python"' in startup
+    # The host check runs before the first host-side Google call.
+    assert startup.index('test -x "$host_python"') < startup.index(
+        "host_google token |"
+    )
+    assert "in_container python " not in startup
+    assert 'in_container "$container_python" -m' in startup
+    # Ubuntu 22.04 ships Python 3.10; the helper must parse there.
+    helper = startup.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+    ast.parse(helper, feature_version=(3, 10))
+
+
+def test_vm_host_helper_uploads_with_a_metadata_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Run the startup's stdlib-only host helper with a fake network."""
+    import io
+    import json
+    import urllib.request
+
+    helper = _startup().split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+    script = tmp_path / "host_google.py"
+    script.write_text(helper)
+    evidence = tmp_path / "training-evidence.json"
+    evidence.write_text("{}")
+    requests: list[urllib.request.Request] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+        requests.append(request)
+        if "metadata.google.internal" in request.full_url:
+            return io.BytesIO(json.dumps({"access_token": "fixture-token"}).encode())
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["-", "upload", str(evidence), "gs://bucket/runs/detection/r1/e.json"],
+    )
+    runpy.run_path(str(script), run_name="__main__")
+
+    metadata, upload = requests
+    assert metadata.get_header("Metadata-flavor") == "Google"
+    assert upload.full_url == (
+        "https://storage.googleapis.com/upload/storage/v1/b/bucket/o"
+        "?uploadType=media&name=runs%2Fdetection%2Fr1%2Fe.json"
+    )
+    assert upload.get_header("Authorization") == "Bearer fixture-token"
+    assert upload.data == b"{}"
 
 
 def test_preflight_and_launcher_pin_the_handoff() -> None:
@@ -156,3 +230,53 @@ def test_preflight_and_launcher_pin_the_handoff() -> None:
     assert "dataset_artifact_sha256" in preflight
     assert "terraform_plan_sha256" in launcher
     assert "dataset_artifact_sha256" in launcher
+
+
+@pytest.mark.parametrize(
+    "preflight",
+    [
+        ROOT / "terraform" / "preflight" / "preflight.py",
+        REPOSITORY_ROOT
+        / "src"
+        / "templates"
+        / "terraform"
+        / "preflight"
+        / "preflight.py",
+    ],
+)
+def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
+    """Use this function to guard against a second run writing into a used run folder.
+
+    Parameters
+    ----------
+    preflight : Path
+        Preflight script under test (repository and starter template copies).
+    """
+    namespace = runpy.run_path(str(preflight))
+    calls: list[tuple[str, int | None, str | None]] = []
+    answers: list[list[dict[str, str]]] = []
+
+    def fake_list(storage, uri, *, max_results=None, match_glob=None):
+        calls.append((uri, max_results, match_glob))
+        return answers.pop(0)
+
+    # run_path returns a copy; patch the globals the functions actually read.
+    module_globals = namespace["_run_id_unused"].__globals__
+    module_globals["create_service"] = lambda *_: object()
+    module_globals["list_objects"] = fake_list
+    facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs/detection"}
+
+    answers[:] = [[], []]
+    namespace["_run_id_unused"](facts, namespace["Reporter"]())
+    assert calls == [
+        ("gs://out/runs/detection", None, "runs/detection/**/run-1/**"),
+        ("gs://out/runs/detection/run-1", 1, None),
+    ]
+
+    for used in (
+        [[{"name": "runs/detection/data/a/v1/run-1/x"}], []],
+        [[], [{"name": "runs/detection/run-1/x"}]],
+    ):
+        answers[:] = used
+        with pytest.raises(namespace["PreflightFailure"]):
+            namespace["_run_id_unused"](facts, namespace["Reporter"]())

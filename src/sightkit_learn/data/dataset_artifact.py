@@ -9,6 +9,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
+from sightkit_learn.storage_layout import (
+    dataset_artifact_prefix,
+    parse_dataset_artifact_prefix,
+)
+
 
 class _Retention(Protocol):
     """Cloud Storage object retention configuration."""
@@ -100,8 +105,5 @@ def publish_dataset_artifact(
 
 
 def _require_prefix(artifact_prefix: str) -> str:
-    """Use this function to normalize a non-empty Dataset Artifact prefix."""
-    prefix = artifact_prefix.strip("/")
-    if not prefix:
-        raise ValueError("Dataset artifact prefix must not be empty")
-    return prefix
+    """Use this function to require a data/<data config name>/<version> prefix."""
+    return dataset_artifact_prefix(*parse_dataset_artifact_prefix(artifact_prefix))

@@ -121,8 +121,8 @@ run "single_gpu_trainer_shape_is_fixed" {
   }
 
   assert {
-    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/run-20260921-abc"
-    error_message = "Run artifact URI must be scoped to run_id."
+    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/datasets/coco/train2017/variant-a/run-20260921-abc"
+    error_message = "Run artifact URI must be scoped to the dataset prefix and run_id."
   }
 
   assert {
@@ -215,6 +215,45 @@ run "rejects_a_bucket_qualified_dataset_prefix" {
       parameter_data = yamlencode({
         training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "test-dataset-bucket/datasets/coco/train2017/variant-a"
+        source_annotation_generation = "1756000000000001"
+      })
+    }
+  }
+
+  expect_failures = [google_compute_instance.trainer]
+}
+
+run "accepts_a_dataset_prefix_named_after_its_data_config" {
+  command = plan
+  module { source = "../runs/detection" }
+
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "data/coco_animals_augmented/v1"
+        source_annotation_generation = "1756000000000001"
+      })
+    }
+  }
+
+  assert {
+    condition     = output.dataset_artifact_uri == "${var.gcs_uri_prefix}test-dataset-bucket/data/coco_animals_augmented/v1"
+    error_message = "A data/<data config name>/<version> prefix must select that Dataset Artifact."
+  }
+}
+
+run "rejects_a_data_prefix_without_a_version" {
+  command = plan
+  module { source = "../runs/detection" }
+
+  override_data {
+    target = data.google_parameter_manager_parameter_version.run
+    values = {
+      parameter_data = yamlencode({
+        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        dataset_artifact_prefix      = "data/coco_animals_augmented"
         source_annotation_generation = "1756000000000001"
       })
     }

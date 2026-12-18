@@ -61,15 +61,8 @@ checkpoint() {
 }
 
 checkpoint "REMINDER" "did you run scripts/cloud/check_training_image.py? The image may already exist."
-checkpoint "LOCAL_TOOLING" "checking gcloud and active account"
-command -v gcloud >/dev/null
-active_account="$(gcloud auth list --filter=status:ACTIVE --format='value(account)' | head -n1)"
-test -n "$active_account"
-checkpoint "LOCAL_TOOLING" "PASS account=${active_account}"
-
-# Artifact Registry reads use the Python client (ADC). Only the build itself
-# needs gcloud: `gcloud builds submit` packs and uploads the source, and it
-# signs in with the active gcloud account, not ADC.
+# Every Google call goes through the Python API clients (see
+# sightkit_learn.google_cloud for how credentials are found).
 check_image() {
   uv run --frozen python "$(dirname "${BASH_SOURCE[0]}")/check_training_image.py" \
     --project "$project" --region "$region" --repository "$repository" \
@@ -88,13 +81,13 @@ checkpoint "ARTIFACT_REGISTRY" "PASS"
 
 checkpoint "CLOUD_BUILD" "building ${image_ref}"
 cd "$repository_root"
-gcloud builds submit . \
-  --project="$project" \
-  --region="$region" \
-  --quiet \
-  --service-account="projects/${project}/serviceAccounts/${service_account}" \
-  --config=feral-vision/deploy/cloudbuild.training-image.yaml \
-  --substitutions="_TRAINING_IMAGE=${image_ref},_CACHE_IMAGE=${cache_ref}"
+uv run --frozen python feral-vision/scripts/cloud/submit_cloud_build.py \
+  --project "$project" \
+  --region "$region" \
+  --config feral-vision/deploy/cloudbuild.training-image.yaml \
+  --service-account "$service_account" \
+  --substitution "_TRAINING_IMAGE=${image_ref}" \
+  --substitution "_CACHE_IMAGE=${cache_ref}" >&2
 checkpoint "CLOUD_BUILD" "PASS build, image check, and push completed"
 
 checkpoint "IMAGE_DIGEST" "resolving pushed digest"

@@ -10,10 +10,15 @@ appropriate route to the default internet gateway and allow the required
 Google API egress; traffic to Google APIs stays within Google's network even
 though that route is named the default internet gateway.
 
-Use `gcloud storage cp --recursive gs://<bucket>/<dataset-prefix>/payload/
-<mounted-ssd>/` (or a Cloud Storage client library) to stage the explicit
-dataset prefix. This is a Google-supported recursive-download mechanism; do
+Stage the explicit dataset prefix with the Cloud Storage client library's
+`transfer_manager.download_many_to_path`, as
+`sightkit_learn.data.stage_dataset_artifact` does. List only that prefix; do
 not enumerate image paths across bucket prefixes.
+
+Measured 2026-12-17 in a 4-CPU cloud session, 300 public JPEGs (134 MB):
+`gcloud storage cp` took about 11 s, the parallel Python download with 32
+threads about 3 s, and a one-at-a-time Python loop about 20 s. Use the
+parallel helper, never a sequential loop.
 
 The VM's attached user-managed service account needs least-privilege Cloud
 Storage IAM on the selected bucket/prefix. `roles/storage.objectViewer` is
@@ -27,7 +32,7 @@ Private Google Access reaches Google APIs such as Cloud Storage. It does not
 provide general public-internet access. Public Cloud NAT (or an external IP)
 is only needed when the VM must reach non-Google endpoints, for example Debian
 or PyPI package repositories. Therefore, a production training image should
-already contain `gcloud`/the relevant client library and DVC dependencies when
+already contain the Cloud Storage client library and DVC dependencies when
 the Cloud Job is intentionally internal-only; its Dataset staging then needs
 Private Google Access and service-account IAM, not Cloud NAT.
 

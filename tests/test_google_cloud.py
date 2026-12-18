@@ -114,6 +114,13 @@ def test_list_objects_uses_folder_prefix_and_one_page_limit() -> None:
     assert "maxResults=1" in http.requests[-1][0]
 
 
+def test_list_objects_passes_match_glob() -> None:
+    storage, http = storage_service(ok({"items": []}))
+
+    assert list_objects(storage, "gs://b/runs", match_glob="runs/**/r-1/**") == []
+    assert "matchGlob=runs%2F%2A%2A%2Fr-1%2F%2A%2A" in http.requests[-1][0]
+
+
 def test_download_prefix_keeps_relative_paths(tmp_path: Path) -> None:
     storage, _ = storage_service(
         ok({"items": [{"name": "p/"}, {"name": "p/images/1.jpg"}]}),

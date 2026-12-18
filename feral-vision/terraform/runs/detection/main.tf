@@ -115,8 +115,9 @@ resource "google_compute_instance" "trainer" {
     }
 
     precondition {
-      condition     = can(regex("^datasets/[A-Za-z0-9._/-]*[A-Za-z0-9._-]$", local.dataset_artifact_prefix))
-      error_message = "run_parameter dataset_artifact_prefix must be a datasets/ prefix without a gs:// URI or a trailing slash."
+      # New Artifacts use data/<data config name>/<version>; datasets/ is the earlier layout, still readable.
+      condition     = can(regex("^(data/[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*|datasets/[A-Za-z0-9._/-]*[A-Za-z0-9._-])$", local.dataset_artifact_prefix))
+      error_message = "run_parameter dataset_artifact_prefix must be data/<data config name>/<version> (or an earlier datasets/ prefix), without a gs:// URI or a trailing slash."
     }
 
     precondition {

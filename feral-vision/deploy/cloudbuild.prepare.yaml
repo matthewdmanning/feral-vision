@@ -19,7 +19,8 @@ substitutions:
   _MAX_EPOCHS: "50"
   _BATCH_SIZE: "16"
 
-# Pass the build identity at submit time: gcloud builds submit --service-account=...
+# Pass the build identity at submit time:
+#   feral-vision/scripts/cloud/submit_cloud_build.py --service-account=...
 
 options:
   logging: CLOUD_LOGGING_ONLY

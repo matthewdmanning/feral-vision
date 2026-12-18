@@ -11,7 +11,7 @@ Read `docs/agents/cloudops.md` sections "Canonical GPU training path" and
 
    | First red checkpoint | Layer | Look at |
    | --- | --- | --- |
-   | `LOCAL_TOOLING` | Operator host | Terraform, gcloud, Python on `PATH` |
+   | `LOCAL_TOOLING` | Operator host | Terraform and Python on `PATH` |
    | `REPOSITORY_CHECKS` | Repository drift | Duplicate Run Recipe, Dockerfile, entrypoint; DVC in startup |
    | `STATIC_TERRAFORM` | HCL | `fmt`, `validate`, startup template render |
    | `TERRAFORM_PLAN`, `PLAN_CHECKS` | HCL or inputs | Plan action, resource count, VM shape |

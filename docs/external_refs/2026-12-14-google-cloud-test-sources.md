@@ -39,7 +39,8 @@ Some third-party emulators exist. They are not official, so do not use them.
 
 - Unit tests: use `HttpMockSequence`.
 - Integration tests: use the live tests in section 4.
-- `gcloud builds submit` has no mock. Only a real build tests it.
+- `cloud/submit_cloud_build.py` is unit-tested with `HttpMockSequence`. Only a
+  real build tests the build itself.
 
 ## 3. Network checks without changes to the network
 
@@ -48,7 +49,7 @@ Source: the operator's checklist `tmp.gcs-connectivity-tests.md`.
 | Goal | Tool | Changes the network? | Status |
 | --- | --- | --- | --- |
 | Check the route and firewall path | Connectivity Tests through the `google-cloud-network-management` package (see below) | No. It simulates the path. `create` adds a test resource to the project. | Web search: [ReachabilityServiceClient](https://docs.cloud.google.com/python/docs/reference/networkmanagement/latest/google.cloud.network_management_v1.services.reachability_service.ReachabilityServiceClient), [ConnectivityTest](https://docs.cloud.google.com/python/docs/reference/networkmanagement/latest/google.cloud.network_management_v1.types.ConnectivityTest) |
-| Check one permission of one principal | IAM Policy Troubleshooter: `gcloud policy-intelligence troubleshoot-policy iam` | No. It evaluates the allow and deny policies. | Context7: [troubleshoot-policy iam](https://docs.cloud.google.com/sdk/gcloud/reference/policy-intelligence/troubleshoot-policy/iam) |
+| Check one permission of one principal | IAM Policy Troubleshooter: `create_service("policytroubleshooter", "v3").iam().troubleshoot(...)` | No. It evaluates the allow and deny policies. | Context7: [troubleshoot-policy iam](https://docs.cloud.google.com/sdk/gcloud/reference/policy-intelligence/troubleshoot-policy/iam); method from the bundled `policytroubleshooter` v3 discovery document |
 | Check that a live endpoint answers | Cloud Monitoring uptime checks (GET or TCP) | No | Unverified |
 | Check Terraform network changes | `terraform plan` with a read-only service account | No | Unverified. Operator only, never in CI |
 | Find dropped traffic | Queries on VPC Flow Logs and Firewall Logs | No | Unverified |
@@ -57,7 +58,7 @@ Connectivity Tests from Python (Web search, reference version 1.36.0 and
 later):
 
 - Use `ReachabilityServiceClient`, or `ReachabilityServiceAsyncClient`, in
-  `google.cloud.network_management_v1`. Do not use the `gcloud` CLI.
+  `google.cloud.network_management_v1`.
 - Connectivity Tests are long-running operations (LROs).
   `create_connectivity_test` and `rerun_connectivity_test` return an operation
   handle. Call `.result()` on it to get the `ConnectivityTest`. With the async

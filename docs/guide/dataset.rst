@@ -133,7 +133,7 @@ then runs these operations for exactly that root:
 
 This last snippet describes the script internals; use the complete operator
 command above. Registration does not download, preprocess, augment, synchronize
-an entire plain-data tree, publish the training manifest, or require ``gcloud``.
+an entire plain-data tree, or publish the training manifest.
 A failed upload remains a failed registration; the shell stops and reports
 DVC's error. It does not automatically retry or publish a success manifest.
 
@@ -248,7 +248,8 @@ Cloud publication: existing implementation
 Required substitutions are ``_ACQUISITION_IMAGE``, ``_DVC_IMAGE``,
 ``_TRAINING_DATA_BUCKET_URI``, ``_DATASET_ARTIFACT_PREFIX``, and
 ``_GCS_URI_PREFIX``. Supply reviewed digest-pinned images, an existing
-dataset-only bucket URI, a new reviewed Artifact prefix, and the URI
+dataset-only bucket URI, a new reviewed Artifact prefix of the form
+``data/<data config>/<version>``, and the URI
 scheme/separator from configuration. Image pinning is an operator requirement; the YAML
 does not enforce it. Verify the configured build service account before use.
 

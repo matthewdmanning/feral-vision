@@ -1,9 +1,9 @@
 """Claude Code SessionEnd and Antigravity Stop hook: log one summary line.
 
-POSTs one JSON entry per completed session/turn to the private log endpoint
-(fallback: ``.claude/session_log.jsonl``, gitignored) with the session id, end
-reason, branch, and counts parsed from the transcript (tool calls, tool errors,
-skills invoked). The weekly ``reflect`` task reads this file to find ways to
+Appends one JSON line per completed session/turn to
+``.claude/session_log.jsonl`` (gitignored) with the session id, end reason,
+branch, and counts parsed from the transcript (tool calls, tool errors, skills
+invoked). The weekly ``reflect`` task reads this file to find ways to
 improve the agent and its workflow.
 
 Never blocks: any failure exits 0. Standard library only.
@@ -16,7 +16,6 @@ import os
 import re
 import subprocess
 import sys
-import urllib.request
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -100,33 +99,6 @@ def branch(root: Path) -> str:
     return result.stdout.strip()
 
 
-def publish(entry: dict[str, object]) -> bool:
-    """POST the entry to the private log endpoint.
-
-    ``AGENT_LOG_URL`` is the function URL. In cloud sessions the network proxy
-    replaces the ``X-Log-Key`` header with the saved network secret, so the
-    placeholder is enough; local sessions set ``AGENT_LOG_KEY``.
-    Returns False on any failure so the caller can fall back to the local log.
-    """
-    url = os.environ.get("AGENT_LOG_URL")
-    if not url:
-        return False
-    request = urllib.request.Request(  # noqa: S310 - URL comes from our own env
-        url,
-        data=json.dumps(entry).encode(),
-        headers={
-            "Content-Type": "application/json",
-            "X-Log-Key": os.environ.get("AGENT_LOG_KEY", "proxy-replaces-this"),
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
-            return 200 <= response.status < 300
-    except (OSError, ValueError):
-        return False
-
-
 def main() -> int:
     """Parse a Claude SessionEnd or Antigravity Stop hook event and log summary."""
     event = json.load(sys.stdin)
@@ -161,11 +133,10 @@ def main() -> int:
 
     if transcript.is_file():
         entry.update(scan(transcript))
-    if not publish(entry):
-        log = root / LOG
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry) + "\n")
+    log = root / LOG
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry) + "\n")
     if is_antigravity:
         print("{}")
     return 0

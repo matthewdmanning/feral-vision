@@ -40,6 +40,11 @@ or other project code outside its library package.
 
 All agents must read the [glossary](../domain/glossary.md) for project-specific vocabulary.
 
+Every task belongs to one production workflow. Before any other reference,
+read [Production workflows](../domain/modules.md#production-workflows): it says
+which workflow the task is in, where that workflow runs, and its starting
+document.
+
 Read only the sections and linked documents required for the task you were
 instructed to perform. Follow an explicitly required reference before acting;
 otherwise, do not load unrelated guidance merely because it is listed here.
@@ -66,6 +71,15 @@ one.
 
 ## Cloud change discipline
 
+### Provision with Terraform
+
+Terraform provisions every new cloud resource: buckets, VMs, service
+accounts, Artifact Registry repositories, secrets, functions, log sinks, and
+the like. No agent, script, or Python client creates one. Route a new
+resource to [`terraform-engineer`](../../.claude/agents/terraform-engineer.md).
+Objects in a bucket and images in a registry are data, not resources; the
+Python clients and scripts move them.
+
 ### Mandatory Google Cloud skills
 
 Before planning, reviewing, implementing, or executing Google Cloud operations,
@@ -77,7 +91,7 @@ skills are not optional CLI helpers.
 | --- | --- |
 | All Google Cloud operations: establish the caller, execution environment, target, authentication, and authorization | [google-cloud-recipe-auth](../../.agents/skills/google-cloud-recipe-auth/SKILL.md) |
 | Cloud Storage bucket/object operations and configuration, including reads, transfers, access, lifecycle, and retention | `google-cloud-storage:google-cloud-storage-basics` |
-| Designing or creating a new Cloud Storage bucket, including through Terraform or a client library | [google-cloud-storage-bucket-architect](../../.agents/skills/google-cloud-storage-bucket-architect/SKILL.md) |
+| Designing or creating a new Cloud Storage bucket in Terraform | [google-cloud-storage-bucket-architect](../../.agents/skills/google-cloud-storage-bucket-architect/SKILL.md) |
 
 Resolve the Cloud Storage plugin skill by name from the session's available
 skills; do not hard-code a machine-specific plugin installation path. Bucket
@@ -98,7 +112,7 @@ establish the intended behavior and prerequisites.
 
 | Agent | Live access |
 | --- | --- |
-| [`google-cloud-engineer`](../../.claude/agents/google-cloud-engineer.md) | CLI and MCP tools for Google Cloud services. Writes follow the confirmation rules of Google's skills. |
+| [`google-cloud-engineer`](../../.claude/agents/google-cloud-engineer.md) | Python API clients and MCP tools for Google Cloud services. Writes follow the confirmation rules of Google's skills. |
 | [`terraform-engineer`](../../.claude/agents/terraform-engineer.md) | [`check_training_image.py`](../../feral-vision/scripts/cloud/check_training_image.py), before a new Docker image upload. See [Check for an existing image first](cloudops.md#check-for-an-existing-image-first). |
 
 Other agents route live cloud work to `google-cloud-engineer`.
@@ -107,6 +121,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 
 | If your task involves… | Reference | File contents |
 | --- | --- | --- |
+| choosing a workflow, or a new data source, dataset, training run, evaluation, or inference task | [Production workflows](../domain/modules.md#production-workflows) | Data versus Engine workflow, where each runs, and each workflow's starting document. |
 | project architecture or system integration | [Program flow](program-flow.md) | Data, model-sourcing, and cloud-training flows. Tool ownership: **DVC**. |
 | training code, training contracts, or deciding whether training code belongs in the release | [Training architecture](training.md) | Library training behavior versus concrete Hydra/Terraform choices; brownfield review constraints. |
 | inference, MLflow model reloading, or prediction input/output contracts | [Inference](inference.md) | Native MLflow loading, Hydra configuration, prepared inputs, and preserved model outputs. |
@@ -114,10 +129,11 @@ Other agents route live cloud work to `google-cloud-engineer`.
 | project code or authored documentation | [Coding standards](coding-standards.md) | Documentation and code-quality requirements. |
 | user-facing chat, summaries, or an operator command | [User interactions](user-interactions.md) | User-facing collaboration preferences, CLI ownership, and copy-pasteable command requirements. Tool ownership: **Scripts and source code**. |
 | Python tests, fixtures, or model examples | [Test writing and review](testing.md) | Pytest best practices, mocking scope, and test-data rules. |
+| a Cloud Storage path: where a raw source, Dataset version, model checkpoint, or run output goes | [Bucket layout](bucket-layout.md) | One folder rule named after Hydra config groups and files; earlier paths. |
 | data ingestion, dataset layout, or publication | [Data and ingestion](data.md) | Dataset layout, publication, lineage, and acquisition. Tool ownership: **DVC**. |
 | Hydra or model configuration | [Configuration](configuration.md) | Recipe and reproducibility requirements. Tool ownership: **Hydra**. |
 | locating a Hydra configuration concern | [Hydra configuration index](hydra.md) | Configuration README index by concern. Tool ownership: **Hydra**. |
-| Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |
+| a new cloud resource, or Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |
 | live Google Cloud checks or changes: Artifact Registry, Compute Engine, Cloud Storage, IAM, Cloud Logging | [`google-cloud-engineer` agent](../../.claude/agents/google-cloud-engineer.md) | Run reads; run writes under Google's skill confirmation rules. |
 | cloud identity, image builds, VMs, or cloud training | [Cloud Operations](cloudops.md) | Cloud-service credentials and operational entrypoints. Tool ownership: **Scripts and source code**. |
 | **a claim that the training image is or is not built, or a decision to build it** | [Check for an existing image first](cloudops.md#check-for-an-existing-image-first) | **Run `uv run --frozen python feral-vision/scripts/cloud/check_training_image.py` first.** |
