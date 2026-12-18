@@ -521,3 +521,23 @@ def test_model_builder_delegates_remote_architecture_to_selected_adapter(monkeyp
     assert model is expected_model
     get_adapter.assert_called_once_with("hf_hub")
     adapter.fetch.assert_called_once_with(cfg)
+
+
+def test_ultralytics_constructors_exist_in_installed_package():
+    """Use this function to catch an Ultralytics upgrade that renames or drops a constructor."""
+    from ultralytics.engine.model import Model
+
+    from sightkit_learn.models.sources import UltralyticsAdapter as adapter_module
+
+    missing = [
+        name
+        for name in adapter_module._CONSTRUCTORS
+        if not (
+            isinstance(cls := getattr(ultralytics, name, None), type)
+            and issubclass(cls, Model)
+        )
+    ]
+    assert not missing, (
+        f"Ultralytics {ultralytics.__version__} lacks constructors {missing}; "
+        "update _CONSTRUCTORS in UltralyticsAdapter.py"
+    )

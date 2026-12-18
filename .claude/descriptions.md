@@ -308,3 +308,7 @@ Use this function to verify training acquisition still returns the native module
 
 ## `test_ultralytics_inspection_reads_metadata_without_constructing_models` — tests/test_source_adapters.py
 Use this function to gather native constructor documentation without constructing a model.
+
+## `test_ultralytics_constructors_exist_in_installed_package` — tests/test_source_adapters.py
+
+Use this function to catch an Ultralytics upgrade that renames or drops a constructor.
