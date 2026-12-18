@@ -356,7 +356,7 @@ def test_hf_discovery_uses_provider_search_and_task_filters(monkeypatch):
     monkeypatch.setattr(huggingface_hub, "HfApi", constructor)
     candidates = list(
         HFAdapter().list_models(
-            query="vision", repository="provider", pipeline_tag="object-detection"
+            query="vision", repository="provider", cv_task="detection"
         )
     )
     assert candidates == [
@@ -364,6 +364,7 @@ def test_hf_discovery_uses_provider_search_and_task_filters(monkeypatch):
             "model_id": "provider/vision-model",
             "architecture_location": "https://huggingface.co/provider/vision-model",
             "pipeline_tag": "object-detection",
+            "cv_task": ["detection"],
         }
     ]
     api.list_models.assert_called_once_with(

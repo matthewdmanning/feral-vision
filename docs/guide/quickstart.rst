@@ -62,12 +62,22 @@ five prep tools: ``list_adapters``, ``list_models``, ``inspect_model``,
 ``filter_values``, the valid values of filters with a fixed set. Use
 ``list_models(source=..., query=..., filters=...)`` for both discovery and
 search. ``query`` searches model names; ``filters`` matches returned fields
-exactly, before pagination. All providers accept ``model_id`` and
-``architecture_location`` filters. Hugging Face also accepts ``pipeline_tag``
-(``image-classification``, ``object-detection``, ``image-segmentation`` or
-``keypoint-detection``, the Hub tags that map to project tasks); Ultralytics
-also accepts ``kind`` (``architecture`` or ``checkpoint``). Unsupported filter
-fields and values are errors that list the valid ones. Follow ``next_offset``
+exactly, before pagination. All providers accept ``model_id``,
+``architecture_location`` and ``cv_task`` filters. ``cv_task`` takes a project
+task (``classification``, ``detection``, ``seg_instance``, ``seg_semantic`` or
+``pose``) and matches each candidate's ``cv_task`` list, which is empty when the
+task is unknown:
+
+* Hugging Face searches the Hub tag for that task (``keypoint-detection`` for
+  pose). Both segmentation tasks share ``image-segmentation``, so a Hub
+  candidate reports both.
+* Ultralytics reads the task from the same architecture YAML that
+  ``inspect_model`` uses, without network access.
+* Torch Hub knows tasks only for ``pytorch/vision``, from the installed
+  TorchVision; other repositories report none.
+
+Ultralytics also accepts ``kind`` (``architecture`` or ``checkpoint``).
+Unsupported filter fields and values are errors that list the valid ones. Follow ``next_offset``
 using ``offset`` to retrieve more results; ``limit`` defaults to 100 and
 accepts 1–1000.
 
@@ -80,7 +90,7 @@ Examples of MCP arguments:
 * Ultralytics: ``source="ultralytics"``, ``query="yolo11"``,
   ``filters={"kind": "checkpoint"}``.
 * Hugging Face: ``source="hf_hub"``, ``query="detr"``,
-  ``filters={"pipeline_tag": "object-detection"}``.
+  ``filters={"cv_task": "detection"}``.
   ``repository`` optionally filters the author.
 * Torch Hub: ``source="torch_hub"``,
   ``repository="pytorch/vision:v0.20.1"``, ``query="resnet"``.

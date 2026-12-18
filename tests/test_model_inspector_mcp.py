@@ -192,7 +192,13 @@ server["mcp"].run()
         assert unsupported.is_error
         assert "unsupported ultralytics filters" in unsupported.content[0].text
         for source, filters, repository in [
-            ("hf_hub", {"pipeline_tag": "image-classification"}, None),
+            ("hf_hub", {"cv_task": "classification"}, None),
+            ("ultralytics", {"cv_task": "pose"}, None),
+            (
+                "torch_hub",
+                {"cv_task": "classification"},
+                "pytorch/vision:v0.20.1",
+            ),
             (
                 "torch_hub",
                 {"architecture_location": "resnet18"},
@@ -214,10 +220,14 @@ server["mcp"].run()
             rows = json.loads(result.content[0].text)["models"]
             assert rows
             assert all(
-                all(row[key] == value for key, value in filters.items()) for row in rows
+                all(
+                    value in row[key] if key == "cv_task" else row[key] == value
+                    for key, value in filters.items()
+                )
+                for row in rows
             )
         for source, filters in [
-            ("hf_hub", {"pipeline_tag": "pose-estimation"}),
+            ("hf_hub", {"cv_task": "keypoints"}),
             ("ultralytics", {"kind": "weights"}),
         ]:
             invalid = await session.call_tool(

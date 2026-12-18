@@ -145,6 +145,11 @@ def _resolve_adapter(source: str):
     raise ToolError(f"no SourceAdapter subclass found in {path}")
 
 
+def _matches(field, value: str) -> bool:
+    """Use this function to match a filter against a candidate field that may hold a list."""
+    return value in field if isinstance(field, list) else field == value
+
+
 def _close_names(name: str, saved: list[str], limit: int = 5) -> list[str]:
     """Use this function to rank saved registry names that nearly match a requested name.
 
@@ -279,9 +284,10 @@ def list_models(
         Required Torch Hub owner/repo[:ref], or Hugging Face author filter.
     filters : dict[str, str], optional
         Exact-match fields reported by list_adapters. All providers support
-        model_id and architecture_location; HF adds pipeline_tag and Ultralytics
-        adds kind (architecture or checkpoint). list_adapters reports the valid
-        values of fixed filters, and others are rejected. Filtering precedes
+        model_id, architecture_location and cv_task (a project task, matched
+        against each candidate's cv_task list); Ultralytics adds kind
+        (architecture or checkpoint). list_adapters reports the valid values of
+        fixed filters, and others are rejected. Filtering precedes
         pagination.
     limit, offset : int
         Page size (1–1000) and zero-based offset. Follow next_offset for more.
@@ -309,12 +315,12 @@ def list_models(
         candidates = adapter.list_models(
             query=query,
             repository=repository,
-            pipeline_tag=filters.get("pipeline_tag"),
+            cv_task=filters.get("cv_task"),
         )
         candidates = (
             row
             for row in candidates
-            if all(row.get(key) == value for key, value in filters.items())
+            if all(_matches(row.get(key), value) for key, value in filters.items())
         )
         rows = list(islice(candidates, offset, offset + limit + 1))
     except Exception as exc:

@@ -19,15 +19,17 @@ from sightkit_learn.utils import get_logger
 SOURCE_KEY = "hf_hub"
 log = get_logger(__name__)
 
-# Hub pipeline tags with a project task, from huggingface.js
+# Hub pipeline tag to query for each project task, from huggingface.js
 # packages/tasks/src/pipelines.ts. Pose estimation is a keypoint-detection
-# subtask there, so keypoint-detection is the tag that Hub models carry.
-_PIPELINE_TAGS = (
-    "image-classification",
-    "object-detection",
-    "image-segmentation",
-    "keypoint-detection",
-)
+# subtask there, so keypoint-detection is the tag that Hub models carry. Both
+# segmentation tasks share image-segmentation, so Hub search cannot tell them apart.
+_TASK_TO_TAG: dict[CVTask, str] = {
+    CVTask.CLASSIFICATION: "image-classification",
+    CVTask.DETECTION: "object-detection",
+    CVTask.POSE: "keypoint-detection",
+    CVTask.SEG_SEMANTIC: "image-segmentation",
+    CVTask.SEG_INSTANCE: "image-segmentation",
+}
 
 _TAG_TO_OUTPUTS: dict[str, list[CVTask]] = {
     "image-classification": [CVTask.CLASSIFICATION],
@@ -44,27 +46,28 @@ _TAG_TO_OUTPUTS: dict[str, list[CVTask]] = {
 class HFAdapter(SourceAdapter):
     """Inspect Hub metadata and load the Hydra-selected Transformers task head."""
 
-    discovery_filters = SourceAdapter.discovery_filters | {"pipeline_tag"}
-    filter_values = {"pipeline_tag": _PIPELINE_TAGS}
-
     def default_location(self, model_id: str) -> str:
         """Use this function to point architecture.location at the model's Hub page."""
         return f"https://huggingface.co/{model_id}"
 
-    def list_models(self, *, query=None, repository=None, pipeline_tag=None):
+    def list_models(self, *, query=None, repository=None, cv_task=None):
         """Use this function to discover Hugging Face repositories without downloading model weights."""
         from huggingface_hub import HfApi
 
         for model in HfApi().list_models(
             search=query,
             author=repository,
-            pipeline_tag=pipeline_tag,
+            pipeline_tag=_TASK_TO_TAG[CVTask(cv_task)] if cv_task else None,
             sort="downloads",
         ):
             yield {
                 "model_id": model.id,
                 "architecture_location": f"https://huggingface.co/{model.id}",
                 "pipeline_tag": model.pipeline_tag,
+                "cv_task": [
+                    task.value
+                    for task in _TAG_TO_OUTPUTS.get(model.pipeline_tag or "", [])
+                ],
             }
 
     def fetch(self, cfg: DictConfig, *, task: str | None = None) -> nn.Module:

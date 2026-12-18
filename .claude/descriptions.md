@@ -20,6 +20,18 @@ Use this function to point architecture.location at the model's Hub page.
 
 Use this function to pick the Ultralytics constructor from the model filename.
 
+## `_matches` — mcp/server/main.py
+
+Use this function to match a filter against a candidate field that may hold a list.
+
+## `_architecture_task` — src/sightkit_learn/models/sources/UltralyticsAdapter.py
+
+Use this function to find a catalogue entry's architecture YAML and the task it declares.
+
+## `_vision_task` — src/sightkit_learn/models/sources/TorchHubAdapter.py
+
+Use this function to read an entrypoint's project task from installed TorchVision model groups.
+
 ## `_close_names` — mcp/server/main.py
 
 Use this function to rank saved registry names that nearly match a requested name.

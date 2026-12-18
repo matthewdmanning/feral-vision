@@ -35,6 +35,18 @@ def _prepare_repository(repository: str):
     return None
 
 
+def _vision_task(vision, entrypoint: str) -> CVTask | None:
+    """Use this function to read an entrypoint's project task from installed TorchVision model groups."""
+    for module, task in [
+        (vision.models, CVTask.CLASSIFICATION),
+        (vision.models.detection, CVTask.DETECTION),
+        (vision.models.segmentation, CVTask.SEG_SEMANTIC),
+    ]:
+        if entrypoint in vision.models.list_models(module=module):
+            return CVTask.SEG_INSTANCE if entrypoint.startswith("maskrcnn") else task
+    return None
+
+
 def _hub_metadata(repository: str) -> tuple[dict, str]:
     """Use this function to read published Hub entrypoint declarations without executing repository code."""
     repo, _, ref = repository.partition(":")
@@ -79,20 +91,23 @@ def _hub_metadata(repository: str) -> tuple[dict, str]:
 class TorchHubAdapter(SourceAdapter):
     """Load the configured Hub entrypoint with Hydra-selected native options."""
 
-    def list_models(self, *, query=None, repository=None, pipeline_tag=None):
+    def list_models(self, *, query=None, repository=None, cv_task=None):
         """Use this function to discover entrypoints in an explicitly supplied Torch Hub repository."""
         if not repository:
             raise ValueError(
                 "torch_hub discovery requires repository='owner/repo[:ref]'; Hub has no global repository catalogue"
             )
-        if pipeline_tag:
-            raise ValueError(
-                "torch_hub has no pipeline_tag filter; use query to filter entrypoint names"
-            )
         entries, _ = _hub_metadata(repository)
+        # Only pytorch/vision has an installed source of task information.
+        vision = _prepare_repository(repository)
         for name in sorted(entries):
             if not query or query.casefold() in name.casefold():
-                yield {"model_id": repository, "architecture_location": name}
+                task = _vision_task(vision, name) if vision is not None else None
+                yield {
+                    "model_id": repository,
+                    "architecture_location": name,
+                    "cv_task": [task.value] if task else [],
+                }
 
     def fetch(self, cfg: DictConfig) -> nn.Module:
         """Delegate configured model construction to the upstream Hub implementation."""
@@ -140,18 +155,9 @@ class TorchHubAdapter(SourceAdapter):
             metadata["documentation_version"] = vision.__version__
             metadata["documentation"] = inspect.getdoc(builder)
             metadata["declaration"] = str(inspect.signature(builder))
-            for module, task in [
-                (vision.models, CVTask.CLASSIFICATION),
-                (vision.models.detection, CVTask.DETECTION),
-                (vision.models.segmentation, CVTask.SEG_SEMANTIC),
-            ]:
-                if entrypoint in vision.models.list_models(module=module):
-                    properties.model_outputs = [
-                        CVTask.SEG_INSTANCE
-                        if entrypoint.startswith("maskrcnn")
-                        else task
-                    ]
-                    break
+            task = _vision_task(vision, entrypoint)
+            if task is not None:
+                properties.model_outputs = [task]
             try:
                 variants = vision.models.get_model_weights(entrypoint)
             except ValueError:
