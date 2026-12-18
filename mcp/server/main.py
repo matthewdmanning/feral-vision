@@ -15,6 +15,7 @@ stream. Tools run on worker threads, so do not swap ``sys.stdout`` per call.
 from __future__ import annotations
 
 import ast
+import difflib
 import importlib.util
 import json
 import os
@@ -142,6 +143,40 @@ def _resolve_adapter(source: str):
         except Exception:
             continue
     raise ToolError(f"no SourceAdapter subclass found in {path}")
+
+
+def _close_names(name: str, saved: list[str], limit: int = 5) -> list[str]:
+    """Use this function to rank saved registry names that nearly match a requested name.
+
+    Parameters
+    ----------
+    name : str
+        Requested name that is not in the registry.
+    saved : list[str]
+        Names saved in the registry.
+    limit : int
+        Most suggestions to return.
+
+    Returns
+    -------
+    list[str]
+        Case-insensitive matches first, then names containing or contained in the
+        request, then spelling matches, best first.
+    """
+    wanted = name.casefold()
+    folded = {entry: entry.casefold() for entry in saved}
+    same_case = [entry for entry, key in folded.items() if key == wanted]
+    partial = [
+        entry
+        for entry, key in folded.items()
+        if entry not in same_case and wanted and (wanted in key or key in wanted)
+    ]
+    spelling = difflib.get_close_matches(
+        wanted, list(folded.values()), n=limit, cutoff=0.6
+    )
+    by_key = {key: entry for entry, key in folded.items()}
+    ranked = same_case + partial + [by_key[key] for key in spelling]
+    return list(dict.fromkeys(ranked))[:limit]
 
 
 def _build_cfg(
@@ -452,7 +487,10 @@ def save_model(
 def get_model(
     name: Annotated[
         str,
-        Field(description="Saved registry name; an unknown name lists saved names."),
+        Field(
+            description="Exact saved registry name. An unknown name returns the "
+            "closest saved names to confirm; call again with the exact one."
+        ),
     ],
 ) -> str:
     """Use this function to retrieve offline model information and Hydra YAML without provider access.
@@ -460,7 +498,9 @@ def get_model(
     Parameters
     ----------
     name : str
-        Name previously saved in the prep registry.
+        Name previously saved in the prep registry. Only an exact name returns
+        data; a near miss returns the closest saved names so the intended model
+        can be confirmed before calling again with its exact name.
     """
     from omegaconf import OmegaConf
     from sightkit_learn.models.offline_registry import load_model_definition
@@ -472,8 +512,16 @@ def get_model(
         saved = sorted(json.loads(registry.read_text(encoding="utf-8")))
         if name in saved:
             raise ToolError(f"could not read model {name!r}: {exc}") from exc
+        close = _close_names(name, saved)
+        if close:
+            raise ToolError(
+                f"no saved model {name!r}. Closest saved names: {', '.join(close)}. "
+                "Confirm which one is meant, then call get_model with that exact name."
+            ) from exc
+        shown = ", ".join(saved[:50]) or "none"
+        more = f" and {len(saved) - 50} more" if len(saved) > 50 else ""
         raise ToolError(
-            f"no saved model {name!r}; saved: {', '.join(saved) or 'none'}"
+            f"no saved model {name!r} and no close match; saved: {shown}{more}"
         ) from exc
     except (ValueError, OSError) as exc:
         raise ToolError(f"could not read model {name!r}: {exc}") from exc

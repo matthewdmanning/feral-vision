@@ -20,6 +20,10 @@ Use this function to point architecture.location at the model's Hub page.
 
 Use this function to pick the Ultralytics constructor from the model filename.
 
+## `_close_names` — mcp/server/main.py
+
+Use this function to rank saved registry names that nearly match a requested name.
+
 ## `_resolve_adapter` — mcp/server/main.py
 
 Use this function to load and instantiate the SourceAdapter subclass for a given source key.

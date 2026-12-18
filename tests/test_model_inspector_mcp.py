@@ -242,6 +242,16 @@ server["mcp"].run()
         unknown = await session.call_tool("get_model", {"name": "absent"})
         assert unknown.is_error
         assert "hf_hub-example" in unknown.content[0].text
+        for near_miss, expected in [
+            ("Ultralytics-Example", "ultralytics-example"),
+            ("ultralytics", "ultralytics-example"),
+            ("torch_hub-exmaple", "torch_hub-example"),
+        ]:
+            fuzzy = await session.call_tool("get_model", {"name": near_miss})
+            assert fuzzy.is_error
+            text = fuzzy.content[0].text
+            assert f"Closest saved names: {expected}" in text
+            assert "call get_model with that exact name" in text
         refused = await session.call_tool(
             "inspect_model", {"source": "ultralytics", "model_id": "absent.pt"}
         )
