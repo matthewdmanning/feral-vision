@@ -5,7 +5,7 @@
 The model-inspector MCP tools gather provider information and save it to
 ``models/registry/model_registry.json``. ``inspect_model`` uses the selected
 source adapter; ``list_models`` discovers provider model identifiers and native
-construction locations; ``save_model`` preserves configuration, task outputs and
+construction locations; ``save_model`` preserves configuration, ``cv_task`` and
 provider metadata; ``get_model`` retrieves the offline entry and Hydra YAML,
 or, for an ``nn.Module`` marked ``@register("name")`` in ``src``, a ``local``
 configuration read from the code without importing it.

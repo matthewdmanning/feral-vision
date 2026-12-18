@@ -15,7 +15,7 @@ from sightkit_learn.models.ModelProperties import ModelProperties
 from sightkit_learn.tasks import CVTask
 
 
-def model_definition(config: dict, model_outputs: list[str], metadata: dict) -> dict:
+def model_definition(config: dict, cv_task: list[str], metadata: dict) -> dict:
     """Use this function to validate gathered information before saving a prep definition."""
     cfg = OmegaConf.merge(OmegaConf.structured(ModelConfig), config)
     resolved = cast(
@@ -30,7 +30,7 @@ def model_definition(config: dict, model_outputs: list[str], metadata: dict) -> 
             raise ValueError(f"architecture.{field} must be a nonempty string")
     return {
         "config": resolved,
-        "model_outputs": [CVTask(task).value for task in model_outputs],
+        "cv_task": [CVTask(task).value for task in cv_task],
         "metadata": metadata,
     }
 
@@ -69,19 +69,19 @@ def load_model_definition(
     """Use this function to recover prep information and its Hydra configuration without a provider call."""
     registry = json.loads(path.read_text(encoding="utf-8"))
     entry = registry[name]
-    # Existing entries kept provider metadata beside config and model_outputs.
+    # Entries saved before the cv_task rename name the field model_outputs, and
+    # the oldest kept provider metadata beside config and that field.
+    tasks = entry.get("cv_task", entry.get("model_outputs", []))
     metadata = entry.get(
         "metadata",
         {
             key: value
             for key, value in entry.items()
-            if key not in {"config", "model_outputs"}
+            if key not in {"config", "cv_task", "model_outputs"}
         },
     )
     return (
         OmegaConf.create(entry["config"]),
-        ModelProperties(
-            model_outputs=[CVTask(task) for task in entry["model_outputs"]]
-        ),
+        ModelProperties(cv_task=[CVTask(task) for task in tasks]),
         metadata,
     )

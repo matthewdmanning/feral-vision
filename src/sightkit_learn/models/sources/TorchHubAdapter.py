@@ -157,7 +157,7 @@ class TorchHubAdapter(SourceAdapter):
             metadata["declaration"] = str(inspect.signature(builder))
             task = _vision_task(vision, entrypoint)
             if task is not None:
-                properties.model_outputs = [task]
+                properties.cv_task = [task]
             try:
                 variants = vision.models.get_model_weights(entrypoint)
             except ValueError:

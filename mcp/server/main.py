@@ -150,16 +150,42 @@ def _matches(field, value: str) -> bool:
     return value in field if isinstance(field, list) else field == value
 
 
-def _register_name(decorator: ast.expr) -> str | None:
-    """Use this function to read the model name from an ``@register("name")`` decorator node."""
+def _register_call(decorator: ast.expr) -> tuple[str, list[str] | None] | None:
+    """Use this function to read the name and cv_task from an ``@register("name", task=...)`` decorator node.
+
+    Returns
+    -------
+    tuple[str, list[str] | None] or None
+        The registered name and its task values (None when ``task`` is not a
+        literal string or list of strings), or None when the node is not a
+        ``register`` call with a literal name.
+    """
     if not (isinstance(decorator, ast.Call) and decorator.args):
         return None
     func = decorator.func
     called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
     first = decorator.args[0]
-    if called == "register" and isinstance(first, ast.Constant):
-        return first.value if isinstance(first.value, str) else None
-    return None
+    if not (
+        called == "register"
+        and isinstance(first, ast.Constant)
+        and isinstance(first.value, str)
+    ):
+        return None
+    task = decorator.args[1] if len(decorator.args) > 1 else None
+    task = next(
+        (keyword.value for keyword in decorator.keywords if keyword.arg == "task"),
+        task,
+    )
+    if task is None:
+        return first.value, []
+    try:
+        value = ast.literal_eval(task)
+    except ValueError:
+        return first.value, None
+    values = [value] if isinstance(value, str) else value
+    if isinstance(values, (list, tuple)) and all(isinstance(v, str) for v in values):
+        return first.value, list(values)
+    return first.value, None
 
 
 def _local_models() -> dict[str, dict]:
@@ -185,10 +211,11 @@ def _local_models() -> dict[str, dict]:
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
                 continue
-            names = [_register_name(item) for item in node.decorator_list]
-            name = next((item for item in names if item), None)
-            if name is None:
+            calls = [_register_call(item) for item in node.decorator_list]
+            call = next((item for item in calls if item), None)
+            if call is None:
                 continue
+            name, tasks = call
             methods = {
                 item.name: item
                 for item in node.body
@@ -201,6 +228,7 @@ def _local_models() -> dict[str, dict]:
                 "documentation": ast.get_docstring(node),
                 "declaration": f"({ast.unparse(init.args)})" if init else None,
                 "from_config": "from_config" in methods,
+                "cv_task": tasks,
                 "hydra_configs": [],
             }
     locations = {entry["location"]: entry for entry in models.values()}
@@ -472,7 +500,7 @@ def inspect_model(
     Returns
     -------
     str
-        JSON containing ``config``, ``model_outputs``, ``metadata`` and ``missing``.
+        JSON containing ``config``, ``cv_task``, ``metadata`` and ``missing``.
         An empty outputs list is unknown, not an assertion of task support.
     """
     adapter = _resolve_adapter(source)
@@ -496,12 +524,12 @@ def inspect_model(
     return json.dumps(
         {
             "config": OmegaConf.to_container(cfg, resolve=True),
-            "model_outputs": [t.value for t in props.model_outputs],
+            "cv_task": [t.value for t in props.cv_task],
             "metadata": metadata,
             "missing": []
-            if props.model_outputs
+            if props.cv_task
             else [
-                "model_outputs: task is unknown or has no CVTask mapping; see provider metadata"
+                "cv_task: task is unknown or has no CVTask mapping; see provider metadata"
             ],
         },
         indent=2,
@@ -519,8 +547,9 @@ def save_model(
         ),
     ],
     config: Annotated[dict, Field(description="config returned by inspect_model.")],
-    model_outputs: Annotated[
-        list[CVTask], Field(description="model_outputs returned by inspect_model.")
+    cv_task: Annotated[
+        list[CVTask],
+        Field(description="cv_task returned by inspect_model or get_model."),
     ],
     metadata: Annotated[dict, Field(description="metadata returned by inspect_model.")],
     overwrite: Annotated[
@@ -535,7 +564,7 @@ def save_model(
         Local registry name, including a variant when applicable.
     config, metadata : dict
         Configuration and provider metadata returned by inspect_model.
-    model_outputs : list[str]
+    cv_task : list[str]
         Established CVTask values returned by inspection.
     overwrite : bool
         Explicitly replace an existing entry. Defaults to False.
@@ -549,7 +578,7 @@ def save_model(
             name,
             {
                 "config": config,
-                "model_outputs": [CVTask(task).value for task in model_outputs],
+                "cv_task": [CVTask(task).value for task in cv_task],
                 "metadata": metadata,
             },
             overwrite=overwrite,
@@ -587,8 +616,8 @@ def get_model(
     -------
     str
         JSON with ``name``, ``origin`` (``registry`` or ``local``), ``config``,
-        ``model_outputs``, ``metadata`` and ``yaml``. A local model's outputs are
-        empty because code does not declare its task.
+        ``cv_task``, ``metadata`` and ``yaml``. A local model's ``cv_task``
+        comes from the ``task`` argument of its ``@register`` decorator.
     """
     from omegaconf import OmegaConf
     from sightkit_learn.models.offline_registry import (
@@ -615,7 +644,7 @@ def get_model(
                 "name": name,
                 "origin": "registry",
                 "config": OmegaConf.to_container(cfg, resolve=True),
-                "model_outputs": [task.value for task in props.model_outputs],
+                "cv_task": [task.value for task in props.cv_task],
                 "metadata": metadata,
                 "yaml": OmegaConf.to_yaml(cfg),
             },
@@ -623,7 +652,13 @@ def get_model(
         )
     local = _local_models()
     if name in local:
-        metadata = local[name]
+        metadata = dict(local[name])
+        tasks = metadata.pop("cv_task")
+        if tasks is None:
+            raise ToolError(
+                f"model {name!r} has a @register task that is not a literal string "
+                'or list of strings; write it as task="detection" or a list'
+            )
         config = {
             "architecture": {
                 "source": "local",
@@ -634,7 +669,7 @@ def get_model(
             "weights": None,
         }
         try:
-            entry = model_definition(config, [], metadata)
+            entry = model_definition(config, tasks, metadata)
         except (ValueError, TypeError) as exc:
             raise ToolError(f"could not describe model {name!r}: {exc}") from exc
         return json.dumps(
@@ -642,12 +677,12 @@ def get_model(
                 "name": name,
                 "origin": "local",
                 "config": entry["config"],
-                "model_outputs": [],
+                "cv_task": entry["cv_task"],
                 "metadata": metadata,
                 "yaml": OmegaConf.to_yaml(OmegaConf.create(entry["config"])),
-                "missing": [
-                    "model_outputs: in-repository code does not declare a task"
-                ],
+                "missing": []
+                if entry["cv_task"]
+                else ["cv_task: add task=... to the model's @register decorator"],
             },
             indent=2,
         )

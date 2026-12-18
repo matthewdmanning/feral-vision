@@ -213,6 +213,4 @@ class UltralyticsAdapter(SourceAdapter):
             "documentation": inspect.getdoc(getattr(ultralytics, class_name).__init__),
             "available_weights": sorted(checkpoints & GITHUB_ASSETS_NAMES),
         }
-        return ModelProperties(
-            model_outputs=_TASK_TO_OUTPUTS.get(task or "", [])
-        ), metadata
+        return ModelProperties(cv_task=_TASK_TO_OUTPUTS.get(task or "", [])), metadata

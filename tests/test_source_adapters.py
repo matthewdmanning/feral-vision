@@ -113,7 +113,7 @@ def test_hf_adapter_maps_hub_metadata_to_project_tasks(
     properties, metadata = HFAdapter().inspect(_make_cfg("hf_hub", "test/vision-model"))
 
     model_info.assert_called_once_with("test/vision-model")
-    assert properties.model_outputs == expected_outputs
+    assert properties.cv_task == expected_outputs
     assert metadata == {
         "pipeline_tag": pipeline_tag,
         "config": {"model_type": "test-architecture"},
@@ -191,7 +191,7 @@ def test_hf_inspection_reads_class_information_without_fetching_weights(
     download = create_autospec(hub.hf_hub_download, return_value=str(config_path))
     monkeypatch.setattr(hub, "hf_hub_download", download)
     props, metadata = HFAdapter().inspect(_make_cfg("hf_hub", "test/classifier"))
-    assert props.model_outputs == [CVTask.CLASSIFICATION]
+    assert props.cv_task == [CVTask.CLASSIFICATION]
     assert metadata["config"] == {"num_labels": 2, "id2label": {"0": "cat", "1": "dog"}}
     assert metadata["available_weights"] == ["model.safetensors", "pytorch_model.bin"]
     download.assert_called_once_with(
@@ -404,7 +404,7 @@ def test_ultralytics_architecture_inspection_reports_weight_options_without_inve
     props, metadata = UltralyticsAdapter().inspect(
         _make_cfg("ultralytics", "cfg/models/11/yolo11.yaml")
     )
-    assert props.model_outputs == [CVTask.DETECTION]
+    assert props.cv_task == [CVTask.DETECTION]
     assert metadata["names"] is None
     assert metadata["nc"] == 80
     assert metadata["available_weights"] == sorted(
@@ -426,7 +426,7 @@ def test_torch_hub_inspection_reports_torchvision_weight_options(
     cfg = _make_cfg("torch_hub", "pytorch/vision:v0.20.1")
     cfg.architecture.location = "resnet18"
     props, metadata = TorchHubAdapter().inspect(cfg)
-    assert props.model_outputs == [CVTask.CLASSIFICATION]
+    assert props.cv_task == [CVTask.CLASSIFICATION]
     assert metadata["available_weights"] == [
         {"id": weight.name, "location": weight.url}
         for weight in torchvision.models.ResNet18_Weights
@@ -478,7 +478,7 @@ def test_ultralytics_inspection_reads_metadata_without_constructing_models(
     cfg.architecture.location = "ultralytics." + class_name
     props, metadata = UltralyticsAdapter().inspect(cfg)
     constructor.assert_not_called()
-    assert props.model_outputs == [expected_output]
+    assert props.cv_task == [expected_output]
     assert metadata["architecture_location"] == cfg.architecture.location
     assert metadata["names"] is None
 

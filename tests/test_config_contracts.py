@@ -179,6 +179,7 @@ def test_model_variant_has_a_resolvable_source_location_and_schema(
     assert architecture.id
     assert architecture.location
     assert "model_outputs" not in cfg.model
+    assert "cv_task" not in cfg.model
     assert _resolve_dotted_name(architecture.location) is not None
     if architecture.source != "local":
         assert get_adapter(architecture.source)

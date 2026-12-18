@@ -20,12 +20,27 @@ _OFFLINE_REGISTRY_PATH = (
     Path(tempfile.gettempdir()) / "feral-vision-mlflow-registry.json"
 )
 _CONFIG_TAG = "feral_vision.model_config"
-_OUTPUTS_TAG = "feral_vision.model_outputs"
+_TASK_TAG = "feral_vision.cv_task"
+# Tag written before the cv_task rename; still read for existing models.
+_LEGACY_TASK_TAG = "feral_vision.model_outputs"
 _METADATA_TAG = "feral_vision.model_metadata"
 
 
-def register(name: str):
-    """Mark an in-repository ``nn.Module`` as constructible from its config."""
+def register(name: str, task: str | list[str] | tuple[str, ...] | None = None):
+    """Mark an in-repository ``nn.Module`` as constructible from its config.
+
+    Parameters
+    ----------
+    name : str
+        Model name that the model inspector's ``get_model`` answers to.
+    task : str or list[str], optional
+        The model's ``cv_task`` values (``CVTask`` values such as
+        ``"classification"``). The model inspector reads them from the code, so
+        give literal strings. Invalid values fail when the module is imported.
+    """
+    tasks = [task] if isinstance(task, str) else list(task or [])
+    for value in tasks:
+        CVTask(value)
 
     def decorator(cls: type) -> type:
         return cls
@@ -48,7 +63,7 @@ def _entry(
 ) -> dict[str, Any]:
     return {
         "config": OmegaConf.to_container(cfg, resolve=True),
-        "model_outputs": [task.value for task in properties.model_outputs],
+        "cv_task": [task.value for task in properties.cv_task],
         "metadata": metadata or {},
     }
 
@@ -66,7 +81,7 @@ def _store_in_mlflow(name: str, entry: dict[str, Any]) -> None:
     client = _mlflow_client()
     tags = {
         _CONFIG_TAG: json.dumps(entry["config"], sort_keys=True),
-        _OUTPUTS_TAG: json.dumps(entry["model_outputs"]),
+        _TASK_TAG: json.dumps(entry["cv_task"]),
         _METADATA_TAG: json.dumps(entry["metadata"], sort_keys=True),
     }
     try:
@@ -103,11 +118,12 @@ def _store_or_journal(name: str, entry: dict[str, Any]) -> None:
 def _entry_from_mlflow(name: str) -> dict[str, Any]:
     registered_model = _mlflow_client().get_registered_model(name)
     tags = dict(registered_model.tags)
-    if _CONFIG_TAG not in tags or _OUTPUTS_TAG not in tags:
+    task_tag = _TASK_TAG if _TASK_TAG in tags else _LEGACY_TASK_TAG
+    if _CONFIG_TAG not in tags or task_tag not in tags:
         raise KeyError(f"model {name!r} has no Feral Vision definition metadata")
     return {
         "config": json.loads(tags[_CONFIG_TAG]),
-        "model_outputs": json.loads(tags[_OUTPUTS_TAG]),
+        "cv_task": json.loads(tags[task_tag]),
         "metadata": json.loads(tags.get(_METADATA_TAG, "{}")),
     }
 
@@ -167,7 +183,10 @@ def load_model_registry(name: str) -> ModelProperties:
     """Read registered model outputs from MLflow or the offline journal."""
     entry = _load_entry(name)
     return ModelProperties(
-        model_outputs=[CVTask(task) for task in entry.get("model_outputs", [])]
+        cv_task=[
+            CVTask(task)
+            for task in entry.get("cv_task", entry.get("model_outputs", []))
+        ]
     )
 
 

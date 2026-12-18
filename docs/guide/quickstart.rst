@@ -82,7 +82,7 @@ using ``offset`` to retrieve more results; ``limit`` defaults to 100 and
 accepts 1–1000.
 
 Each tool argument carries its description, and fixed choices (``source``,
-``limit``, ``offset`` and ``save_model``'s ``model_outputs``) are part of the
+``limit``, ``offset`` and ``save_model``'s ``cv_task``) are part of the
 tool schema, so invalid values are rejected before the tool runs.
 
 Examples of MCP arguments:
@@ -114,13 +114,13 @@ weights, downloading repository archives or executing their code:
   without calling a model builder. Generic Hub entrypoints may have unknown
   task or weight information; declarations and documentation remain available.
 
-``inspect_model`` returns ``config``, ``model_outputs``, ``metadata`` and
-``missing``. Unknown or unmapped tasks retain an empty ``model_outputs`` list.
+``inspect_model`` returns ``config``, ``cv_task``, ``metadata`` and
+``missing``. Unknown or unmapped tasks retain an empty ``cv_task`` list.
 Available pretrained weights are provider facts; choosing starting weights is
 a separate setup choice. Constructor options supplied to inspection are saved
 as configuration, not executed.
 
-``save_model`` takes a local ``name`` plus ``config``, ``model_outputs`` and
+``save_model`` takes a local ``name`` plus ``config``, ``cv_task`` and
 ``metadata``. It saves them in ``models/registry/model_registry.json``.
 Replacing an entry requires ``overwrite=True``. Configuration must satisfy
 ``ModelConfig``; unresolved ``???`` values currently fail save validation.
@@ -128,14 +128,21 @@ Replacing an entry requires ``overwrite=True``. Configuration must satisfy
 ``get_model`` retrieves the saved information and Hydra YAML without contacting
 a provider or MLflow. When no saved entry has the name, it looks for an
 ``nn.Module`` model defined in the repository's ``src`` code and marked with
-``@register("name")`` (from ``sightkit_learn.models.register_model``), as
-``Net`` is. It reads the code without importing it and returns a ``local``
+``@register("name", task=...)`` (from ``sightkit_learn.models.register_model``),
+as ``Net`` is with ``@register("net", task="classification")``. It reads the code without importing it and returns a ``local``
 configuration whose ``location`` is the class's dotted path, plus the class
 file, docstring, constructor arguments and any ``feral-vision/conf/model``
-config that already points at it. ``origin`` says which branch answered. A
-local model's ``model_outputs`` is empty, because code does not declare its
-task; supply them to ``save_model`` to keep the entry. An unregistered
-``nn.Module`` (a layer or helper) is not listed.
+config that already points at it. ``origin`` says which branch answered. Its
+``cv_task`` comes from the decorator's ``task``: one ``CVTask`` value or a
+list, written as literal strings so it can be read without importing. Invalid
+values fail when the module is imported. Without ``task``, ``cv_task`` is empty
+and ``missing`` says to add it. An unregistered ``nn.Module`` (a layer or
+helper) is not listed.
+
+``cv_task`` is the one task field everywhere: ``list_models`` candidates,
+``inspect_model``, ``save_model``, ``get_model``, saved registry entries and
+``ModelProperties``. Entries and MLflow tags saved under the earlier name
+``model_outputs`` are still read.
 
 ``get_model`` returns data only for an exact name. A near miss (other case,
 part of a name or a misspelling) returns the closest saved or registered names

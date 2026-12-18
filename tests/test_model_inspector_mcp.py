@@ -43,7 +43,7 @@ async def _exercise_prep(project_root: Path) -> None:
 from sightkit_learn.models.register_model import register
 
 
-@register("tiny-net")
+@register("tiny-net", task=["detection"])
 class TinyNet(nn.Module):
     """Two-layer test classifier."""
 
@@ -127,7 +127,7 @@ server["mcp"].run()
             }
         limit = schemas["list_models"]["properties"]["limit"]
         assert (limit["minimum"], limit["maximum"]) == (1, 1000)
-        outputs = schemas["save_model"]["properties"]["model_outputs"]["items"]
+        outputs = schemas["save_model"]["properties"]["cv_task"]["items"]
         task_enum = schemas["save_model"]["$defs"][outputs["$ref"].rsplit("/", 1)[1]]
         assert set(task_enum["enum"]) == {
             "seg_instance",
@@ -138,7 +138,7 @@ server["mcp"].run()
         }
         rejected = await session.call_tool(
             "save_model",
-            {"name": "bad", "config": {}, "model_outputs": ["detect"], "metadata": {}},
+            {"name": "bad", "config": {}, "cv_task": ["detect"], "metadata": {}},
         )
         assert rejected.is_error
         assert "detection" in rejected.content[0].text
@@ -169,7 +169,7 @@ server["mcp"].run()
             assert not inspected.is_error, inspected.content
             entry = json.loads(inspected.content[0].text)
             assert entry.pop("missing") == []
-            assert entry["model_outputs"] == [expected_task]
+            assert entry["cv_task"] == [expected_task]
             assert entry["metadata"]
             assert entry["config"]["weights"] is None
             name = source + "-example"
@@ -188,7 +188,7 @@ server["mcp"].run()
             )
             assert isinstance(cfg, DictConfig)
             assert cfg.architecture.source == source
-            assert [task.value for task in props.model_outputs] == [expected_task]
+            assert [task.value for task in props.cv_task] == [expected_task]
             assert metadata == entry["metadata"]
         page = await session.call_tool(
             "list_models", {"source": "ultralytics", "query": "yolo11", "limit": 1}
@@ -275,7 +275,7 @@ server["mcp"].run()
         assert (
             rtdetr_entry["config"]["architecture"]["location"] == "ultralytics.RTDETR"
         )
-        assert rtdetr_entry["model_outputs"] == ["detection"]
+        assert rtdetr_entry["cv_task"] == ["detection"]
         unknown = await session.call_tool("get_model", {"name": "absent"})
         assert unknown.is_error
         assert "hf_hub-example" in unknown.content[0].text
@@ -300,7 +300,8 @@ server["mcp"].run()
             "num_classes": None,
             "kwargs": {},
         }
-        assert local_entry["model_outputs"] == []
+        assert local_entry["cv_task"] == ["detection"]
+        assert local_entry["missing"] == []
         assert local_entry["metadata"]["file"] == "src/tinymodels/tiny.py"
         assert local_entry["metadata"]["declaration"] == "(self, width: int=4)"
         assert local_entry["metadata"]["from_config"] is False
@@ -339,7 +340,7 @@ server["mcp"].run()
         assert path.read_bytes() == before
         invalid = await session.call_tool(
             "save_model",
-            {"name": "invalid", **entry, "model_outputs": ["unsupported_task"]},
+            {"name": "invalid", **entry, "cv_task": ["unsupported_task"]},
         )
         assert invalid.is_error
         assert "unsupported_task" in invalid.content[0].text
@@ -349,7 +350,7 @@ server["mcp"].run()
             {
                 "name": "provider-task",
                 **entry,
-                "model_outputs": [],
+                "cv_task": [],
                 "metadata": {"task": "depth"},
             },
         )
@@ -357,7 +358,7 @@ server["mcp"].run()
         recovered = await session.call_tool("get_model", {"name": "provider-task"})
         assert not recovered.is_error, recovered.content
         recovered_entry = json.loads(recovered.content[0].text)
-        assert recovered_entry["model_outputs"] == []
+        assert recovered_entry["cv_task"] == []
         assert recovered_entry["metadata"] == {"task": "depth"}
         assert all(
             path.read_bytes() == content for path, content in source_contents.items()
@@ -386,7 +387,7 @@ def test_offline_registry_preserves_saved_data_when_replacement_fails(
                 "location": "ultralytics.YOLO",
             }
         },
-        "model_outputs": ["detection"],
+        "cv_task": ["detection"],
         "metadata": {"nc": 80},
     }
     offline_registry.save_model_definition(path, "detector", entry)
@@ -427,6 +428,17 @@ def test_offline_registry_reads_existing_model_metadata(tmp_path: Path):
     )
     cfg, props, metadata = load_model_definition(path, "yolo11n-seg")
     assert cfg.architecture.id == "yolo11n-seg.pt"
-    assert [task.value for task in props.model_outputs] == ["seg_instance"]
+    assert [task.value for task in props.cv_task] == ["seg_instance"]
     assert metadata["nc"] == 2
     assert len(metadata["names"]) == metadata["nc"]
+    assert "model_outputs" not in metadata
+
+
+def test_register_rejects_unknown_tasks():
+    """Use this function to verify a custom model's declared cv_task fails early when invalid."""
+    from sightkit_learn.models.register_model import register
+
+    assert register("ok", task="classification")(object) is object
+    assert register("ok", task=["detection", "pose"])(object) is object
+    with pytest.raises(ValueError):
+        register("bad", task="detect")

@@ -118,7 +118,7 @@ class HFAdapter(SourceAdapter):
                 )
                 model_cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
             props = ModelProperties(
-                model_outputs=_TAG_TO_OUTPUTS.get(tag or "", []),
+                cv_task=_TAG_TO_OUTPUTS.get(tag or "", []),
             )
             metadata = {
                 "pipeline_tag": tag,

@@ -32,9 +32,9 @@ Use this function to find a catalogue entry's architecture YAML and the task it 
 
 Use this function to read an entrypoint's project task from installed TorchVision model groups.
 
-## `_register_name` — mcp/server/main.py
+## `_register_call` — mcp/server/main.py
 
-Use this function to read the model name from an ``@register("name")`` decorator node.
+Use this function to read the name and cv_task from an ``@register("name", task=...)`` decorator node.
 
 ## `_local_models` — mcp/server/main.py
 
@@ -336,3 +336,11 @@ Use this function to gather native constructor documentation without constructin
 ## `test_ultralytics_constructors_exist_in_installed_package` — tests/test_source_adapters.py
 
 Use this function to catch an Ultralytics upgrade that renames or drops a constructor.
+
+## `test_register_rejects_unknown_tasks` — tests/test_model_inspector_mcp.py
+
+Use this function to verify a custom model's declared cv_task fails early when invalid.
+
+## `test_models_registered_before_the_cv_task_rename_stay_readable` — tests/test_model_registry.py
+
+Use this function to keep MLflow models and journal entries saved as model_outputs readable.
