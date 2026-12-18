@@ -69,7 +69,7 @@ Why each step exists:
 | Step | Without it |
 | --- | --- |
 | `go install gitleaks` | `.githooks/pre-commit` exits 1 on every commit. |
-| `uv sync --frozen` | `model-inspector` syncs the full venv on first launch and misses the 30 s MCP connect timeout. With a ready venv it starts in about 2 s. |
+| `uv sync --frozen` | `model-inspector` syncs the full venv on first launch and misses the 30 s MCP connect timeout. With a ready venv it connects in under 1 s; its first tool call takes 2–4 s while PyTorch loads, and later calls take milliseconds (measured in a cloud session, 2026-12-18). |
 | `git config core.hooksPath .githooks` | No Git hook runs; bad commit messages and unformatted files reach the remote. |
 | `enabledPlugins … false` | Four unused plugins load, and two of them bring nine MCP servers that never authenticate. |
 | `disabledMcpjsonServers: ["codegraph"]` | `codegraph` fails to start: the binary is not installed and `.codegraph/` holds no index in a fresh clone. |
@@ -90,6 +90,14 @@ Docs: [Claude Code on the web][web] (environments, setup scripts, network).
 `deniedMcpServers` in the committed `.claude/settings.json` applies everywhere,
 including local sessions. A connector's `serverName` is the name the session
 shows, with underscores: `Google_Calendar`, not `Google Calendar`.
+
+`model-inspector` runs in the full project venv, including the GPU build of
+PyTorch (about 3.4 GB of the 6.2 GB venv), though it never uses a GPU. It
+needs PyTorch for the Ultralytics and TorchVision sources. A separate
+CPU-only venv for the server would save nothing: the Git hooks, the Ruff edit
+hook and the tests still sync the full venv. A CPU-only project venv in cloud
+sessions fails too: `uv run` matches the venv to `uv.lock` before each command
+and would reinstall the GPU build. Decided 2026-12-18.
 
 Docs: [MCP][mcp], [MCP allowlists and denylists][managed-mcp],
 [`deniedMcpServers`, `disabledMcpjsonServers`][settings].
