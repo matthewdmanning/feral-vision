@@ -150,6 +150,76 @@ def _matches(field, value: str) -> bool:
     return value in field if isinstance(field, list) else field == value
 
 
+def _register_name(decorator: ast.expr) -> str | None:
+    """Use this function to read the model name from an ``@register("name")`` decorator node."""
+    if not (isinstance(decorator, ast.Call) and decorator.args):
+        return None
+    func = decorator.func
+    called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+    first = decorator.args[0]
+    if called == "register" and isinstance(first, ast.Constant):
+        return first.value if isinstance(first.value, str) else None
+    return None
+
+
+def _local_models() -> dict[str, dict]:
+    """Use this function to find in-repository nn.Module models marked with ``@register`` without importing them.
+
+    Returns
+    -------
+    dict[str, dict]
+        Registered name to its dotted ``location``, source ``file``, class
+        ``documentation``, constructor ``declaration``, whether it defines
+        ``from_config``, and the Hydra model configs that already point at it.
+    """
+    import yaml
+
+    src = PROJECT_ROOT / "src"
+    models: dict[str, dict] = {}
+    for path in sorted(src.rglob("*.py")):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        module = ".".join(path.relative_to(src).with_suffix("").parts)
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            names = [_register_name(item) for item in node.decorator_list]
+            name = next((item for item in names if item), None)
+            if name is None:
+                continue
+            methods = {
+                item.name: item
+                for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            }
+            init = methods.get("__init__")
+            models[name] = {
+                "location": f"{module}.{node.name}",
+                "file": path.relative_to(PROJECT_ROOT).as_posix(),
+                "documentation": ast.get_docstring(node),
+                "declaration": f"({ast.unparse(init.args)})" if init else None,
+                "from_config": "from_config" in methods,
+                "hydra_configs": [],
+            }
+    locations = {entry["location"]: entry for entry in models.values()}
+    for config in sorted((PROJECT_ROOT / "feral-vision/conf/model").glob("*.yaml")):
+        try:
+            data = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError:
+            continue
+        architecture = data.get("architecture") if isinstance(data, dict) else None
+        location = (
+            architecture.get("location") if isinstance(architecture, dict) else None
+        )
+        if location in locations:
+            locations[location]["hydra_configs"].append(
+                config.relative_to(PROJECT_ROOT).as_posix()
+            )
+    return models
+
+
 def _close_names(name: str, saved: list[str], limit: int = 5) -> list[str]:
     """Use this function to rank saved registry names that nearly match a requested name.
 
@@ -494,53 +564,103 @@ def get_model(
     name: Annotated[
         str,
         Field(
-            description="Exact saved registry name. An unknown name returns the "
-            "closest saved names to confirm; call again with the exact one."
+            description="Exact saved registry name, or the @register name of an "
+            "in-repository nn.Module model. An unknown name returns the closest "
+            "names to confirm; call again with the exact one."
         ),
     ],
 ) -> str:
     """Use this function to retrieve offline model information and Hydra YAML without provider access.
 
+    Saved registry entries come first. Otherwise ``name`` may be the
+    ``@register`` name of an nn.Module model defined in the repository's ``src``
+    code, which is read without importing it.
+
     Parameters
     ----------
     name : str
-        Name previously saved in the prep registry. Only an exact name returns
-        data; a near miss returns the closest saved names so the intended model
-        can be confirmed before calling again with its exact name.
+        Name saved in the prep registry or registered in repository code. Only
+        an exact name returns data; a near miss returns the closest names so the
+        intended model can be confirmed before calling again with its exact name.
+
+    Returns
+    -------
+    str
+        JSON with ``name``, ``origin`` (``registry`` or ``local``), ``config``,
+        ``model_outputs``, ``metadata`` and ``yaml``. A local model's outputs are
+        empty because code does not declare its task.
     """
     from omegaconf import OmegaConf
-    from sightkit_learn.models.offline_registry import load_model_definition
+    from sightkit_learn.models.offline_registry import (
+        load_model_definition,
+        model_definition,
+    )
 
     registry = PROJECT_ROOT / "models/registry/model_registry.json"
     try:
-        cfg, props, metadata = load_model_definition(registry, name)
-    except KeyError as exc:
-        saved = sorted(json.loads(registry.read_text(encoding="utf-8")))
-        if name in saved:
-            raise ToolError(f"could not read model {name!r}: {exc}") from exc
-        close = _close_names(name, saved)
-        if close:
-            raise ToolError(
-                f"no saved model {name!r}. Closest saved names: {', '.join(close)}. "
-                "Confirm which one is meant, then call get_model with that exact name."
-            ) from exc
-        shown = ", ".join(saved[:50]) or "none"
-        more = f" and {len(saved) - 50} more" if len(saved) > 50 else ""
-        raise ToolError(
-            f"no saved model {name!r} and no close match; saved: {shown}{more}"
-        ) from exc
+        saved = (
+            sorted(json.loads(registry.read_text(encoding="utf-8")))
+            if registry.exists()
+            else []
+        )
     except (ValueError, OSError) as exc:
-        raise ToolError(f"could not read model {name!r}: {exc}") from exc
-    return json.dumps(
-        {
-            "name": name,
-            "config": OmegaConf.to_container(cfg, resolve=True),
-            "model_outputs": [task.value for task in props.model_outputs],
-            "metadata": metadata,
-            "yaml": OmegaConf.to_yaml(cfg),
-        },
-        indent=2,
-    )
+        raise ToolError(f"could not read the model registry: {exc}") from exc
+    if name in saved:
+        try:
+            cfg, props, metadata = load_model_definition(registry, name)
+        except (KeyError, ValueError, OSError) as exc:
+            raise ToolError(f"could not read model {name!r}: {exc}") from exc
+        return json.dumps(
+            {
+                "name": name,
+                "origin": "registry",
+                "config": OmegaConf.to_container(cfg, resolve=True),
+                "model_outputs": [task.value for task in props.model_outputs],
+                "metadata": metadata,
+                "yaml": OmegaConf.to_yaml(cfg),
+            },
+            indent=2,
+        )
+    local = _local_models()
+    if name in local:
+        metadata = local[name]
+        config = {
+            "architecture": {
+                "source": "local",
+                "id": name,
+                "location": metadata["location"],
+                "kwargs": {},
+            },
+            "weights": None,
+        }
+        try:
+            entry = model_definition(config, [], metadata)
+        except (ValueError, TypeError) as exc:
+            raise ToolError(f"could not describe model {name!r}: {exc}") from exc
+        return json.dumps(
+            {
+                "name": name,
+                "origin": "local",
+                "config": entry["config"],
+                "model_outputs": [],
+                "metadata": metadata,
+                "yaml": OmegaConf.to_yaml(OmegaConf.create(entry["config"])),
+                "missing": [
+                    "model_outputs: in-repository code does not declare a task"
+                ],
+            },
+            indent=2,
+        )
+    known = sorted({*saved, *local})
+    close = _close_names(name, known)
+    if close:
+        raise ToolError(
+            f"no model named {name!r}. Closest names: {', '.join(close)}. "
+            "Confirm which one is meant, then call get_model with that exact name."
+        )
+    shown = ", ".join(known[:50]) or "none"
+    more = f" and {len(known) - 50} more" if len(known) > 50 else ""
+    raise ToolError(f"no model named {name!r} and no close match; known: {shown}{more}")
 
 
 @mcp.tool()

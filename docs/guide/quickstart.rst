@@ -122,13 +122,25 @@ as configuration, not executed.
 
 ``save_model`` takes a local ``name`` plus ``config``, ``model_outputs`` and
 ``metadata``. It saves them in ``models/registry/model_registry.json``.
-Replacing an entry requires ``overwrite=True``. ``get_model`` returns data only for an
-exact name. A near miss (other case, part of a name or a misspelling) returns
-the closest saved names to confirm, then call again with the exact one; with
-no close match it lists the saved names. Configuration must satisfy
+Replacing an entry requires ``overwrite=True``. Configuration must satisfy
 ``ModelConfig``; unresolved ``???`` values currently fail save validation.
+
 ``get_model`` retrieves the saved information and Hydra YAML without contacting
-a provider or MLflow.
+a provider or MLflow. When no saved entry has the name, it looks for an
+``nn.Module`` model defined in the repository's ``src`` code and marked with
+``@register("name")`` (from ``sightkit_learn.models.register_model``), as
+``Net`` is. It reads the code without importing it and returns a ``local``
+configuration whose ``location`` is the class's dotted path, plus the class
+file, docstring, constructor arguments and any ``feral-vision/conf/model``
+config that already points at it. ``origin`` says which branch answered. A
+local model's ``model_outputs`` is empty, because code does not declare its
+task; supply them to ``save_model`` to keep the entry. An unregistered
+``nn.Module`` (a layer or helper) is not listed.
+
+``get_model`` returns data only for an exact name. A near miss (other case,
+part of a name or a misspelling) returns the closest saved or registered names
+to confirm, then call again with the exact one; with no close match it lists
+the known names.
 
 For Python setup, ``sightkit_learn.models.offline_registry.load_model_definition``
 takes the registry path and saved name and returns ``(DictConfig,

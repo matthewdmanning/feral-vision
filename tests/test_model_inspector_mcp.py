@@ -36,6 +36,33 @@ async def _exercise_prep(project_root: Path) -> None:
         repo / "src/sightkit_learn/models/sources",
         project_root / "src/sightkit_learn/models/sources",
     )
+    custom = project_root / "src/tinymodels/tiny.py"
+    custom.parent.mkdir(parents=True)
+    custom.write_text(
+        '''from torch import nn
+from sightkit_learn.models.register_model import register
+
+
+@register("tiny-net")
+class TinyNet(nn.Module):
+    """Two-layer test classifier."""
+
+    def __init__(self, width: int = 4) -> None:
+        super().__init__()
+        self.layers = nn.Sequential(nn.Flatten(), nn.LazyLinear(width))
+
+
+class Helper(nn.Module):
+    """Unregistered layer that is not a model."""
+''',
+        encoding="utf-8",
+    )
+    (project_root / "feral-vision/conf/model").mkdir(parents=True)
+    (project_root / "feral-vision/conf/model/tiny.yaml").write_text(
+        "architecture:\n  source: local\n  id: tiny-net\n"
+        "  location: tinymodels.tiny.TinyNet\n",
+        encoding="utf-8",
+    )
     source_contents = {
         path: path.read_bytes()
         for path in (project_root / "src/sightkit_learn/models/sources").glob("*.py")
@@ -260,8 +287,45 @@ server["mcp"].run()
             fuzzy = await session.call_tool("get_model", {"name": near_miss})
             assert fuzzy.is_error
             text = fuzzy.content[0].text
-            assert f"Closest saved names: {expected}" in text
+            assert f"Closest names: {expected}" in text
             assert "call get_model with that exact name" in text
+        local = await session.call_tool("get_model", {"name": "tiny-net"})
+        assert not local.is_error, local.content
+        local_entry = json.loads(local.content[0].text)
+        assert local_entry["origin"] == "local"
+        assert local_entry["config"]["architecture"] == {
+            "source": "local",
+            "id": "tiny-net",
+            "location": "tinymodels.tiny.TinyNet",
+            "num_classes": None,
+            "kwargs": {},
+        }
+        assert local_entry["model_outputs"] == []
+        assert local_entry["metadata"]["file"] == "src/tinymodels/tiny.py"
+        assert local_entry["metadata"]["declaration"] == "(self, width: int=4)"
+        assert local_entry["metadata"]["from_config"] is False
+        assert local_entry["metadata"]["hydra_configs"] == [
+            "feral-vision/conf/model/tiny.yaml"
+        ]
+        assert (
+            OmegaConf.to_container(OmegaConf.create(local_entry["yaml"]))
+            == local_entry["config"]
+        )
+        sys.path.insert(0, str(project_root / "src"))
+        try:
+            from sightkit_learn.models.register_model import _build_local
+
+            built = _build_local(OmegaConf.create(local_entry["config"]))
+        finally:
+            sys.path.remove(str(project_root / "src"))
+            sys.modules.pop("tinymodels.tiny", None)
+            sys.modules.pop("tinymodels", None)
+        assert type(built).__name__ == "TinyNet"
+        helper = await session.call_tool("get_model", {"name": "Helper"})
+        assert helper.is_error
+        near_local = await session.call_tool("get_model", {"name": "tiny_net"})
+        assert near_local.is_error
+        assert "Closest names: tiny-net" in near_local.content[0].text
         refused = await session.call_tool(
             "inspect_model", {"source": "ultralytics", "model_id": "absent.pt"}
         )

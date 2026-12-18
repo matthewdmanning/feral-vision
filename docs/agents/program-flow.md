@@ -6,7 +6,9 @@ The model-inspector MCP tools gather provider information and save it to
 ``models/registry/model_registry.json``. ``inspect_model`` uses the selected
 source adapter; ``list_models`` discovers provider model identifiers and native
 construction locations; ``save_model`` preserves configuration, task outputs and
-provider metadata; ``get_model`` retrieves the offline entry and Hydra YAML.
+provider metadata; ``get_model`` retrieves the offline entry and Hydra YAML,
+or, for an ``nn.Module`` marked ``@register("name")`` in ``src``, a ``local``
+configuration read from the code without importing it.
 Inspection does not use MLflow. Available pretrained weights are gathered
 facts, while starting-weight selection is a setup choice. The prep handoff is
 a Hydra ``DictConfig``. See [Model inspector](../guide/quickstart.rst#model-inspector)

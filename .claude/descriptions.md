@@ -32,6 +32,14 @@ Use this function to find a catalogue entry's architecture YAML and the task it 
 
 Use this function to read an entrypoint's project task from installed TorchVision model groups.
 
+## `_register_name` — mcp/server/main.py
+
+Use this function to read the model name from an ``@register("name")`` decorator node.
+
+## `_local_models` — mcp/server/main.py
+
+Use this function to find in-repository nn.Module models marked with ``@register`` without importing them.
+
 ## `_close_names` — mcp/server/main.py
 
 Use this function to rank saved registry names that nearly match a requested name.
