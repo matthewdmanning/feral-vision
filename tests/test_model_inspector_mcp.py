@@ -438,7 +438,46 @@ def test_register_rejects_unknown_tasks():
     """Use this function to verify a custom model's declared cv_task fails early when invalid."""
     from sightkit_learn.models.register_model import register
 
+    from sightkit_learn.tasks import CVTask
+
     assert register("ok", task="classification")(object) is object
-    assert register("ok", task=["detection", "pose"])(object) is object
-    with pytest.raises(ValueError):
+    assert register("ok", task=["detection", CVTask.POSE])(object) is object
+    with pytest.raises(ValueError, match="valid cv_task values: seg_instance"):
         register("bad", task="detect")
+
+
+def test_register_tasks_match_every_source(monkeypatch, tmp_path: Path):
+    """Use this function to verify custom models and providers share one cv_task value set."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mcp/server"))
+    try:
+        import main as server
+    finally:
+        sys.path.pop(0)
+    from sightkit_learn.models.sources.SourceAdapter import SourceAdapter
+    from sightkit_learn.tasks import CVTask
+
+    shared = [member.value for member in CVTask]
+    assert list(SourceAdapter.filter_values["cv_task"]) == shared
+    package = tmp_path / "src/custom"
+    package.mkdir(parents=True)
+    (package / "models.py").write_text(
+        """from sightkit_learn.models.register_model import register
+from sightkit_learn.tasks import CVTask
+
+
+@register("by-member", task=[CVTask.SEG_SEMANTIC, "pose"])
+class ByMember:
+    pass
+
+
+@register("bad-task", task="segmentation")
+class BadTask:
+    pass
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(server, "PROJECT_ROOT", tmp_path)
+    entry = json.loads(server.get_model(name="by-member"))
+    assert entry["cv_task"] == ["seg_semantic", "pose"]
+    with pytest.raises(Exception, match="valid cv_task values: " + ", ".join(shared)):
+        server.get_model(name="bad-task")

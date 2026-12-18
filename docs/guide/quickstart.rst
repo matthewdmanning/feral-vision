@@ -133,9 +133,11 @@ as ``Net`` is with ``@register("net", task="classification")``. It reads the cod
 configuration whose ``location`` is the class's dotted path, plus the class
 file, docstring, constructor arguments and any ``feral-vision/conf/model``
 config that already points at it. ``origin`` says which branch answered. Its
-``cv_task`` comes from the decorator's ``task``: one ``CVTask`` value or a
-list, written as literal strings so it can be read without importing. Invalid
-values fail when the module is imported. Without ``task``, ``cv_task`` is empty
+``cv_task`` comes from the decorator's ``task``: one value or a list from the
+same ``CVTask`` set every source uses (``sightkit_learn.tasks.CVTask``), written
+as literal strings or ``CVTask`` members so it can be read without importing.
+Invalid values fail when the module is imported, and the error lists the valid
+ones. Without ``task``, ``cv_task`` is empty
 and ``missing`` says to add it. An unregistered ``nn.Module`` (a layer or
 helper) is not listed.
 

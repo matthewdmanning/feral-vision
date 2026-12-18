@@ -344,3 +344,7 @@ Use this function to verify a custom model's declared cv_task fails early when i
 ## `test_models_registered_before_the_cv_task_rename_stay_readable` — tests/test_model_registry.py
 
 Use this function to keep MLflow models and journal entries saved as model_outputs readable.
+
+## `test_register_tasks_match_every_source` — tests/test_model_inspector_mcp.py
+
+Use this function to verify custom models and providers share one cv_task value set.

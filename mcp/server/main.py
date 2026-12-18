@@ -178,14 +178,21 @@ def _register_call(decorator: ast.expr) -> tuple[str, list[str] | None] | None:
     )
     if task is None:
         return first.value, []
-    try:
-        value = ast.literal_eval(task)
-    except ValueError:
-        return first.value, None
-    values = [value] if isinstance(value, str) else value
-    if isinstance(values, (list, tuple)) and all(isinstance(v, str) for v in values):
-        return first.value, list(values)
-    return first.value, None
+    items = task.elts if isinstance(task, (ast.List, ast.Tuple)) else [task]
+    values = []
+    for item in items:
+        if isinstance(item, ast.Constant) and isinstance(item.value, str):
+            values.append(item.value)
+        elif (
+            isinstance(item, ast.Attribute)
+            and isinstance(item.value, ast.Name)
+            and item.value.id == "CVTask"
+            and item.attr in CVTask.__members__
+        ):
+            values.append(CVTask[item.attr].value)
+        else:
+            return first.value, None
+    return first.value, values
 
 
 def _local_models() -> dict[str, dict]:
@@ -654,10 +661,18 @@ def get_model(
     if name in local:
         metadata = dict(local[name])
         tasks = metadata.pop("cv_task")
+        valid = [member.value for member in CVTask]
         if tasks is None:
             raise ToolError(
-                f"model {name!r} has a @register task that is not a literal string "
-                'or list of strings; write it as task="detection" or a list'
+                f"model {name!r} has a @register task that is not a literal string, "
+                "CVTask member or list of them; valid cv_task values: "
+                + ", ".join(valid)
+            )
+        invalid = [task for task in tasks if task not in valid]
+        if invalid:
+            raise ToolError(
+                f"model {name!r} declares invalid task {invalid}; valid cv_task "
+                "values: " + ", ".join(valid)
             )
         config = {
             "architecture": {

@@ -34,13 +34,19 @@ def register(name: str, task: str | list[str] | tuple[str, ...] | None = None):
     name : str
         Model name that the model inspector's ``get_model`` answers to.
     task : str or list[str], optional
-        The model's ``cv_task`` values (``CVTask`` values such as
-        ``"classification"``). The model inspector reads them from the code, so
-        give literal strings. Invalid values fail when the module is imported.
+        The model's ``cv_task`` values: the same ``CVTask`` set every model
+        source reports, as strings such as ``"classification"`` or members such
+        as ``CVTask.DETECTION``. The model inspector reads them from the code,
+        so write them literally. Invalid values fail when the module is imported.
     """
     tasks = [task] if isinstance(task, str) else list(task or [])
+    valid = [member.value for member in CVTask]
     for value in tasks:
-        CVTask(value)
+        if value not in valid:
+            raise ValueError(
+                f"invalid task {value!r} for model {name!r}; valid cv_task values: "
+                + ", ".join(valid)
+            )
 
     def decorator(cls: type) -> type:
         return cls
