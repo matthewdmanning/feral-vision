@@ -811,9 +811,15 @@ def _cloud_checks(
 def _run_id_unused(facts: dict[str, Any], reporter: Reporter) -> None:
     """Fail when any run folder under ``artifact_prefix`` already uses this run ID.
 
-    A run folder is ``<artifact_prefix>/<dataset prefix>/<run_id>``, so one
-    server-side glob covers every dataset. Folders written before the dataset
-    was part of the path, ``<artifact_prefix>/<run_id>``, are checked too.
+    The bucket layout fixes where a run folder sits, so each check matches
+    the run ID only at that exact depth:
+
+    - ``<artifact_prefix>/data/<data config>/<version>/<run_id>``
+    - ``<artifact_prefix>/datasets/<source>/<split>/<artifact>/<run_id>``
+    - ``<artifact_prefix>/<run_id>``, written before the dataset was in the path
+
+    In ``matchGlob``, ``*`` stops at ``/``, so a folder deeper in the tree
+    with the same name as the run ID does not match.
     """
     checkpoint = "RUN_ID_UNUSED"
     run_id = str(facts["run_id"])
@@ -828,7 +834,14 @@ def _run_id_unused(facts: dict[str, Any], reporter: Reporter) -> None:
         checkpoint,
         "run_folders_with_this_id",
         lambda: (
-            list_objects(storage, base, match_glob=f"{base_name}/**/{run_id}/**")
+            list_objects(
+                storage, f"{base}/data", match_glob=f"{base_name}/data/*/*/{run_id}/**"
+            )
+            + list_objects(
+                storage,
+                f"{base}/datasets",
+                match_glob=f"{base_name}/datasets/*/*/*/{run_id}/**",
+            )
             + list_objects(storage, f"{base}/{run_id}", max_results=1)
         ),
     )

@@ -266,16 +266,22 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
     module_globals["list_objects"] = fake_list
     facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs/detection"}
 
-    answers[:] = [[], []]
+    answers[:] = [[], [], []]
     namespace["_run_id_unused"](facts, namespace["Reporter"]())
     assert calls == [
-        ("gs://out/runs/detection", None, "runs/detection/**/run-1/**"),
+        ("gs://out/runs/detection/data", None, "runs/detection/data/*/*/run-1/**"),
+        (
+            "gs://out/runs/detection/datasets",
+            None,
+            "runs/detection/datasets/*/*/*/run-1/**",
+        ),
         ("gs://out/runs/detection/run-1", 1, None),
     ]
 
     for used in (
-        [[{"name": "runs/detection/data/a/v1/run-1/x"}], []],
-        [[], [{"name": "runs/detection/run-1/x"}]],
+        [[{"name": "runs/detection/data/a/v1/run-1/x"}], [], []],
+        [[], [{"name": "runs/detection/datasets/s/t/a/run-1/x"}], []],
+        [[], [], [{"name": "runs/detection/run-1/x"}]],
     ):
         answers[:] = used
         with pytest.raises(namespace["PreflightFailure"]):

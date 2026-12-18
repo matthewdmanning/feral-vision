@@ -173,6 +173,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "stage" and args.destination is None:
         parser.error("stage requires --destination")
+    from google.api_core.exceptions import GoogleAPIError
+    from google.auth.exceptions import GoogleAuthError
+
+    # Expected failures: a bad URI or object name, a missing object, a local
+    # disk error, and Cloud Storage or credential errors. Anything else is a
+    # bug and keeps its traceback.
+    expected = (ValueError, OSError, GoogleAPIError, GoogleAuthError)
     try:
         client = storage_client()
         if args.command == "verify":
@@ -185,7 +192,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 client, args.dataset_uri, args.annotation_generation, args.destination
             )
             _report("PASS", f"staged images downloaded={downloaded} skipped={skipped}")
-    except Exception as error:  # noqa: BLE001 - one FAIL line for any cause.
+    except expected as error:
         _report("FAIL", f"{args.command}: {type(error).__name__}: {error}")
         return 1
     return 0

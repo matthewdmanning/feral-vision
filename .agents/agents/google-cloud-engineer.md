@@ -1,10 +1,11 @@
 ---
 name: google-cloud-engineer
 description: >-
-  Live Google Cloud operations for Feral Vision: check, create, edit, or delete
+  Live Google Cloud operations for Feral Vision: check, edit, or delete
   Artifact Registry images, Compute Engine VMs and their containers, Cloud
-  Storage buckets and objects, IAM policy for service accounts and service
-  agents, and Cloud Logging. Runs reads itself; runs writes under the
+  Storage buckets, IAM policy for service accounts and service agents, and
+  Cloud Logging; create, edit, or delete Cloud Storage objects. It never
+  creates a cloud resource. Runs reads itself; runs writes under the
   confirmation rules of Google's skills. New resources and writes to Terraform-owned resources go
   to terraform-engineer.
 model: pro

@@ -52,6 +52,26 @@ def test_source_files_are_tracked_plus_unignored_untracked(tmp_path: Path) -> No
     assert cloud_build.source_files(root) == [".gitignore", "new.txt", "tracked.txt"]
 
 
+def test_source_files_leave_out_what_gcloudignore_excludes(tmp_path: Path) -> None:
+    root = _git_repository(tmp_path)
+    (root / ".gcloudignore").write_text(
+        "#!include:.gitignore\n.vscode/\ndocs/\n!docs/keep.md\n"
+    )
+    (root / ".vscode").mkdir()
+    (root / ".vscode" / "settings.json").write_text("{}")
+    (root / "docs").mkdir()
+    (root / "docs" / "keep.md").write_text("keep")
+    (root / "docs" / "tracked.md").write_text("tracked")
+    subprocess.run(["git", "add", "docs/tracked.md"], cwd=root, check=True)
+
+    assert cloud_build.source_files(root) == [
+        ".gcloudignore",
+        ".gitignore",
+        "new.txt",
+        "tracked.txt",
+    ]
+
+
 def test_source_archive_holds_relative_paths(tmp_path: Path) -> None:
     root = _git_repository(tmp_path)
     files = cloud_build.source_files(root)

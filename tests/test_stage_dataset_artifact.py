@@ -186,6 +186,16 @@ def test_main_reports_one_fail_line(
     assert "[stage-dataset] FAIL   verify: FileNotFoundError" in capsys.readouterr().err
 
 
+def test_main_lets_unexpected_errors_raise(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken() -> None:
+        raise TypeError("bug")
+
+    monkeypatch.setattr(stage, "storage_client", broken)
+
+    with pytest.raises(TypeError, match="bug"):
+        stage.main(["verify", "--dataset-uri", BASE, "--annotation-generation", "7"])
+
+
 def test_stage_requires_a_destination() -> None:
     with pytest.raises(SystemExit) as raised:
         stage.main(["stage", "--dataset-uri", BASE, "--annotation-generation", "7"])
