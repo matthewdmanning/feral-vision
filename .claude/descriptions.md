@@ -348,3 +348,11 @@ Use this function to keep MLflow models and journal entries saved as model_outpu
 ## `test_register_tasks_match_every_source` — tests/test_model_inspector_mcp.py
 
 Use this function to verify custom models and providers share one cv_task value set.
+
+## `_has_keypoints` — src/sightkit_learn/models/sources/TorchHubAdapter.py
+
+Use this function to check TorchVision weight metadata for keypoint names without loading weights.
+
+## `test_torchvision_tasks_follow_groups_and_keypoint_weights` — tests/test_source_adapters.py
+
+Use this function to verify TorchVision models with keypoint weights are pose models.

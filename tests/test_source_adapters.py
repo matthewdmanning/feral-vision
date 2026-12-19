@@ -542,3 +542,22 @@ def test_ultralytics_constructors_exist_in_installed_package():
         f"Ultralytics {ultralytics.__version__} lacks constructors {missing}; "
         "update _CONSTRUCTORS in UltralyticsAdapter.py"
     )
+
+
+@pytest.mark.parametrize(
+    "entrypoint,expected",
+    [
+        ("resnet18", CVTask.CLASSIFICATION),
+        ("fasterrcnn_resnet50_fpn", CVTask.DETECTION),
+        ("keypointrcnn_resnet50_fpn", CVTask.POSE),
+        ("maskrcnn_resnet50_fpn", CVTask.SEG_INSTANCE),
+        ("deeplabv3_resnet50", CVTask.SEG_SEMANTIC),
+    ],
+)
+def test_torchvision_tasks_follow_groups_and_keypoint_weights(entrypoint, expected):
+    """Use this function to verify TorchVision models with keypoint weights are pose models."""
+    import torchvision
+
+    from sightkit_learn.models.sources.TorchHubAdapter import _vision_task
+
+    assert _vision_task(torchvision, entrypoint) is expected

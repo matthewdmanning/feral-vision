@@ -35,15 +35,32 @@ def _prepare_repository(repository: str):
     return None
 
 
+def _has_keypoints(vision, entrypoint: str) -> bool:
+    """Use this function to check TorchVision weight metadata for keypoint names without loading weights."""
+    try:
+        weights = vision.models.get_model_weights(entrypoint)
+    except ValueError:
+        return False
+    return any(weight.meta.get("keypoint_names") for weight in weights)
+
+
 def _vision_task(vision, entrypoint: str) -> CVTask | None:
-    """Use this function to read an entrypoint's project task from installed TorchVision model groups."""
+    """Use this function to read an entrypoint's project task from installed TorchVision model groups.
+
+    TorchVision groups keypoint models with detection; weights that name
+    keypoints (Keypoint R-CNN) mark a pose model.
+    """
     for module, task in [
         (vision.models, CVTask.CLASSIFICATION),
         (vision.models.detection, CVTask.DETECTION),
         (vision.models.segmentation, CVTask.SEG_SEMANTIC),
     ]:
         if entrypoint in vision.models.list_models(module=module):
-            return CVTask.SEG_INSTANCE if entrypoint.startswith("maskrcnn") else task
+            if entrypoint.startswith("maskrcnn"):
+                return CVTask.SEG_INSTANCE
+            if task is CVTask.DETECTION and _has_keypoints(vision, entrypoint):
+                return CVTask.POSE
+            return task
     return None
 
 

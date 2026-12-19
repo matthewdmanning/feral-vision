@@ -74,7 +74,8 @@ task is unknown:
 * Ultralytics reads the task from the same architecture YAML that
   ``inspect_model`` uses, without network access.
 * Torch Hub knows tasks only for ``pytorch/vision``, from the installed
-  TorchVision; other repositories report none.
+  TorchVision's model groups; detection models whose weights name keypoints
+  (Keypoint R-CNN) are ``pose``. Other repositories report none.
 
 Ultralytics also accepts ``kind`` (``architecture`` or ``checkpoint``).
 Unsupported filter fields and values are errors that list the valid ones. Follow ``next_offset``
