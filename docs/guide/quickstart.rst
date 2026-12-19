@@ -58,53 +58,118 @@ Set ``PROJECT_ROOT`` when the client operates on another checkout. MCP exposes
 five prep tools: ``list_adapters``, ``list_models``, ``inspect_model``,
 ``save_model`` and ``get_model``. There are no source-code editing tools.
 
-``list_adapters`` reports each provider and its accepted filters. Use
+``list_adapters`` reports each provider, its accepted filters and, under
+``filter_values``, the valid values of filters with a fixed set. Use
 ``list_models(source=..., query=..., filters=...)`` for both discovery and
 search. ``query`` searches model names; ``filters`` matches returned fields
-exactly, before pagination. All providers accept ``model_id`` and
-``architecture_location`` filters. Hugging Face also accepts ``pipeline_tag``;
+exactly, before pagination. All providers accept ``model_id``,
+``architecture_location`` and ``cv_task`` filters. ``cv_task`` takes a project
+task (``classification``, ``detection``, ``seg_instance``, ``seg_semantic`` or
+``pose``) and matches each candidate's ``cv_task`` list, which is empty when the
+task is unknown:
+
+* Hugging Face searches the Hub tag for that task (``keypoint-detection`` for
+  pose). Both segmentation tasks share ``image-segmentation``, so a Hub
+  candidate reports both.
+* Ultralytics reads the task from the same architecture YAML that
+  ``inspect_model`` uses, without network access.
+* Torch Hub knows tasks only for ``pytorch/vision``, from the installed
+  TorchVision's model groups; detection models whose weights name keypoints
+  (Keypoint R-CNN) are ``pose``. Other repositories report none.
+
 Ultralytics also accepts ``kind`` (``architecture`` or ``checkpoint``).
-Unsupported filter fields are errors. Follow ``next_offset`` using ``offset``
-to retrieve more results; ``limit`` defaults to 100 and accepts 1–1000.
+Unsupported filter fields and values are errors that list the valid ones. Follow ``next_offset``
+using ``offset`` to retrieve more results; ``limit`` defaults to 100 and
+accepts 1–1000.
+
+Each tool argument carries its description, and fixed choices (``source``,
+``limit``, ``offset`` and ``save_model``'s ``cv_task``) are part of the
+tool schema, so invalid values are rejected before the tool runs.
 
 Examples of MCP arguments:
 
 * Ultralytics: ``source="ultralytics"``, ``query="yolo11"``,
   ``filters={"kind": "checkpoint"}``.
 * Hugging Face: ``source="hf_hub"``, ``query="detr"``,
-  ``filters={"pipeline_tag": "object-detection"}``.
+  ``filters={"cv_task": "detection"}``.
   ``repository`` optionally filters the author.
 * Torch Hub: ``source="torch_hub"``,
   ``repository="pytorch/vision:v0.20.1"``, ``query="resnet"``.
   Hub requires a repository; there is no global repository catalogue.
 
 Pass a candidate's ``model_id`` and ``architecture_location`` to
-``inspect_model``. Prep reads metadata without constructing models, loading
-weights, downloading repository archives or executing their code:
+``inspect_model``. When ``architecture_location`` is omitted, Hugging Face
+uses the model's Hub page and Ultralytics picks the constructor the filename
+names (for example ``ultralytics.RTDETR`` for ``rtdetr-l.pt``); Torch Hub
+requires it. The config also gets ``location_type`` (``url`` for Hugging Face,
+``hub_entrypoint`` for Torch Hub, ``import_path`` otherwise).
 
-* Hugging Face reads Hub metadata and the small ``config.json``.
+Prep never loads weights, downloads repository archives or runs downloaded
+code. To read architecture facts it may build models from installed libraries
+or this repository's own code on PyTorch's meta device: every layer, no weight
+data, typically under 0.1 s and a few MB. The facts go in ``config.details``
+(``in_channels``; ``output_size``, a map such as ``classes`` and
+``keypoints``, or ``out_features`` when no known head matched; ``input_size``,
+``min_input_size`` and ``num_params``), with ``read_from`` naming their
+sources. ``output_size`` uses the same names as the training head size in
+``model.architecture.output_size``:
+
+* Hugging Face reads Hub metadata and the small ``config.json`` (channels,
+  label count, image size), then meta-builds the class that ``architectures``
+  names in the installed Transformers for the parameter count. Unknown or
+  remote-code classes stay config-only.
 * Ultralytics lists installed architecture YAMLs and known checkpoint names.
-  Inspection reads architecture YAML and constructor documentation. ``nc`` is
-  an architecture default, not a measurement of a checkpoint; class names
-  remain unknown when no published vocabulary is available.
+  Inspection reads architecture YAML and constructor documentation; details
+  (``nc``, ``kpt_shape``, channels) come from that YAML because Ultralytics
+  cannot build on the meta device. ``nc`` is an architecture default, not a
+  measurement of a checkpoint; class names remain unknown when no published
+  vocabulary is available.
 * Torch Hub reads the published ``hubconf.py`` as text and parses declarations
   without importing or executing it. For ``pytorch/vision``, inspection also
-  reads the installed TorchVision's builder documentation and weight enums
-  without calling a model builder. Generic Hub entrypoints may have unknown
-  task or weight information; declarations and documentation remain available.
+  reads the installed TorchVision's builder documentation and weight enums,
+  and meta-builds the installed builder for details; weight metadata adds
+  categories, keypoint names and input sizes. Generic Hub entrypoints get no
+  details, since building them would run downloaded code.
 
-``inspect_model`` returns ``config``, ``model_outputs``, ``metadata`` and
-``missing``. Unknown or unmapped tasks retain an empty ``model_outputs`` list.
+``inspect_model`` returns ``config``, ``cv_task``, ``metadata`` and
+``missing``. Unknown or unmapped tasks retain an empty ``cv_task`` list.
 Available pretrained weights are provider facts; choosing starting weights is
 a separate setup choice. Constructor options supplied to inspection are saved
 as configuration, not executed.
 
-``save_model`` takes a local ``name`` plus ``config``, ``model_outputs`` and
-``metadata``. It saves them in ``models/registry/model_registry.json``.
+``save_model`` takes a local ``name`` plus ``config``, ``cv_task`` and
+``metadata``. It saves them in ``models/registry/model_registry.json`` and
+writes the config, with its ``details``, as the Hydra model config
+``feral-vision/conf/model/<name>.yaml``, selected with ``model=<name>``.
 Replacing an entry requires ``overwrite=True``. Configuration must satisfy
 ``ModelConfig``; unresolved ``???`` values currently fail save validation.
+
 ``get_model`` retrieves the saved information and Hydra YAML without contacting
-a provider or MLflow.
+a provider or MLflow. When no saved entry has the name, it looks for an
+``nn.Module`` model defined in the repository's ``src`` code and marked with
+``@register("name", task=...)`` (from ``sightkit_learn.models.register_model``),
+as ``Net`` is with ``@register("net", task="classification")``. It reads the code without importing it and returns a ``local``
+configuration whose ``location`` is the class's dotted path, with ``details``
+from a meta-device build of the class (which runs its constructor), plus the class
+file, docstring, constructor arguments and any ``feral-vision/conf/model``
+config that already points at it. ``origin`` says which branch answered. Its
+``cv_task`` comes from the decorator's ``task``: one value or a list from the
+same ``CVTask`` set every source uses (``sightkit_learn.tasks.CVTask``), written
+as literal strings or ``CVTask`` members so it can be read without importing.
+Invalid values fail when the module is imported, and the error lists the valid
+ones. Without ``task``, ``cv_task`` is empty
+and ``missing`` says to add it. An unregistered ``nn.Module`` (a layer or
+helper) is not listed.
+
+``cv_task`` is the one task field everywhere: ``list_models`` candidates,
+``inspect_model``, ``save_model``, ``get_model``, saved registry entries and
+``ModelProperties``. Entries and MLflow tags saved under the earlier name
+``model_outputs`` are still read.
+
+``get_model`` returns data only for an exact name. A near miss (other case,
+part of a name or a misspelling) returns the closest saved or registered names
+to confirm, then call again with the exact one; with no close match it lists
+the known names.
 
 For Python setup, ``sightkit_learn.models.offline_registry.load_model_definition``
 takes the registry path and saved name and returns ``(DictConfig,

@@ -8,6 +8,7 @@ architecture:
   source: ultralytics
   id: yolo11n-cls.pt
   location: ultralytics.YOLO
-  num_classes: ${train.num_classes}
+  output_size:
+    classes: ${train.num_classes}
 
 weights: null

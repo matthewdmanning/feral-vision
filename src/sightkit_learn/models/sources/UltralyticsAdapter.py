@@ -35,6 +35,60 @@ _TASK_TO_OUTPUTS: dict[str, list[CVTask]] = {
 }
 
 
+# Ultralytics constructors that inspection can describe.
+_CONSTRUCTORS = ("YOLO", "YOLOWorld", "YOLOE", "SAM", "FastSAM", "NAS", "RTDETR")
+
+
+def _architecture_task(
+    model_id: str, class_name: str, yaml_files: list[Path]
+) -> tuple[Path | None, dict, str | None]:
+    """Use this function to find a catalogue entry's architecture YAML and the task it declares.
+
+    Parameters
+    ----------
+    model_id : str
+        Checkpoint name or architecture YAML path.
+    class_name : str
+        Ultralytics constructor, used when the YAML declares no task.
+    yaml_files : list[Path]
+        Architecture YAMLs installed with Ultralytics.
+
+    Returns
+    -------
+    tuple[Path | None, dict, str | None]
+        Architecture path (or None), its parsed contents and the Ultralytics task,
+        which is None when neither the YAML nor the constructor names one.
+    """
+    import re
+    from ultralytics.nn.tasks import guess_model_task
+    from ultralytics.utils import ROOT, YAML
+
+    path = Path(model_id)
+    stem = path.stem
+    canonical = re.sub(r"(\d+)[nslmx](?=$|-)", r"\1", stem)
+    candidates = [
+        candidate for candidate in yaml_files if candidate.stem in {stem, canonical}
+    ]
+    if path.suffix in {".yaml", ".yml"} and path.is_file():
+        architecture_path = path
+    elif path.suffix in {".yaml", ".yml"} and (ROOT / path).is_file():
+        architecture_path = ROOT / path
+    elif len(candidates) == 1:
+        architecture_path = candidates[0]
+    else:
+        architecture_path = None
+    architecture = YAML.load(architecture_path) if architecture_path else {}
+    task = guess_model_task(architecture) if architecture.get("head") else None
+    if task is None:
+        task = {
+            "SAM": "segment",
+            "FastSAM": "segment",
+            "NAS": "detect",
+            "RTDETR": "detect",
+        }.get(class_name)
+    return architecture_path, architecture, task
+
+
 def _model_class(model_id: str) -> str:
     """Use this function to select the native Ultralytics constructor for a catalogue entry."""
     name = Path(model_id).name.casefold()
@@ -53,49 +107,88 @@ class UltralyticsAdapter(SourceAdapter):
     """Load native task models while preserving provider head and criterion selection."""
 
     discovery_filters = SourceAdapter.discovery_filters | {"kind"}
+    filter_values = {
+        **SourceAdapter.filter_values,
+        "kind": ("architecture", "checkpoint"),
+        "architecture_location": tuple(f"ultralytics.{name}" for name in _CONSTRUCTORS),
+    }
 
-    def list_models(self, *, query=None, repository=None, pipeline_tag=None):
+    def default_location(self, model_id: str) -> str:
+        """Use this function to pick the Ultralytics constructor from the model filename."""
+        return f"ultralytics.{_model_class(model_id)}"
+
+    def list_models(self, *, query=None, repository=None, cv_task=None):
         """Use this function to enumerate installed Ultralytics architectures and known pretrained checkpoints."""
         from ultralytics.utils import ROOT
         from ultralytics.utils.downloads import GITHUB_ASSETS_NAMES
 
-        if repository or pipeline_tag:
+        if repository:
             raise ValueError(
                 "ultralytics discovery uses its installed catalogue; use query to filter model names"
             )
         identifiers = {name for name in GITHUB_ASSETS_NAMES if name.endswith(".pt")}
-        identifiers.update(
-            path.relative_to(ROOT).as_posix()
-            for path in (ROOT / "cfg/models").rglob("*.yaml")
-        )
+        yaml_files = list((ROOT / "cfg/models").rglob("*.yaml"))
+        identifiers.update(path.relative_to(ROOT).as_posix() for path in yaml_files)
         for model_id in sorted(identifiers):
             if not query or query.casefold() in model_id.casefold():
+                # Same task logic as inspect, so filtering never claims more.
+                _, _, task = _architecture_task(
+                    model_id, _model_class(model_id), yaml_files
+                )
                 yield {
                     "model_id": model_id,
                     "architecture_location": f"ultralytics.{_model_class(model_id)}",
                     "kind": "checkpoint"
                     if model_id.endswith(".pt")
                     else "architecture",
+                    "cv_task": [
+                        task.value for task in _TASK_TO_OUTPUTS.get(task or "", [])
+                    ],
                 }
 
     def fetch(self, cfg: DictConfig) -> nn.Module:
-        """Load a configured model and delegate class-count adjustment to Ultralytics."""
+        """Load a configured model and delegate output-size adjustment to Ultralytics.
+
+        ``output_size.classes`` sets the class count; ``output_size.keypoints``
+        sets a pose model's keypoint count, keeping its values per keypoint.
+        """
         from ultralytics import YOLO
 
+        from sightkit_learn.models.output_size import (
+            CLASSES,
+            KEYPOINTS,
+            output_size,
+            require_supported,
+        )
+
+        sizes = output_size(cfg.architecture)
+        require_supported(sizes, {CLASSES, KEYPOINTS}, SOURCE_KEY)
         log.info("loading ultralytics model %s", cfg.architecture.id)
         loaded: Any = YOLO(cfg.architecture.id, **cfg.architecture.get("kwargs", {}))
+        if KEYPOINTS in sizes and loaded.task != "pose":
+            raise ValueError(
+                f"output_size.keypoints needs a pose model; {cfg.architecture.id!r} "
+                f"is {loaded.task!r}"
+            )
         loaded_model: Any = loaded.model
-        num_classes = getattr(cfg.architecture, "num_classes", None)
-        if num_classes is None:
+        if not sizes:
             return loaded_model
         from ultralytics.nn.tasks import ClassificationModel
 
         if loaded.task == "classify":
-            ClassificationModel.reshape_outputs(loaded_model, num_classes)
-            model = loaded_model
-        elif loaded_model.model[-1].nc != num_classes:
+            ClassificationModel.reshape_outputs(loaded_model, sizes[CLASSES])
+            return loaded_model
+        num_classes = sizes.get(CLASSES, loaded_model.model[-1].nc)
+        rebuild: dict[str, Any] = {}
+        if KEYPOINTS in sizes:
+            current = tuple(loaded_model.yaml.get("kpt_shape") or (None, 3))
+            if current[0] != sizes[KEYPOINTS]:
+                rebuild["data_kpt_shape"] = (sizes[KEYPOINTS], current[1])
+        if loaded_model.model[-1].nc != num_classes or rebuild:
             model_class = loaded.task_map[loaded.task]["model"]
-            model = model_class(loaded_model.yaml, nc=num_classes, verbose=False)
+            model = model_class(
+                loaded_model.yaml, nc=num_classes, verbose=False, **rebuild
+            )
             model.load(loaded_model, verbose=False)
         else:
             model = loaded_model
@@ -104,10 +197,8 @@ class UltralyticsAdapter(SourceAdapter):
 
     def inspect(self, cfg: DictConfig) -> tuple[ModelProperties, dict]:
         import inspect
-        import re
         import ultralytics
-        from ultralytics.nn.tasks import guess_model_task
-        from ultralytics.utils import ROOT, YAML
+        from ultralytics.utils import ROOT
         from ultralytics.utils.downloads import GITHUB_ASSETS_NAMES
 
         model_id = str(cfg.architecture.id)
@@ -117,45 +208,20 @@ class UltralyticsAdapter(SourceAdapter):
             if location
             else _model_class(model_id)
         )
-        if class_name not in {
-            "YOLO",
-            "YOLOWorld",
-            "YOLOE",
-            "SAM",
-            "FastSAM",
-            "NAS",
-            "RTDETR",
-        }:
-            raise ValueError(f"unsupported Ultralytics constructor {location!r}")
+        if class_name not in _CONSTRUCTORS:
+            raise ValueError(
+                f"unsupported Ultralytics constructor {location!r}; valid: "
+                + ", ".join(f"ultralytics.{name}" for name in _CONSTRUCTORS)
+            )
         path = Path(model_id)
         stem = path.stem
-        canonical = re.sub(r"(\d+)[nslmx](?=$|-)", r"\1", stem)
-        candidates = [
-            candidate
-            for candidate in (ROOT / "cfg/models").rglob("*.yaml")
-            if candidate.stem in {stem, canonical}
-        ]
-        if path.suffix in {".yaml", ".yml"} and path.is_file():
-            architecture_path = path
-        elif path.suffix in {".yaml", ".yml"} and (ROOT / path).is_file():
-            architecture_path = ROOT / path
-        elif len(candidates) == 1:
-            architecture_path = candidates[0]
-        else:
-            architecture_path = None
+        architecture_path, architecture, task = _architecture_task(
+            model_id, class_name, list((ROOT / "cfg/models").rglob("*.yaml"))
+        )
         if architecture_path is None and path.name not in GITHUB_ASSETS_NAMES:
             raise ValueError(
                 f"no published architecture metadata for {model_id!r}; supply an architecture YAML identifier"
             )
-        architecture = YAML.load(architecture_path) if architecture_path else {}
-        task = guess_model_task(architecture) if architecture.get("head") else None
-        if task is None:
-            task = {
-                "SAM": "segment",
-                "FastSAM": "segment",
-                "NAS": "detect",
-                "RTDETR": "detect",
-            }.get(class_name)
         checkpoints = {stem + ".pt"}
         if path.suffix in {".yaml", ".yml"}:
             base, separator, suffix = stem.partition("-")
@@ -163,7 +229,30 @@ class UltralyticsAdapter(SourceAdapter):
                 f"{base}{scale}{separator}{suffix}.pt"
                 for scale in architecture.get("scales", {})
             )
+        details: dict = {}
+        if architecture:
+            # Ultralytics cannot build on the meta device (its constructor runs a
+            # forward pass), so facts come from the architecture YAML; channels
+            # default to the constructor's ch=3.
+            details = {
+                "in_channels": architecture.get("ch")
+                or architecture.get("channels")
+                or 3,
+                "output_size": {
+                    key: value
+                    for key, value in (
+                        ("classes", architecture.get("nc")),
+                        ("keypoints", (architecture.get("kpt_shape") or [None])[0]),
+                    )
+                    if value is not None
+                },
+                "read_from": ["architecture YAML"],
+            }
+            details = {
+                key: value for key, value in details.items() if value is not None
+            }
         metadata = {
+            "details": details,
             "task": task,
             "nc": architecture.get("nc"),
             "names": None,
@@ -172,6 +261,4 @@ class UltralyticsAdapter(SourceAdapter):
             "documentation": inspect.getdoc(getattr(ultralytics, class_name).__init__),
             "available_weights": sorted(checkpoints & GITHUB_ASSETS_NAMES),
         }
-        return ModelProperties(
-            model_outputs=_TASK_TO_OUTPUTS.get(task or "", [])
-        ), metadata
+        return ModelProperties(cv_task=_TASK_TO_OUTPUTS.get(task or "", [])), metadata

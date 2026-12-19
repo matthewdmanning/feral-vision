@@ -35,6 +35,66 @@ def _prepare_repository(repository: str):
     return None
 
 
+def _has_keypoints(vision, entrypoint: str) -> bool:
+    """Use this function to check TorchVision weight metadata for keypoint names without loading weights."""
+    try:
+        weights = vision.models.get_model_weights(entrypoint)
+    except ValueError:
+        return False
+    return any(weight.meta.get("keypoint_names") for weight in weights)
+
+
+def _vision_task(vision, entrypoint: str) -> CVTask | None:
+    """Use this function to read an entrypoint's project task from installed TorchVision model groups.
+
+    TorchVision groups keypoint models with detection; weights that name
+    keypoints (Keypoint R-CNN) mark a pose model.
+    """
+    for module, task in [
+        (vision.models, CVTask.CLASSIFICATION),
+        (vision.models.detection, CVTask.DETECTION),
+        (vision.models.segmentation, CVTask.SEG_SEMANTIC),
+    ]:
+        if entrypoint in vision.models.list_models(module=module):
+            if entrypoint.startswith("maskrcnn"):
+                return CVTask.SEG_INSTANCE
+            if task is CVTask.DETECTION and _has_keypoints(vision, entrypoint):
+                return CVTask.POSE
+            return task
+    return None
+
+
+def _vision_details(vision, entrypoint: str, builder) -> dict:
+    """Use this function to read architecture facts from a meta-device build of an installed TorchVision model and its weights metadata."""
+    from sightkit_learn.models.architecture import (
+        meta_build,
+        module_details,
+        torchvision_weight_details,
+    )
+
+    options = {"weights": None}
+    if "weights_backbone" in inspect.signature(builder).parameters:
+        options["weights_backbone"] = None
+    details = module_details(meta_build(lambda: builder(**options)))
+    details["read_from"] = ["meta build"]
+    try:
+        weights = vision.models.get_model_weights(entrypoint)
+    except ValueError:
+        return details
+    weight_details = torchvision_weight_details(weights)
+    built_sizes = details.pop("output_size", {})
+    weight_sizes = weight_details.pop("output_size", {})
+    if weight_sizes:
+        # Weights name the head, so a generic last-layer size adds nothing.
+        built_sizes.pop("out_features", None)
+    details.update(weight_details)
+    sizes = {**built_sizes, **weight_sizes}
+    if sizes:
+        details["output_size"] = sizes
+    details["read_from"].append("weights metadata")
+    return details
+
+
 def _hub_metadata(repository: str) -> tuple[dict, str]:
     """Use this function to read published Hub entrypoint declarations without executing repository code."""
     repo, _, ref = repository.partition(":")
@@ -79,25 +139,35 @@ def _hub_metadata(repository: str) -> tuple[dict, str]:
 class TorchHubAdapter(SourceAdapter):
     """Load the configured Hub entrypoint with Hydra-selected native options."""
 
-    def list_models(self, *, query=None, repository=None, pipeline_tag=None):
+    location_type = "hub_entrypoint"
+
+    def list_models(self, *, query=None, repository=None, cv_task=None):
         """Use this function to discover entrypoints in an explicitly supplied Torch Hub repository."""
         if not repository:
             raise ValueError(
                 "torch_hub discovery requires repository='owner/repo[:ref]'; Hub has no global repository catalogue"
             )
-        if pipeline_tag:
-            raise ValueError(
-                "torch_hub has no pipeline_tag filter; use query to filter entrypoint names"
-            )
         entries, _ = _hub_metadata(repository)
+        # Only pytorch/vision has an installed source of task information.
+        vision = _prepare_repository(repository)
         for name in sorted(entries):
             if not query or query.casefold() in name.casefold():
-                yield {"model_id": repository, "architecture_location": name}
+                task = _vision_task(vision, name) if vision is not None else None
+                yield {
+                    "model_id": repository,
+                    "architecture_location": name,
+                    "cv_task": [task.value] if task else [],
+                }
 
     def fetch(self, cfg: DictConfig) -> nn.Module:
         """Delegate configured model construction to the upstream Hub implementation."""
         import torch
 
+        from sightkit_learn.models.output_size import output_size, require_supported
+
+        # Hub entrypoints take their own sizing arguments (for TorchVision,
+        # num_classes or num_keypoints) through architecture.kwargs.
+        require_supported(output_size(cfg.architecture), set(), SOURCE_KEY)
         weights = getattr(cfg, "weights", None)
         _prepare_repository(cfg.architecture.id)
         model_name = cfg.architecture.get("location")
@@ -140,18 +210,9 @@ class TorchHubAdapter(SourceAdapter):
             metadata["documentation_version"] = vision.__version__
             metadata["documentation"] = inspect.getdoc(builder)
             metadata["declaration"] = str(inspect.signature(builder))
-            for module, task in [
-                (vision.models, CVTask.CLASSIFICATION),
-                (vision.models.detection, CVTask.DETECTION),
-                (vision.models.segmentation, CVTask.SEG_SEMANTIC),
-            ]:
-                if entrypoint in vision.models.list_models(module=module):
-                    properties.model_outputs = [
-                        CVTask.SEG_INSTANCE
-                        if entrypoint.startswith("maskrcnn")
-                        else task
-                    ]
-                    break
+            task = _vision_task(vision, entrypoint)
+            if task is not None:
+                properties.cv_task = [task]
             try:
                 variants = vision.models.get_model_weights(entrypoint)
             except ValueError:
@@ -166,4 +227,5 @@ class TorchHubAdapter(SourceAdapter):
                     metadata["nc"] = len(categories)
                     metadata["names"] = dict(enumerate(categories))
                     break
+            metadata["details"] = _vision_details(vision, entrypoint, builder)
         return properties, metadata

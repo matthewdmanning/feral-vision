@@ -7,6 +7,7 @@ architecture:
   source: ultralytics
   id: yolo11n.pt
   location: ultralytics.YOLO
-  num_classes: 2
+  output_size:
+    classes: 2
 
 weights: null

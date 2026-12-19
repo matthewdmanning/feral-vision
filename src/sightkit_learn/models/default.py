@@ -8,7 +8,7 @@ from torch import nn
 from sightkit_learn.models.register_model import register
 
 
-@register("net")
+@register("net", task="classification")
 class Net(nn.Module):
     """Classic PyTorch tutorial CNN; used as a test fixture."""
 

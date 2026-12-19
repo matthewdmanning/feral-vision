@@ -54,6 +54,7 @@ def _make_cfg(
     *,
     weights: dict | None = None,
     num_classes: int | None = None,
+    output_size: dict | None = None,
 ):
     """Build a ModelConfig-shaped adapter input without composing the full recipe."""
     return OmegaConf.create(
@@ -62,6 +63,7 @@ def _make_cfg(
                 "source": source,
                 "id": model_id,
                 "location": None,
+                "output_size": output_size or {},
                 "num_classes": num_classes,
             },
             "weights": weights,
@@ -91,6 +93,7 @@ def unregistered_model(monkeypatch):
     [
         ("image-classification", [CVTask.CLASSIFICATION]),
         ("object-detection", [CVTask.DETECTION]),
+        ("keypoint-detection", [CVTask.POSE]),
         ("semantic-segmentation", [CVTask.SEG_SEMANTIC]),
         ("instance-segmentation", [CVTask.SEG_INSTANCE]),
         ("image-segmentation", [CVTask.SEG_SEMANTIC, CVTask.SEG_INSTANCE]),
@@ -112,11 +115,12 @@ def test_hf_adapter_maps_hub_metadata_to_project_tasks(
     properties, metadata = HFAdapter().inspect(_make_cfg("hf_hub", "test/vision-model"))
 
     model_info.assert_called_once_with("test/vision-model")
-    assert properties.model_outputs == expected_outputs
+    assert properties.cv_task == expected_outputs
     assert metadata == {
         "pipeline_tag": pipeline_tag,
         "config": {"model_type": "test-architecture"},
         "available_weights": [],
+        "details": {},
     }
 
 
@@ -190,7 +194,7 @@ def test_hf_inspection_reads_class_information_without_fetching_weights(
     download = create_autospec(hub.hf_hub_download, return_value=str(config_path))
     monkeypatch.setattr(hub, "hf_hub_download", download)
     props, metadata = HFAdapter().inspect(_make_cfg("hf_hub", "test/classifier"))
-    assert props.model_outputs == [CVTask.CLASSIFICATION]
+    assert props.cv_task == [CVTask.CLASSIFICATION]
     assert metadata["config"] == {"num_labels": 2, "id2label": {"0": "cat", "1": "dog"}}
     assert metadata["available_weights"] == ["model.safetensors", "pytorch_model.bin"]
     download.assert_called_once_with(
@@ -232,7 +236,7 @@ def test_hf_uses_selected_task_head_and_native_loading_options(
     expected = nn.Identity()
     load = create_autospec(model_class.from_pretrained, return_value=expected)
     monkeypatch.setattr(model_class, "from_pretrained", load)
-    cfg = _make_cfg("hf_hub", "test/model", num_classes=3)
+    cfg = _make_cfg("hf_hub", "test/model", output_size={"classes": 3})
     cfg.architecture.kwargs = {"ignore_mismatched_sizes": True}
 
     result = HFAdapter().fetch(cfg, task=task)
@@ -309,7 +313,7 @@ def test_ultralytics_adapter_preserves_task_when_rebuilding_configured_head(
 
     assert (
         UltralyticsAdapter().fetch(
-            _make_cfg("ultralytics", "yolo11n.pt", num_classes=10)
+            _make_cfg("ultralytics", "yolo11n.pt", output_size={"classes": 10})
         )
         is fine_tuning_model
     )
@@ -355,7 +359,7 @@ def test_hf_discovery_uses_provider_search_and_task_filters(monkeypatch):
     monkeypatch.setattr(huggingface_hub, "HfApi", constructor)
     candidates = list(
         HFAdapter().list_models(
-            query="vision", repository="provider", pipeline_tag="object-detection"
+            query="vision", repository="provider", cv_task="detection"
         )
     )
     assert candidates == [
@@ -363,6 +367,7 @@ def test_hf_discovery_uses_provider_search_and_task_filters(monkeypatch):
             "model_id": "provider/vision-model",
             "architecture_location": "https://huggingface.co/provider/vision-model",
             "pipeline_tag": "object-detection",
+            "cv_task": ["detection"],
         }
     ]
     api.list_models.assert_called_once_with(
@@ -402,7 +407,7 @@ def test_ultralytics_architecture_inspection_reports_weight_options_without_inve
     props, metadata = UltralyticsAdapter().inspect(
         _make_cfg("ultralytics", "cfg/models/11/yolo11.yaml")
     )
-    assert props.model_outputs == [CVTask.DETECTION]
+    assert props.cv_task == [CVTask.DETECTION]
     assert metadata["names"] is None
     assert metadata["nc"] == 80
     assert metadata["available_weights"] == sorted(
@@ -424,7 +429,7 @@ def test_torch_hub_inspection_reports_torchvision_weight_options(
     cfg = _make_cfg("torch_hub", "pytorch/vision:v0.20.1")
     cfg.architecture.location = "resnet18"
     props, metadata = TorchHubAdapter().inspect(cfg)
-    assert props.model_outputs == [CVTask.CLASSIFICATION]
+    assert props.cv_task == [CVTask.CLASSIFICATION]
     assert metadata["available_weights"] == [
         {"id": weight.name, "location": weight.url}
         for weight in torchvision.models.ResNet18_Weights
@@ -476,7 +481,7 @@ def test_ultralytics_inspection_reads_metadata_without_constructing_models(
     cfg.architecture.location = "ultralytics." + class_name
     props, metadata = UltralyticsAdapter().inspect(cfg)
     constructor.assert_not_called()
-    assert props.model_outputs == [expected_output]
+    assert props.cv_task == [expected_output]
     assert metadata["architecture_location"] == cfg.architecture.location
     assert metadata["names"] is None
 
@@ -520,3 +525,103 @@ def test_model_builder_delegates_remote_architecture_to_selected_adapter(monkeyp
     assert model is expected_model
     get_adapter.assert_called_once_with("hf_hub")
     adapter.fetch.assert_called_once_with(cfg)
+
+
+def test_ultralytics_constructors_exist_in_installed_package():
+    """Use this function to catch an Ultralytics upgrade that renames or drops a constructor."""
+    from ultralytics.engine.model import Model
+
+    from sightkit_learn.models.sources import UltralyticsAdapter as adapter_module
+
+    missing = [
+        name
+        for name in adapter_module._CONSTRUCTORS
+        if not (
+            isinstance(cls := getattr(ultralytics, name, None), type)
+            and issubclass(cls, Model)
+        )
+    ]
+    assert not missing, (
+        f"Ultralytics {ultralytics.__version__} lacks constructors {missing}; "
+        "update _CONSTRUCTORS in UltralyticsAdapter.py"
+    )
+
+
+@pytest.mark.parametrize(
+    "entrypoint,expected",
+    [
+        ("resnet18", CVTask.CLASSIFICATION),
+        ("fasterrcnn_resnet50_fpn", CVTask.DETECTION),
+        ("keypointrcnn_resnet50_fpn", CVTask.POSE),
+        ("maskrcnn_resnet50_fpn", CVTask.SEG_INSTANCE),
+        ("deeplabv3_resnet50", CVTask.SEG_SEMANTIC),
+    ],
+)
+def test_torchvision_tasks_follow_groups_and_keypoint_weights(entrypoint, expected):
+    """Use this function to verify TorchVision models with keypoint weights are pose models."""
+    import torchvision
+
+    from sightkit_learn.models.sources.TorchHubAdapter import _vision_task
+
+    assert _vision_task(torchvision, entrypoint) is expected
+
+
+def test_legacy_num_classes_still_sizes_classes(monkeypatch):
+    """Use this function to keep configs written with num_classes loading as output_size.classes."""
+    from sightkit_learn.models.output_size import output_size
+
+    assert output_size(_make_cfg("hf_hub", "m", num_classes=3).architecture) == {
+        "classes": 3
+    }
+    with pytest.raises(ValueError, match="disagrees"):
+        output_size(
+            _make_cfg(
+                "hf_hub", "m", num_classes=3, output_size={"classes": 4}
+            ).architecture
+        )
+    with pytest.raises(ValueError, match="positive integer"):
+        output_size(_make_cfg("hf_hub", "m", output_size={"classes": 0}).architecture)
+
+
+def test_ultralytics_pose_resizes_keypoints_and_keeps_values_per_keypoint(monkeypatch):
+    """Use this function to verify output_size.keypoints rebuilds a pose head with its keypoint values."""
+    head = nn.Identity()
+    head.nc = 1
+    pretrained = nn.Module()
+    pretrained.model = nn.ModuleList([head])
+    pretrained.yaml = {"nc": 1, "kpt_shape": [17, 3]}
+    fine_tuning_model = create_autospec(ultralytics_tasks.PoseModel, instance=True)
+    pose_model = create_autospec(
+        ultralytics_tasks.PoseModel, return_value=fine_tuning_model
+    )
+    yolo = create_autospec(ultralytics.YOLO)
+    yolo.return_value.model = pretrained
+    yolo.return_value.task = "pose"
+    yolo.return_value.task_map = {"pose": {"model": pose_model}}
+    monkeypatch.setattr(ultralytics, "YOLO", yolo)
+
+    result = UltralyticsAdapter().fetch(
+        _make_cfg("ultralytics", "yolo11n-pose.pt", output_size={"keypoints": 12})
+    )
+
+    assert result is fine_tuning_model
+    pose_model.assert_called_once_with(
+        pretrained.yaml, nc=1, verbose=False, data_kpt_shape=(12, 3)
+    )
+
+
+def test_sources_reject_output_sizes_they_cannot_apply(monkeypatch):
+    """Use this function to verify an unsupported output size fails instead of being ignored."""
+    yolo = create_autospec(ultralytics.YOLO)
+    yolo.return_value.task = "detect"
+    monkeypatch.setattr(ultralytics, "YOLO", yolo)
+    with pytest.raises(ValueError, match="needs a pose model"):
+        UltralyticsAdapter().fetch(
+            _make_cfg("ultralytics", "yolo11n.pt", output_size={"keypoints": 5})
+        )
+    with pytest.raises(ValueError, match="cannot set output_size"):
+        HFAdapter().fetch(_make_cfg("hf_hub", "m", output_size={"keypoints": 5}))
+    with pytest.raises(ValueError, match="cannot set output_size"):
+        TorchHubAdapter().fetch(
+            _make_cfg("torch_hub", "owner/repo", output_size={"classes": 5})
+        )

@@ -19,7 +19,21 @@ Component YAML files under `data/`, `model/`, `train/`, `inference/`,
 complete training configurations by themselves.
 
 A required model architecture `location` must remain non-null so model
-construction is reproducible.
+construction is reproducible. `location_type` says how to read it:
+`import_path` (default; a dotted Python path such as `ultralytics.YOLO`), `url`
+(a Hugging Face model page) or `hub_entrypoint` (a Torch Hub `hubconf.py`
+function such as `resnet18`). The config contract test checks each location
+against its type. An optional `details` block (`ArchitectureDetails`) records
+architecture facts from the model inspector; training does not read it.
+
+`model.architecture.output_size` sets the training head size as a map of named
+sizes, for example `{classes: 2}` or `{classes: 1, keypoints: 12}`. Empty keeps
+the source's pretrained head. Each source accepts only the names it can apply:
+Ultralytics takes `classes` and `keypoints` (pose models only), Hugging Face
+takes `classes` (sent as `num_labels`), and Torch Hub takes none (pass the
+entrypoint's own arguments in `kwargs`). Legacy `num_classes` still loads as
+`output_size.classes`; giving both with different values is an error.
+`train.num_classes`, the dataset label count, is a separate setting.
 
 Common training tasks, loss execution, prepared DataLoaders/collators, monitors,
 and model-publication settings are declared in `config/schema.py` and selected

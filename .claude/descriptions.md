@@ -4,6 +4,46 @@
 
 Use this function to discover all registered source adapters by scanning SOURCES_DIR.
 
+## `_scan_source_keys` — mcp/server/main.py
+
+Use this function to read each adapter's SOURCE_KEY without importing provider libraries.
+
+## `SourceAdapter.default_location` — src/sightkit_learn/models/sources/SourceAdapter.py
+
+Use this function to choose architecture.location when inspection names none.
+
+## `HFAdapter.default_location` — src/sightkit_learn/models/sources/HFAdapter.py
+
+Use this function to point architecture.location at the model's Hub page.
+
+## `UltralyticsAdapter.default_location` — src/sightkit_learn/models/sources/UltralyticsAdapter.py
+
+Use this function to pick the Ultralytics constructor from the model filename.
+
+## `_matches` — mcp/server/main.py
+
+Use this function to match a filter against a candidate field that may hold a list.
+
+## `_architecture_task` — src/sightkit_learn/models/sources/UltralyticsAdapter.py
+
+Use this function to find a catalogue entry's architecture YAML and the task it declares.
+
+## `_vision_task` — src/sightkit_learn/models/sources/TorchHubAdapter.py
+
+Use this function to read an entrypoint's project task from installed TorchVision model groups.
+
+## `_register_call` — mcp/server/main.py
+
+Use this function to read the name and cv_task from an ``@register("name", task=...)`` decorator node.
+
+## `_local_models` — mcp/server/main.py
+
+Use this function to find in-repository nn.Module models marked with ``@register`` without importing them.
+
+## `_close_names` — mcp/server/main.py
+
+Use this function to rank saved registry names that nearly match a requested name.
+
 ## `_resolve_adapter` — mcp/server/main.py
 
 Use this function to load and instantiate the SourceAdapter subclass for a given source key.
@@ -292,3 +332,79 @@ Use this function to verify training acquisition still returns the native module
 
 ## `test_ultralytics_inspection_reads_metadata_without_constructing_models` — tests/test_source_adapters.py
 Use this function to gather native constructor documentation without constructing a model.
+
+## `test_ultralytics_constructors_exist_in_installed_package` — tests/test_source_adapters.py
+
+Use this function to catch an Ultralytics upgrade that renames or drops a constructor.
+
+## `test_register_rejects_unknown_tasks` — tests/test_model_inspector_mcp.py
+
+Use this function to verify a custom model's declared cv_task fails early when invalid.
+
+## `test_models_registered_before_the_cv_task_rename_stay_readable` — tests/test_model_registry.py
+
+Use this function to keep MLflow models and journal entries saved as model_outputs readable.
+
+## `test_register_tasks_match_every_source` — tests/test_model_inspector_mcp.py
+
+Use this function to verify custom models and providers share one cv_task value set.
+
+## `_has_keypoints` — src/sightkit_learn/models/sources/TorchHubAdapter.py
+
+Use this function to check TorchVision weight metadata for keypoint names without loading weights.
+
+## `test_torchvision_tasks_follow_groups_and_keypoint_weights` — tests/test_source_adapters.py
+
+Use this function to verify TorchVision models with keypoint weights are pose models.
+
+## `meta_build` — src/sightkit_learn/models/architecture.py
+
+Use this function to construct a model on the meta device, with layers but no weight data.
+
+## `_known_head` — src/sightkit_learn/models/architecture.py
+
+Use this function to read category and keypoint counts from heads TorchVision models are known to have.
+
+## `module_details` — src/sightkit_learn/models/architecture.py
+
+Use this function to read architecture facts from a built model's layers.
+
+## `torchvision_weight_details` — src/sightkit_learn/models/architecture.py
+
+Use this function to read category, keypoint and input-size facts from a TorchVision weights enum.
+
+## `_config_details` — src/sightkit_learn/models/sources/HFAdapter.py
+
+Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
+
+## `_vision_details` — src/sightkit_learn/models/sources/TorchHubAdapter.py
+
+Use this function to read architecture facts from a meta-device build of an installed TorchVision model and its weights metadata.
+
+## `write_model_config` — src/sightkit_learn/models/offline_registry.py
+
+Use this function to store a validated model definition as a Hydra model config YAML.
+
+## `_local_details` — mcp/server/main.py
+
+Use this function to read architecture facts by building a repository model on the meta device.
+
+## `output_size` — src/sightkit_learn/models/output_size.py
+
+Use this function to read a config's training head sizes, including legacy num_classes, as one map.
+
+## `require_supported` — src/sightkit_learn/models/output_size.py
+
+Use this function to stop a source from silently ignoring an output size it cannot apply.
+
+## `test_legacy_num_classes_still_sizes_classes` — tests/test_source_adapters.py
+
+Use this function to verify configs written before output_size still set the class head.
+
+## `test_ultralytics_pose_resizes_keypoints_and_keeps_values_per_keypoint` — tests/test_source_adapters.py
+
+Use this function to verify a keypoint resize keeps the values stored for each keypoint.
+
+## `test_sources_reject_output_sizes_they_cannot_apply` — tests/test_source_adapters.py
+
+Use this function to verify each source names the output sizes it supports when given others.

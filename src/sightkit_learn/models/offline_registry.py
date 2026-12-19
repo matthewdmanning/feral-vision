@@ -15,12 +15,14 @@ from sightkit_learn.models.ModelProperties import ModelProperties
 from sightkit_learn.tasks import CVTask
 
 
-def model_definition(config: dict, model_outputs: list[str], metadata: dict) -> dict:
+def model_definition(config: dict, cv_task: list[str], metadata: dict) -> dict:
     """Use this function to validate gathered information before saving a prep definition."""
     cfg = OmegaConf.merge(OmegaConf.structured(ModelConfig), config)
     resolved = cast(
         dict[str, Any],
-        OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True),
+        OmegaConf.to_container(
+            cfg, resolve=True, throw_on_missing=True, enum_to_str=True
+        ),
     )
     for field in ("source", "id", "location"):
         if (
@@ -30,7 +32,7 @@ def model_definition(config: dict, model_outputs: list[str], metadata: dict) -> 
             raise ValueError(f"architecture.{field} must be a nonempty string")
     return {
         "config": resolved,
-        "model_outputs": [CVTask(task).value for task in model_outputs],
+        "cv_task": [CVTask(task).value for task in cv_task],
         "metadata": metadata,
     }
 
@@ -63,25 +65,71 @@ def save_model_definition(
     return entry
 
 
+_CONFIG_HEADER = """# Written by the model inspector's save_model. details holds architecture
+# facts that training does not read; num_classes stays the training head size.
+defaults:
+  - model_schema
+  - _self_
+
+"""
+
+
+def write_model_config(
+    conf_dir: Path, name: str, config: dict, *, overwrite: bool = False
+) -> Path:
+    """Use this function to store a validated model definition as a Hydra model config YAML.
+
+    Parameters
+    ----------
+    conf_dir : Path
+        The ``model`` config group directory, such as ``feral-vision/conf/model``.
+    name : str
+        Config name; the file is ``<name>.yaml`` and is selected with ``model=<name>``.
+    config : dict
+        A ``ModelConfig``-shaped definition, validated before writing.
+    overwrite : bool
+        Replace an existing file. Defaults to False.
+    """
+    if not name or "/" in name or name.startswith("."):
+        raise ValueError(f"invalid model config name {name!r}")
+    resolved = model_definition(config, [], {})["config"]
+    path = conf_dir / f"{name}.yaml"
+    if path.exists() and not overwrite:
+        raise ValueError(f"{path} already exists; set overwrite=True to replace it")
+    payload = _CONFIG_HEADER + OmegaConf.to_yaml(OmegaConf.create(resolved))
+    conf_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=conf_dir, delete=False, suffix=".tmp"
+    ) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(payload)
+            stream.close()
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return path
+
+
 def load_model_definition(
     path: Path, name: str
 ) -> tuple[DictConfig, ModelProperties, dict]:
     """Use this function to recover prep information and its Hydra configuration without a provider call."""
     registry = json.loads(path.read_text(encoding="utf-8"))
     entry = registry[name]
-    # Existing entries kept provider metadata beside config and model_outputs.
+    # Entries saved before the cv_task rename name the field model_outputs, and
+    # the oldest kept provider metadata beside config and that field.
+    tasks = entry.get("cv_task", entry.get("model_outputs", []))
     metadata = entry.get(
         "metadata",
         {
             key: value
             for key, value in entry.items()
-            if key not in {"config", "model_outputs"}
+            if key not in {"config", "cv_task", "model_outputs"}
         },
     )
     return (
         OmegaConf.create(entry["config"]),
-        ModelProperties(
-            model_outputs=[CVTask(task) for task in entry["model_outputs"]]
-        ),
+        ModelProperties(cv_task=[CVTask(task) for task in tasks]),
         metadata,
     )

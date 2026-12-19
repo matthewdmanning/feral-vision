@@ -36,6 +36,33 @@ async def _exercise_prep(project_root: Path) -> None:
         repo / "src/sightkit_learn/models/sources",
         project_root / "src/sightkit_learn/models/sources",
     )
+    custom = project_root / "src/tinymodels/tiny.py"
+    custom.parent.mkdir(parents=True)
+    custom.write_text(
+        '''from torch import nn
+from sightkit_learn.models.register_model import register
+
+
+@register("tiny-net", task=["detection"])
+class TinyNet(nn.Module):
+    """Two-layer test classifier."""
+
+    def __init__(self, width: int = 4) -> None:
+        super().__init__()
+        self.layers = nn.Sequential(nn.Flatten(), nn.LazyLinear(width))
+
+
+class Helper(nn.Module):
+    """Unregistered layer that is not a model."""
+''',
+        encoding="utf-8",
+    )
+    (project_root / "feral-vision/conf/model").mkdir(parents=True)
+    (project_root / "feral-vision/conf/model/tiny.yaml").write_text(
+        "architecture:\n  source: local\n  id: tiny-net\n"
+        "  location: tinymodels.tiny.TinyNet\n",
+        encoding="utf-8",
+    )
     source_contents = {
         path: path.read_bytes()
         for path in (project_root / "src/sightkit_learn/models/sources").glob("*.py")
@@ -92,6 +119,29 @@ server["mcp"].run()
         }
         for provider in providers:
             assert "model_id" in provider["filters"]
+            assert provider["filter_values"].keys() <= set(provider["filters"])
+        schemas = {tool.name: tool.input_schema for tool in tools.tools}
+        for name in ("list_models", "inspect_model"):
+            assert set(schemas[name]["properties"]["source"]["enum"]) == {
+                provider["source_key"] for provider in providers
+            }
+        limit = schemas["list_models"]["properties"]["limit"]
+        assert (limit["minimum"], limit["maximum"]) == (1, 1000)
+        outputs = schemas["save_model"]["properties"]["cv_task"]["items"]
+        task_enum = schemas["save_model"]["$defs"][outputs["$ref"].rsplit("/", 1)[1]]
+        assert set(task_enum["enum"]) == {
+            "seg_instance",
+            "seg_semantic",
+            "detection",
+            "classification",
+            "pose",
+        }
+        rejected = await session.call_tool(
+            "save_model",
+            {"name": "bad", "config": {}, "cv_task": ["detect"], "metadata": {}},
+        )
+        assert rejected.is_error
+        assert "detection" in rejected.content[0].text
         for source, model_id, location, expected_task in [
             ("hf_hub", "test/classifier", None, "classification"),
             ("torch_hub", "pytorch/vision:v0.20.1", "resnet18", "classification"),
@@ -119,12 +169,30 @@ server["mcp"].run()
             assert not inspected.is_error, inspected.content
             entry = json.loads(inspected.content[0].text)
             assert entry.pop("missing") == []
-            assert entry["model_outputs"] == [expected_task]
+            assert entry["cv_task"] == [expected_task]
             assert entry["metadata"]
             assert entry["config"]["weights"] is None
             name = source + "-example"
+            assert (
+                entry["config"]["architecture"]["location_type"]
+                == {
+                    "hf_hub": "url",
+                    "torch_hub": "hub_entrypoint",
+                    "ultralytics": "import_path",
+                }[source]
+            )
+            assert entry["config"]["details"]["read_from"]
             saved = await session.call_tool("save_model", {"name": name, **entry})
             assert not saved.is_error, saved.content
+            config_file = json.loads(saved.content[0].text)["config_file"]
+            assert config_file == f"feral-vision/conf/model/{name}.yaml"
+            stored = OmegaConf.load(project_root / config_file)
+            assert list(stored["defaults"]) == ["model_schema", "_self_"]
+            stored_details = OmegaConf.to_container(stored.details)
+            assert entry["config"]["details"].items() <= stored_details.items()
+            again = await session.call_tool("save_model", {"name": name, **entry})
+            assert again.is_error
+            assert "overwrite=True" in again.content[0].text
             retrieved = await session.call_tool("get_model", {"name": name})
             assert not retrieved.is_error, retrieved.content
             result = json.loads(retrieved.content[0].text)
@@ -138,7 +206,7 @@ server["mcp"].run()
             )
             assert isinstance(cfg, DictConfig)
             assert cfg.architecture.source == source
-            assert [task.value for task in props.model_outputs] == [expected_task]
+            assert [task.value for task in props.cv_task] == [expected_task]
             assert metadata == entry["metadata"]
         page = await session.call_tool(
             "list_models", {"source": "ultralytics", "query": "yolo11", "limit": 1}
@@ -169,7 +237,13 @@ server["mcp"].run()
         assert unsupported.is_error
         assert "unsupported ultralytics filters" in unsupported.content[0].text
         for source, filters, repository in [
-            ("hf_hub", {"pipeline_tag": "image-classification"}, None),
+            ("hf_hub", {"cv_task": "classification"}, None),
+            ("ultralytics", {"cv_task": "pose"}, None),
+            (
+                "torch_hub",
+                {"cv_task": "classification"},
+                "pytorch/vision:v0.20.1",
+            ),
             (
                 "torch_hub",
                 {"architecture_location": "resnet18"},
@@ -191,8 +265,90 @@ server["mcp"].run()
             rows = json.loads(result.content[0].text)["models"]
             assert rows
             assert all(
-                all(row[key] == value for key, value in filters.items()) for row in rows
+                all(
+                    value in row[key] if key == "cv_task" else row[key] == value
+                    for key, value in filters.items()
+                )
+                for row in rows
             )
+        for source, filters in [
+            ("hf_hub", {"cv_task": "keypoints"}),
+            ("ultralytics", {"kind": "weights"}),
+        ]:
+            invalid = await session.call_tool(
+                "list_models", {"source": source, "filters": filters}
+            )
+            assert invalid.is_error
+            allowed = next(
+                provider["filter_values"]
+                for provider in providers
+                if provider["source_key"] == source
+            )[next(iter(filters))]
+            assert all(value in invalid.content[0].text for value in allowed)
+        rtdetr = await session.call_tool(
+            "inspect_model", {"source": "ultralytics", "model_id": "rtdetr-l.pt"}
+        )
+        assert not rtdetr.is_error, rtdetr.content
+        rtdetr_entry = json.loads(rtdetr.content[0].text)
+        assert (
+            rtdetr_entry["config"]["architecture"]["location"] == "ultralytics.RTDETR"
+        )
+        assert rtdetr_entry["cv_task"] == ["detection"]
+        unknown = await session.call_tool("get_model", {"name": "absent"})
+        assert unknown.is_error
+        assert "hf_hub-example" in unknown.content[0].text
+        for near_miss, expected in [
+            ("Ultralytics-Example", "ultralytics-example"),
+            ("ultralytics", "ultralytics-example"),
+            ("torch_hub-exmaple", "torch_hub-example"),
+        ]:
+            fuzzy = await session.call_tool("get_model", {"name": near_miss})
+            assert fuzzy.is_error
+            text = fuzzy.content[0].text
+            assert f"Closest names: {expected}" in text
+            assert "call get_model with that exact name" in text
+        local = await session.call_tool("get_model", {"name": "tiny-net"})
+        assert not local.is_error, local.content
+        local_entry = json.loads(local.content[0].text)
+        assert local_entry["origin"] == "local"
+        assert local_entry["config"]["architecture"] == {
+            "source": "local",
+            "id": "tiny-net",
+            "location": "tinymodels.tiny.TinyNet",
+            "location_type": "import_path",
+            "output_size": {},
+            "num_classes": None,
+            "kwargs": {},
+        }
+        assert local_entry["cv_task"] == ["detection"]
+        assert local_entry["missing"] == []
+        assert local_entry["config"]["details"]["output_size"] == {"out_features": 4}
+        assert local_entry["config"]["details"]["read_from"] == ["meta build"]
+        assert local_entry["metadata"]["file"] == "src/tinymodels/tiny.py"
+        assert local_entry["metadata"]["declaration"] == "(self, width: int=4)"
+        assert local_entry["metadata"]["from_config"] is False
+        assert local_entry["metadata"]["hydra_configs"] == [
+            "feral-vision/conf/model/tiny.yaml"
+        ]
+        assert (
+            OmegaConf.to_container(OmegaConf.create(local_entry["yaml"]))
+            == local_entry["config"]
+        )
+        sys.path.insert(0, str(project_root / "src"))
+        try:
+            from sightkit_learn.models.register_model import _build_local
+
+            built = _build_local(OmegaConf.create(local_entry["config"]))
+        finally:
+            sys.path.remove(str(project_root / "src"))
+            sys.modules.pop("tinymodels.tiny", None)
+            sys.modules.pop("tinymodels", None)
+        assert type(built).__name__ == "TinyNet"
+        helper = await session.call_tool("get_model", {"name": "Helper"})
+        assert helper.is_error
+        near_local = await session.call_tool("get_model", {"name": "tiny_net"})
+        assert near_local.is_error
+        assert "Closest names: tiny-net" in near_local.content[0].text
         refused = await session.call_tool(
             "inspect_model", {"source": "ultralytics", "model_id": "absent.pt"}
         )
@@ -206,7 +362,7 @@ server["mcp"].run()
         assert path.read_bytes() == before
         invalid = await session.call_tool(
             "save_model",
-            {"name": "invalid", **entry, "model_outputs": ["unsupported_task"]},
+            {"name": "invalid", **entry, "cv_task": ["unsupported_task"]},
         )
         assert invalid.is_error
         assert "unsupported_task" in invalid.content[0].text
@@ -216,7 +372,7 @@ server["mcp"].run()
             {
                 "name": "provider-task",
                 **entry,
-                "model_outputs": [],
+                "cv_task": [],
                 "metadata": {"task": "depth"},
             },
         )
@@ -224,7 +380,7 @@ server["mcp"].run()
         recovered = await session.call_tool("get_model", {"name": "provider-task"})
         assert not recovered.is_error, recovered.content
         recovered_entry = json.loads(recovered.content[0].text)
-        assert recovered_entry["model_outputs"] == []
+        assert recovered_entry["cv_task"] == []
         assert recovered_entry["metadata"] == {"task": "depth"}
         assert all(
             path.read_bytes() == content for path, content in source_contents.items()
@@ -253,7 +409,7 @@ def test_offline_registry_preserves_saved_data_when_replacement_fails(
                 "location": "ultralytics.YOLO",
             }
         },
-        "model_outputs": ["detection"],
+        "cv_task": ["detection"],
         "metadata": {"nc": 80},
     }
     offline_registry.save_model_definition(path, "detector", entry)
@@ -294,6 +450,56 @@ def test_offline_registry_reads_existing_model_metadata(tmp_path: Path):
     )
     cfg, props, metadata = load_model_definition(path, "yolo11n-seg")
     assert cfg.architecture.id == "yolo11n-seg.pt"
-    assert [task.value for task in props.model_outputs] == ["seg_instance"]
+    assert [task.value for task in props.cv_task] == ["seg_instance"]
     assert metadata["nc"] == 2
     assert len(metadata["names"]) == metadata["nc"]
+    assert "model_outputs" not in metadata
+
+
+def test_register_rejects_unknown_tasks():
+    """Use this function to verify a custom model's declared cv_task fails early when invalid."""
+    from sightkit_learn.models.register_model import register
+
+    from sightkit_learn.tasks import CVTask
+
+    assert register("ok", task="classification")(object) is object
+    assert register("ok", task=["detection", CVTask.POSE])(object) is object
+    with pytest.raises(ValueError, match="valid cv_task values: seg_instance"):
+        register("bad", task="detect")
+
+
+def test_register_tasks_match_every_source(monkeypatch, tmp_path: Path):
+    """Use this function to verify custom models and providers share one cv_task value set."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mcp/server"))
+    try:
+        import main as server
+    finally:
+        sys.path.pop(0)
+    from sightkit_learn.models.sources.SourceAdapter import SourceAdapter
+    from sightkit_learn.tasks import CVTask
+
+    shared = [member.value for member in CVTask]
+    assert list(SourceAdapter.filter_values["cv_task"]) == shared
+    package = tmp_path / "src/custom"
+    package.mkdir(parents=True)
+    (package / "models.py").write_text(
+        """from sightkit_learn.models.register_model import register
+from sightkit_learn.tasks import CVTask
+
+
+@register("by-member", task=[CVTask.SEG_SEMANTIC, "pose"])
+class ByMember:
+    pass
+
+
+@register("bad-task", task="segmentation")
+class BadTask:
+    pass
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(server, "PROJECT_ROOT", tmp_path)
+    entry = json.loads(server.get_model(name="by-member"))
+    assert entry["cv_task"] == ["seg_semantic", "pose"]
+    with pytest.raises(Exception, match="valid cv_task values: " + ", ".join(shared)):
+        server.get_model(name="bad-task")

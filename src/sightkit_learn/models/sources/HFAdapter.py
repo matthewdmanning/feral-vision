@@ -19,9 +19,23 @@ from sightkit_learn.utils import get_logger
 SOURCE_KEY = "hf_hub"
 log = get_logger(__name__)
 
+# Hub pipeline tag to query for each project task, from huggingface.js
+# packages/tasks/src/pipelines.ts. Pose estimation is a keypoint-detection
+# subtask there, so keypoint-detection is the tag that Hub models carry. Both
+# segmentation tasks share image-segmentation, so Hub search cannot tell them apart.
+_TASK_TO_TAG: dict[CVTask, str] = {
+    CVTask.CLASSIFICATION: "image-classification",
+    CVTask.DETECTION: "object-detection",
+    CVTask.POSE: "keypoint-detection",
+    CVTask.SEG_SEMANTIC: "image-segmentation",
+    CVTask.SEG_INSTANCE: "image-segmentation",
+}
+
 _TAG_TO_OUTPUTS: dict[str, list[CVTask]] = {
     "image-classification": [CVTask.CLASSIFICATION],
     "object-detection": [CVTask.DETECTION],
+    "keypoint-detection": [CVTask.POSE],
+    # Subtask names; kept for metadata that reports them directly.
     "pose-estimation": [CVTask.POSE],
     "semantic-segmentation": [CVTask.SEG_SEMANTIC],
     "instance-segmentation": [CVTask.SEG_INSTANCE],
@@ -32,22 +46,30 @@ _TAG_TO_OUTPUTS: dict[str, list[CVTask]] = {
 class HFAdapter(SourceAdapter):
     """Inspect Hub metadata and load the Hydra-selected Transformers task head."""
 
-    discovery_filters = SourceAdapter.discovery_filters | {"pipeline_tag"}
+    location_type = "url"
 
-    def list_models(self, *, query=None, repository=None, pipeline_tag=None):
+    def default_location(self, model_id: str) -> str:
+        """Use this function to point architecture.location at the model's Hub page."""
+        return f"https://huggingface.co/{model_id}"
+
+    def list_models(self, *, query=None, repository=None, cv_task=None):
         """Use this function to discover Hugging Face repositories without downloading model weights."""
         from huggingface_hub import HfApi
 
         for model in HfApi().list_models(
             search=query,
             author=repository,
-            pipeline_tag=pipeline_tag,
+            pipeline_tag=_TASK_TO_TAG[CVTask(cv_task)] if cv_task else None,
             sort="downloads",
         ):
             yield {
                 "model_id": model.id,
                 "architecture_location": f"https://huggingface.co/{model.id}",
                 "pipeline_tag": model.pipeline_tag,
+                "cv_task": [
+                    task.value
+                    for task in _TAG_TO_OUTPUTS.get(model.pipeline_tag or "", [])
+                ],
             }
 
     def fetch(self, cfg: DictConfig, *, task: str | None = None) -> nn.Module:
@@ -66,8 +88,16 @@ class HFAdapter(SourceAdapter):
             Native PyTorch module with the selected task implementation.
         """
         options = instantiate(cfg.architecture.get("kwargs", {}), _convert_="all")
-        if cfg.architecture.get("num_classes") is not None:
-            options["num_labels"] = cfg.architecture.num_classes
+        from sightkit_learn.models.output_size import (
+            CLASSES,
+            output_size,
+            require_supported,
+        )
+
+        sizes = output_size(cfg.architecture)
+        require_supported(sizes, {CLASSES}, SOURCE_KEY)
+        if CLASSES in sizes:
+            options["num_labels"] = sizes[CLASSES]
         weights = getattr(cfg, "weights", None)
         location = getattr(weights, "location", None) if weights else None
 
@@ -98,7 +128,7 @@ class HFAdapter(SourceAdapter):
                 )
                 model_cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
             props = ModelProperties(
-                model_outputs=_TAG_TO_OUTPUTS.get(tag or "", []),
+                cv_task=_TAG_TO_OUTPUTS.get(tag or "", []),
             )
             metadata = {
                 "pipeline_tag": tag,
@@ -123,11 +153,61 @@ class HFAdapter(SourceAdapter):
                     )
                 ],
             }
+            metadata["details"] = _config_details(model_cfg)
             return props, metadata
         except Exception as exc:
             raise RuntimeError(
                 f"could not inspect {cfg.architecture.id!r} from HF Hub metadata ({exc})"
             ) from exc
+
+
+def _config_details(model_cfg: dict) -> dict:
+    """Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
+
+    The class is the config's first ``architectures`` entry, looked up in the
+    installed Transformers package; repository code is never loaded.
+    """
+    from sightkit_learn.models.architecture import meta_build, module_details
+
+    details: dict = {"read_from": []}
+    labels = model_cfg.get("num_labels") or len(model_cfg.get("id2label") or {})
+    if labels:
+        details["output_size"] = {"classes": labels}
+    for key, value in (
+        ("in_channels", model_cfg.get("num_channels")),
+        ("input_size", model_cfg.get("image_size")),
+    ):
+        if value is not None:
+            details[key] = (
+                [value, value]
+                if key == "input_size" and isinstance(value, int)
+                else value
+            )
+    if len(details) > 1:
+        details["read_from"].append("Hub config.json")
+    architecture = (model_cfg.get("architectures") or [None])[0]
+    model_type = model_cfg.get("model_type")
+    try:
+        import transformers
+
+        model_class = getattr(transformers, architecture or "", None)
+        if model_class is not None and model_type:
+            config = transformers.AutoConfig.for_model(
+                model_type,
+                **{
+                    key: value
+                    for key, value in model_cfg.items()
+                    if key not in {"model_type", "transformers_version"}
+                },
+            )
+            built = module_details(meta_build(lambda: model_class(config)))
+            details["num_params"] = built["num_params"]
+            details.setdefault("in_channels", built.get("in_channels"))
+            details["read_from"].append("meta build")
+    except Exception as exc:  # unknown or remote-code architectures stay config-only
+        log.info("meta build of %s skipped: %s", architecture, exc)
+    details = {key: value for key, value in details.items() if value is not None}
+    return details if details["read_from"] else {}
 
 
 def _auto_model(task: str | None):

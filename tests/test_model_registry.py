@@ -48,7 +48,7 @@ def model_definition(
             }
         }
     )
-    return name, cfg, ModelProperties(model_outputs=outputs), metadata
+    return name, cfg, ModelProperties(cv_task=outputs), metadata
 
 
 def test_register_model_persists_and_reads_definition_metadata(
@@ -67,14 +67,14 @@ def test_register_model_persists_and_reads_definition_metadata(
     assert json.loads(tags[registry._CONFIG_TAG]) == OmegaConf.to_container(
         cfg, resolve=True
     )
-    assert json.loads(tags[registry._OUTPUTS_TAG]) == [
-        task.value for task in properties.model_outputs
+    assert json.loads(tags[registry._TASK_TAG]) == [
+        task.value for task in properties.cv_task
     ]
     assert json.loads(tags[registry._METADATA_TAG]) == metadata
     assert OmegaConf.to_container(
         registry.registered_config(name), resolve=True
     ) == OmegaConf.to_container(cfg, resolve=True)
-    assert registry.load_model_registry(name).model_outputs == properties.model_outputs
+    assert registry.load_model_registry(name).cv_task == properties.cv_task
 
 
 def test_register_model_replays_offline_definition(
@@ -98,7 +98,7 @@ def test_register_model_replays_offline_definition(
 
     assert name in json.loads(journal.read_text())
     monkeypatch.setattr(registry, "_mlflow_client", lambda: mlflow_client)
-    assert registry.load_model_registry(name).model_outputs == properties.model_outputs
+    assert registry.load_model_registry(name).cv_task == properties.cv_task
     assert (
         json.loads(
             mlflow_client.get_registered_model(name).tags[registry._METADATA_TAG]
@@ -117,11 +117,40 @@ def test_reregister_model_updates_existing_definition_metadata(
     monkeypatch.setattr(registry, "_mlflow_client", lambda: mlflow_client)
     registry.register_model(name, cfg, properties, metadata)
     updated_cfg = OmegaConf.merge(cfg, {"architecture": {"id": "updated"}})
-    updated_properties = ModelProperties(model_outputs=[CVTask.DETECTION])
+    updated_properties = ModelProperties(cv_task=[CVTask.DETECTION])
 
     registry.register_model(name, updated_cfg, updated_properties, {"revision": 2})
 
     assert registry.registered_config(name) == updated_cfg
-    assert registry.load_model_registry(name).model_outputs == [CVTask.DETECTION]
+    assert registry.load_model_registry(name).cv_task == [CVTask.DETECTION]
     tags = mlflow_client.get_registered_model(name).tags
     assert json.loads(tags[registry._METADATA_TAG]) == {"revision": 2}
+
+
+def test_models_registered_before_the_cv_task_rename_stay_readable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, mlflow_client: MlflowClient
+) -> None:
+    """Use this function to keep MLflow models and journal entries saved as model_outputs readable."""
+    monkeypatch.setattr(registry, "_OFFLINE_REGISTRY_PATH", tmp_path / "journal.json")
+    monkeypatch.setattr(registry, "_mlflow_client", lambda: mlflow_client)
+    mlflow_client.create_registered_model(
+        "legacy",
+        tags={
+            registry._CONFIG_TAG: json.dumps({"architecture": {"source": "local"}}),
+            registry._LEGACY_TASK_TAG: json.dumps(["detection"]),
+        },
+    )
+    assert registry.load_model_registry("legacy").cv_task == [CVTask.DETECTION]
+
+    monkeypatch.setattr(
+        registry,
+        "_mlflow_client",
+        create_autospec(
+            registry._mlflow_client, side_effect=ConnectionError("offline")
+        ),
+    )
+    (tmp_path / "journal.json").write_text(
+        json.dumps({"journaled": {"config": {}, "model_outputs": ["pose"]}}),
+        encoding="utf-8",
+    )
+    assert registry.load_model_registry("journaled").cv_task == [CVTask.POSE]

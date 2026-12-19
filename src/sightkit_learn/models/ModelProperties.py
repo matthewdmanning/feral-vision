@@ -7,4 +7,4 @@ from sightkit_learn.tasks import CVTask
 
 @dataclass
 class ModelProperties:
-    model_outputs: list[CVTask] = field(default_factory=list)
+    cv_task: list[CVTask] = field(default_factory=list)
