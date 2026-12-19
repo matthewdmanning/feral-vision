@@ -118,6 +118,7 @@ def test_hf_adapter_maps_hub_metadata_to_project_tasks(
         "pipeline_tag": pipeline_tag,
         "config": {"model_type": "test-architecture"},
         "available_weights": [],
+        "details": {},
     }
 
 

@@ -11,6 +11,7 @@ from hydra.core.global_hydra import GlobalHydra
 from hydra.errors import ConfigCompositionException
 from omegaconf import DictConfig, OmegaConf
 
+from sightkit_learn.config.schema import LocationType
 from sightkit_learn.config.store import register_configs
 from sightkit_learn.models.register_model import get_adapter
 
@@ -171,7 +172,7 @@ def test_native_inference_options_are_hydra_overrides():
 def test_model_variant_has_a_resolvable_source_location_and_schema(
     model_path: Path,
 ) -> None:
-    """Each selectable model declares a source, identifier, and importable location."""
+    """Each selectable model declares a source, identifier, and a location of its declared type."""
     cfg = _compose_recipe(_CANONICAL_RECIPE, [f"model={model_path.stem}"])
     architecture = cfg.model.architecture
 
@@ -180,6 +181,13 @@ def test_model_variant_has_a_resolvable_source_location_and_schema(
     assert architecture.location
     assert "model_outputs" not in cfg.model
     assert "cv_task" not in cfg.model
-    assert _resolve_dotted_name(architecture.location) is not None
+    location_type = LocationType(architecture.location_type)
+    if location_type is LocationType.import_path:
+        assert _resolve_dotted_name(architecture.location) is not None
+    elif location_type is LocationType.url:
+        assert architecture.location.startswith("https://")
+    else:
+        assert architecture.location.isidentifier()
     if architecture.source != "local":
-        assert get_adapter(architecture.source)
+        adapter = get_adapter(architecture.source)
+        assert adapter.location_type == location_type.value

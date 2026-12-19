@@ -356,3 +356,35 @@ Use this function to check TorchVision weight metadata for keypoint names withou
 ## `test_torchvision_tasks_follow_groups_and_keypoint_weights` — tests/test_source_adapters.py
 
 Use this function to verify TorchVision models with keypoint weights are pose models.
+
+## `meta_build` — src/sightkit_learn/models/architecture.py
+
+Use this function to construct a model on the meta device, with layers but no weight data.
+
+## `_known_head` — src/sightkit_learn/models/architecture.py
+
+Use this function to read category and keypoint counts from heads TorchVision models are known to have.
+
+## `module_details` — src/sightkit_learn/models/architecture.py
+
+Use this function to read architecture facts from a built model's layers.
+
+## `torchvision_weight_details` — src/sightkit_learn/models/architecture.py
+
+Use this function to read category, keypoint and input-size facts from a TorchVision weights enum.
+
+## `_config_details` — src/sightkit_learn/models/sources/HFAdapter.py
+
+Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
+
+## `_vision_details` — src/sightkit_learn/models/sources/TorchHubAdapter.py
+
+Use this function to read architecture facts from a meta-device build of an installed TorchVision model and its weights metadata.
+
+## `write_model_config` — src/sightkit_learn/models/offline_registry.py
+
+Use this function to store a validated model definition as a Hydra model config YAML.
+
+## `_local_details` — mcp/server/main.py
+
+Use this function to read architecture facts by building a repository model on the meta device.

@@ -255,6 +255,25 @@ def _local_models() -> dict[str, dict]:
     return models
 
 
+def _local_details(config: dict) -> dict:
+    """Use this function to read architecture facts by building a repository model on the meta device.
+
+    This imports the model's module and runs its constructor (no weight data),
+    exactly as training's local builder would. Returns ``{"error": ...}`` when
+    the build fails, such as a constructor that needs arguments.
+    """
+    from omegaconf import OmegaConf
+    from sightkit_learn.models.architecture import meta_build, module_details
+    from sightkit_learn.models.register_model import _build_local
+
+    try:
+        model = meta_build(lambda: _build_local(OmegaConf.create(config)))
+        details = module_details(model)
+    except Exception as exc:  # report any constructor failure to the caller
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    return {**details, "read_from": ["meta build"]}
+
+
 def _close_names(name: str, saved: list[str], limit: int = 5) -> list[str]:
     """Use this function to rank saved registry names that nearly match a requested name.
 
@@ -334,6 +353,7 @@ def _build_cfg(
             "source": source,
             "id": model_id,
             "location": location,
+            "location_type": adapter.location_type,
             "kwargs": architecture_kwargs or {},
         },
         "weights": None,
@@ -528,16 +548,25 @@ def inspect_model(
         raise ToolError(
             f"could not inspect {source} model {model_id!r}: {exc}"
         ) from exc
+    config = OmegaConf.to_container(cfg, resolve=True)
+    details = metadata.pop("details", None)
+    missing = (
+        []
+        if props.cv_task
+        else [
+            "cv_task: task is unknown or has no CVTask mapping; see provider metadata"
+        ]
+    )
+    if details:
+        config["details"] = details
+    else:
+        missing.append(f"details: {source} gave no architecture facts for this model")
     return json.dumps(
         {
-            "config": OmegaConf.to_container(cfg, resolve=True),
+            "config": config,
             "cv_task": [t.value for t in props.cv_task],
             "metadata": metadata,
-            "missing": []
-            if props.cv_task
-            else [
-                "cv_task: task is unknown or has no CVTask mapping; see provider metadata"
-            ],
+            "missing": missing,
         },
         indent=2,
     )
@@ -548,9 +577,10 @@ def save_model(
     name: Annotated[
         str,
         Field(
-            min_length=1,
-            description="Local registry name, including a variant when applicable, "
-            "such as yolo11n-seg.",
+            pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+            description="Local registry name and model config name, including a "
+            "variant when applicable, such as yolo11n-seg. Letters, digits, '_', "
+            "'.' and '-'.",
         ),
     ],
     config: Annotated[dict, Field(description="config returned by inspect_model.")],
@@ -560,25 +590,40 @@ def save_model(
     ],
     metadata: Annotated[dict, Field(description="metadata returned by inspect_model.")],
     overwrite: Annotated[
-        bool, Field(description="Replace an existing entry with this name.")
+        bool,
+        Field(description="Replace an existing registry entry and model config."),
     ] = False,
 ) -> str:
-    """Use this function to save an inspected model in models/registry/model_registry.json.
+    """Use this function to save an inspected model in the registry and as a Hydra model config.
+
+    Writes ``models/registry/model_registry.json`` and
+    ``feral-vision/conf/model/<name>.yaml``, which training selects with
+    ``model=<name>``. The config keeps ``details`` (architecture facts) and
+    ``location_type``; ``cv_task`` and provider metadata stay in the registry.
 
     Parameters
     ----------
     name : str
-        Local registry name, including a variant when applicable.
+        Local registry and config name, including a variant when applicable.
     config, metadata : dict
         Configuration and provider metadata returned by inspect_model.
     cv_task : list[str]
         Established CVTask values returned by inspection.
     overwrite : bool
-        Explicitly replace an existing entry. Defaults to False.
+        Explicitly replace an existing entry and config. Defaults to False.
     """
-    from sightkit_learn.models.offline_registry import save_model_definition
+    from sightkit_learn.models.offline_registry import (
+        save_model_definition,
+        write_model_config,
+    )
     from omegaconf.errors import OmegaConfBaseException
 
+    conf_dir = PROJECT_ROOT / "feral-vision/conf/model"
+    if (conf_dir / f"{name}.yaml").exists() and not overwrite:
+        raise ToolError(
+            f"could not save model {name!r}: feral-vision/conf/model/{name}.yaml "
+            "already exists; set overwrite=True to replace it"
+        )
     try:
         entry = save_model_definition(
             PROJECT_ROOT / "models/registry/model_registry.json",
@@ -590,9 +635,17 @@ def save_model(
             },
             overwrite=overwrite,
         )
+        path = write_model_config(conf_dir, name, entry["config"], overwrite=True)
     except (ValueError, TypeError, OSError, OmegaConfBaseException) as exc:
         raise ToolError(f"could not save model {name!r}: {exc}") from exc
-    return json.dumps({"name": name, **entry}, indent=2)
+    return json.dumps(
+        {
+            "name": name,
+            "config_file": path.relative_to(PROJECT_ROOT).as_posix(),
+            **entry,
+        },
+        indent=2,
+    )
 
 
 @mcp.tool()
@@ -679,10 +732,21 @@ def get_model(
                 "source": "local",
                 "id": name,
                 "location": metadata["location"],
+                "location_type": "import_path",
                 "kwargs": {},
             },
             "weights": None,
         }
+        missing = (
+            []
+            if tasks
+            else ["cv_task: add task=... to the model's @register decorator"]
+        )
+        details = _local_details(config)
+        if "error" in details:
+            missing.append(f"details: meta build failed: {details.pop('error')}")
+        else:
+            config["details"] = details
         try:
             entry = model_definition(config, tasks, metadata)
         except (ValueError, TypeError) as exc:
@@ -695,9 +759,7 @@ def get_model(
                 "cv_task": entry["cv_task"],
                 "metadata": metadata,
                 "yaml": OmegaConf.to_yaml(OmegaConf.create(entry["config"])),
-                "missing": []
-                if entry["cv_task"]
-                else ["cv_task: add task=... to the model's @register decorator"],
+                "missing": missing,
             },
             indent=2,
         )

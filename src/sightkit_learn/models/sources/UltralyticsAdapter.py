@@ -204,7 +204,24 @@ class UltralyticsAdapter(SourceAdapter):
                 f"{base}{scale}{separator}{suffix}.pt"
                 for scale in architecture.get("scales", {})
             )
+        details: dict = {}
+        if architecture:
+            # Ultralytics cannot build on the meta device (its constructor runs a
+            # forward pass), so facts come from the architecture YAML; channels
+            # default to the constructor's ch=3.
+            details = {
+                "in_channels": architecture.get("ch")
+                or architecture.get("channels")
+                or 3,
+                "num_categories": architecture.get("nc"),
+                "num_keypoints": (architecture.get("kpt_shape") or [None])[0],
+                "read_from": ["architecture YAML"],
+            }
+            details = {
+                key: value for key, value in details.items() if value is not None
+            }
         metadata = {
+            "details": details,
             "task": task,
             "nc": architecture.get("nc"),
             "names": None,

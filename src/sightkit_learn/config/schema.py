@@ -12,6 +12,7 @@ a constant from :mod:`sightkit_learn.constants` (no magic numbers).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any, Optional
 
 from omegaconf import MISSING
@@ -32,6 +33,17 @@ class DataConfig:
 
 
 # --- Model --------------------------------------------------------------
+class LocationType(str, Enum):
+    """What kind of value ``SourceConfig.location`` holds.
+
+    Member names equal their values because OmegaConf reads enums by name.
+    """
+
+    import_path = "import_path"  # dotted Python import path, e.g. ultralytics.YOLO
+    url = "url"  # web page, e.g. a Hugging Face model page
+    hub_entrypoint = "hub_entrypoint"  # Torch Hub hubconf.py function name
+
+
 @dataclass
 class SourceConfig:
     """Where a model architecture or weights come from. Resolved by source adapter."""
@@ -39,6 +51,7 @@ class SourceConfig:
     source: str = MISSING  # discriminator: hf_hub | torch_hub | ultralytics | ...
     id: str = MISSING  # hub repo ID, model name, dotted class path, or URL
     location: str = MISSING  # stable source location or dotted local class path
+    location_type: LocationType = LocationType.import_path  # how to read location
     num_classes: Optional[int] = None  # task head size when the source supports it
     kwargs: dict[str, Any] = field(default_factory=dict)
 
@@ -53,11 +66,31 @@ class WeightsConfig:
 
 
 @dataclass
+class ArchitectureDetails:
+    """Architecture facts recorded by the model inspector. Training does not read them.
+
+    ``num_categories`` is the pretrained head's category count, not the training
+    head size, which is ``SourceConfig.num_classes``. ``read_from`` names where
+    the facts came from (meta build, weights metadata, provider config, ...).
+    """
+
+    in_channels: Optional[int] = None
+    out_features: Optional[int] = None  # last layer's size when no known head
+    num_categories: Optional[int] = None
+    num_keypoints: Optional[int] = None
+    input_size: Optional[list[int]] = None  # [height, width] the weights expect
+    min_input_size: Optional[list[int]] = None  # [height, width]
+    num_params: Optional[int] = None
+    read_from: list[str] = field(default_factory=list)
+
+
+@dataclass
 class ModelConfig:
     """Single source of truth for a model. architecture is required; weights is optional."""
 
     architecture: SourceConfig = MISSING
     weights: Optional[WeightsConfig] = None
+    details: Optional[ArchitectureDetails] = None
 
 
 # --- Training sub-configs ---------------------------------------------------

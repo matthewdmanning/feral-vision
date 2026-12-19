@@ -46,6 +46,8 @@ _TAG_TO_OUTPUTS: dict[str, list[CVTask]] = {
 class HFAdapter(SourceAdapter):
     """Inspect Hub metadata and load the Hydra-selected Transformers task head."""
 
+    location_type = "url"
+
     def default_location(self, model_id: str) -> str:
         """Use this function to point architecture.location at the model's Hub page."""
         return f"https://huggingface.co/{model_id}"
@@ -143,11 +145,60 @@ class HFAdapter(SourceAdapter):
                     )
                 ],
             }
+            metadata["details"] = _config_details(model_cfg)
             return props, metadata
         except Exception as exc:
             raise RuntimeError(
                 f"could not inspect {cfg.architecture.id!r} from HF Hub metadata ({exc})"
             ) from exc
+
+
+def _config_details(model_cfg: dict) -> dict:
+    """Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
+
+    The class is the config's first ``architectures`` entry, looked up in the
+    installed Transformers package; repository code is never loaded.
+    """
+    from sightkit_learn.models.architecture import meta_build, module_details
+
+    details: dict = {"read_from": []}
+    labels = model_cfg.get("num_labels") or len(model_cfg.get("id2label") or {})
+    for key, value in (
+        ("in_channels", model_cfg.get("num_channels")),
+        ("num_categories", labels or None),
+        ("input_size", model_cfg.get("image_size")),
+    ):
+        if value is not None:
+            details[key] = (
+                [value, value]
+                if key == "input_size" and isinstance(value, int)
+                else value
+            )
+    if len(details) > 1:
+        details["read_from"].append("Hub config.json")
+    architecture = (model_cfg.get("architectures") or [None])[0]
+    model_type = model_cfg.get("model_type")
+    try:
+        import transformers
+
+        model_class = getattr(transformers, architecture or "", None)
+        if model_class is not None and model_type:
+            config = transformers.AutoConfig.for_model(
+                model_type,
+                **{
+                    key: value
+                    for key, value in model_cfg.items()
+                    if key not in {"model_type", "transformers_version"}
+                },
+            )
+            built = module_details(meta_build(lambda: model_class(config)))
+            details["num_params"] = built["num_params"]
+            details.setdefault("in_channels", built.get("in_channels"))
+            details["read_from"].append("meta build")
+    except Exception as exc:  # unknown or remote-code architectures stay config-only
+        log.info("meta build of %s skipped: %s", architecture, exc)
+    details = {key: value for key, value in details.items() if value is not None}
+    return details if details["read_from"] else {}
 
 
 def _auto_model(task: str | None):

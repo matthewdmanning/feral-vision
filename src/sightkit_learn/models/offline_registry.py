@@ -20,7 +20,9 @@ def model_definition(config: dict, cv_task: list[str], metadata: dict) -> dict:
     cfg = OmegaConf.merge(OmegaConf.structured(ModelConfig), config)
     resolved = cast(
         dict[str, Any],
-        OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True),
+        OmegaConf.to_container(
+            cfg, resolve=True, throw_on_missing=True, enum_to_str=True
+        ),
     )
     for field in ("source", "id", "location"):
         if (
@@ -61,6 +63,52 @@ def save_model_definition(
         finally:
             temporary.unlink(missing_ok=True)
     return entry
+
+
+_CONFIG_HEADER = """# Written by the model inspector's save_model. details holds architecture
+# facts that training does not read; num_classes stays the training head size.
+defaults:
+  - model_schema
+  - _self_
+
+"""
+
+
+def write_model_config(
+    conf_dir: Path, name: str, config: dict, *, overwrite: bool = False
+) -> Path:
+    """Use this function to store a validated model definition as a Hydra model config YAML.
+
+    Parameters
+    ----------
+    conf_dir : Path
+        The ``model`` config group directory, such as ``feral-vision/conf/model``.
+    name : str
+        Config name; the file is ``<name>.yaml`` and is selected with ``model=<name>``.
+    config : dict
+        A ``ModelConfig``-shaped definition, validated before writing.
+    overwrite : bool
+        Replace an existing file. Defaults to False.
+    """
+    if not name or "/" in name or name.startswith("."):
+        raise ValueError(f"invalid model config name {name!r}")
+    resolved = model_definition(config, [], {})["config"]
+    path = conf_dir / f"{name}.yaml"
+    if path.exists() and not overwrite:
+        raise ValueError(f"{path} already exists; set overwrite=True to replace it")
+    payload = _CONFIG_HEADER + OmegaConf.to_yaml(OmegaConf.create(resolved))
+    conf_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=conf_dir, delete=False, suffix=".tmp"
+    ) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(payload)
+            stream.close()
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return path
 
 
 def load_model_definition(

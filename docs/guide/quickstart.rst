@@ -101,19 +101,33 @@ Pass a candidate's ``model_id`` and ``architecture_location`` to
 ``inspect_model``. When ``architecture_location`` is omitted, Hugging Face
 uses the model's Hub page and Ultralytics picks the constructor the filename
 names (for example ``ultralytics.RTDETR`` for ``rtdetr-l.pt``); Torch Hub
-requires it. Prep reads metadata without constructing models, loading
-weights, downloading repository archives or executing their code:
+requires it. The config also gets ``location_type`` (``url`` for Hugging Face,
+``hub_entrypoint`` for Torch Hub, ``import_path`` otherwise).
 
-* Hugging Face reads Hub metadata and the small ``config.json``.
+Prep never loads weights, downloads repository archives or runs downloaded
+code. To read architecture facts it may build models from installed libraries
+or this repository's own code on PyTorch's meta device: every layer, no weight
+data, typically under 0.1 s and a few MB. The facts go in ``config.details``
+(``in_channels``, ``num_categories``, ``num_keypoints``, ``input_size``,
+``min_input_size``, ``num_params``, and ``out_features`` when no known head
+matched), with ``read_from`` naming their sources:
+
+* Hugging Face reads Hub metadata and the small ``config.json`` (channels,
+  label count, image size), then meta-builds the class that ``architectures``
+  names in the installed Transformers for the parameter count. Unknown or
+  remote-code classes stay config-only.
 * Ultralytics lists installed architecture YAMLs and known checkpoint names.
-  Inspection reads architecture YAML and constructor documentation. ``nc`` is
-  an architecture default, not a measurement of a checkpoint; class names
-  remain unknown when no published vocabulary is available.
+  Inspection reads architecture YAML and constructor documentation; details
+  (``nc``, ``kpt_shape``, channels) come from that YAML because Ultralytics
+  cannot build on the meta device. ``nc`` is an architecture default, not a
+  measurement of a checkpoint; class names remain unknown when no published
+  vocabulary is available.
 * Torch Hub reads the published ``hubconf.py`` as text and parses declarations
   without importing or executing it. For ``pytorch/vision``, inspection also
-  reads the installed TorchVision's builder documentation and weight enums
-  without calling a model builder. Generic Hub entrypoints may have unknown
-  task or weight information; declarations and documentation remain available.
+  reads the installed TorchVision's builder documentation and weight enums,
+  and meta-builds the installed builder for details; weight metadata adds
+  categories, keypoint names and input sizes. Generic Hub entrypoints get no
+  details, since building them would run downloaded code.
 
 ``inspect_model`` returns ``config``, ``cv_task``, ``metadata`` and
 ``missing``. Unknown or unmapped tasks retain an empty ``cv_task`` list.
@@ -122,7 +136,9 @@ a separate setup choice. Constructor options supplied to inspection are saved
 as configuration, not executed.
 
 ``save_model`` takes a local ``name`` plus ``config``, ``cv_task`` and
-``metadata``. It saves them in ``models/registry/model_registry.json``.
+``metadata``. It saves them in ``models/registry/model_registry.json`` and
+writes the config, with its ``details``, as the Hydra model config
+``feral-vision/conf/model/<name>.yaml``, selected with ``model=<name>``.
 Replacing an entry requires ``overwrite=True``. Configuration must satisfy
 ``ModelConfig``; unresolved ``???`` values currently fail save validation.
 
@@ -131,7 +147,8 @@ a provider or MLflow. When no saved entry has the name, it looks for an
 ``nn.Module`` model defined in the repository's ``src`` code and marked with
 ``@register("name", task=...)`` (from ``sightkit_learn.models.register_model``),
 as ``Net`` is with ``@register("net", task="classification")``. It reads the code without importing it and returns a ``local``
-configuration whose ``location`` is the class's dotted path, plus the class
+configuration whose ``location`` is the class's dotted path, with ``details``
+from a meta-device build of the class (which runs its constructor), plus the class
 file, docstring, constructor arguments and any ``feral-vision/conf/model``
 config that already points at it. ``origin`` says which branch answered. Its
 ``cv_task`` comes from the decorator's ``task``: one value or a list from the

@@ -22,6 +22,8 @@ from sightkit_learn.tasks import CVTask
 
 class SourceAdapter:
     discovery_filters = frozenset({"model_id", "architecture_location", "cv_task"})
+    # How this source's architecture.location is read (schema LocationType value).
+    location_type = "import_path"
     # Filters whose valid values are a fixed set, reported to MCP clients.
     # Every source reports project tasks in a cv_task list on each candidate.
     filter_values: dict[str, tuple[str, ...]] = {
@@ -64,6 +66,8 @@ class SourceAdapter:
 
         extra_metadata holds provider facts useful for training setup, such as
         class information, available weights and constructor documentation.
-        Inspection must not construct models, execute repository code or load weights.
+        Its optional ``details`` dict holds ``ArchitectureDetails`` fields.
+        Inspection must not load weights or execute downloaded repository code;
+        it may build installed-library models on the meta device.
         """
         raise NotImplementedError

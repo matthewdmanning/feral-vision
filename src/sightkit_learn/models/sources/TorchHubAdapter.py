@@ -64,6 +64,30 @@ def _vision_task(vision, entrypoint: str) -> CVTask | None:
     return None
 
 
+def _vision_details(vision, entrypoint: str, builder) -> dict:
+    """Use this function to read architecture facts from a meta-device build of an installed TorchVision model and its weights metadata."""
+    from sightkit_learn.models.architecture import (
+        meta_build,
+        module_details,
+        torchvision_weight_details,
+    )
+
+    options = {"weights": None}
+    if "weights_backbone" in inspect.signature(builder).parameters:
+        options["weights_backbone"] = None
+    details = module_details(meta_build(lambda: builder(**options)))
+    details["read_from"] = ["meta build"]
+    try:
+        weights = vision.models.get_model_weights(entrypoint)
+    except ValueError:
+        return details
+    details.update(torchvision_weight_details(weights))
+    details["read_from"].append("weights metadata")
+    if "num_categories" in details:
+        details.pop("out_features", None)
+    return details
+
+
 def _hub_metadata(repository: str) -> tuple[dict, str]:
     """Use this function to read published Hub entrypoint declarations without executing repository code."""
     repo, _, ref = repository.partition(":")
@@ -107,6 +131,8 @@ def _hub_metadata(repository: str) -> tuple[dict, str]:
 
 class TorchHubAdapter(SourceAdapter):
     """Load the configured Hub entrypoint with Hydra-selected native options."""
+
+    location_type = "hub_entrypoint"
 
     def list_models(self, *, query=None, repository=None, cv_task=None):
         """Use this function to discover entrypoints in an explicitly supplied Torch Hub repository."""
@@ -189,4 +215,5 @@ class TorchHubAdapter(SourceAdapter):
                     metadata["nc"] = len(categories)
                     metadata["names"] = dict(enumerate(categories))
                     break
+            metadata["details"] = _vision_details(vision, entrypoint, builder)
         return properties, metadata

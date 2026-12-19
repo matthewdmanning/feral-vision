@@ -16,8 +16,11 @@ for provider-specific inputs and download permissions.
 
 The prep tool surface is limited to provider listing, model search/filtering,
 metadata inspection, offline save and retrieval. Search and exact-match filters
-are arguments to ``list_models``. Prep does not edit source files, construct
-models, load weights, download repository archives or execute repository code.
+are arguments to ``list_models``. ``save_model`` writes the registry entry and
+the Hydra model config ``feral-vision/conf/model/<name>.yaml``. Prep does not
+edit source files, load weights, download repository archives or run
+downloaded code; it builds installed-library and in-repository models only on
+the meta device (no weight data) to record architecture ``details``.
 
 ## Training and inference
 

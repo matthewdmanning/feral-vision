@@ -173,8 +173,26 @@ server["mcp"].run()
             assert entry["metadata"]
             assert entry["config"]["weights"] is None
             name = source + "-example"
+            assert (
+                entry["config"]["architecture"]["location_type"]
+                == {
+                    "hf_hub": "url",
+                    "torch_hub": "hub_entrypoint",
+                    "ultralytics": "import_path",
+                }[source]
+            )
+            assert entry["config"]["details"]["read_from"]
             saved = await session.call_tool("save_model", {"name": name, **entry})
             assert not saved.is_error, saved.content
+            config_file = json.loads(saved.content[0].text)["config_file"]
+            assert config_file == f"feral-vision/conf/model/{name}.yaml"
+            stored = OmegaConf.load(project_root / config_file)
+            assert list(stored["defaults"]) == ["model_schema", "_self_"]
+            stored_details = OmegaConf.to_container(stored.details)
+            assert entry["config"]["details"].items() <= stored_details.items()
+            again = await session.call_tool("save_model", {"name": name, **entry})
+            assert again.is_error
+            assert "overwrite=True" in again.content[0].text
             retrieved = await session.call_tool("get_model", {"name": name})
             assert not retrieved.is_error, retrieved.content
             result = json.loads(retrieved.content[0].text)
@@ -297,11 +315,14 @@ server["mcp"].run()
             "source": "local",
             "id": "tiny-net",
             "location": "tinymodels.tiny.TinyNet",
+            "location_type": "import_path",
             "num_classes": None,
             "kwargs": {},
         }
         assert local_entry["cv_task"] == ["detection"]
         assert local_entry["missing"] == []
+        assert local_entry["config"]["details"]["out_features"] == 4
+        assert local_entry["config"]["details"]["read_from"] == ["meta build"]
         assert local_entry["metadata"]["file"] == "src/tinymodels/tiny.py"
         assert local_entry["metadata"]["declaration"] == "(self, width: int=4)"
         assert local_entry["metadata"]["from_config"] is False
