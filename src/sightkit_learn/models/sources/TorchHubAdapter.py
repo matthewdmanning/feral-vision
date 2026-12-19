@@ -81,10 +81,17 @@ def _vision_details(vision, entrypoint: str, builder) -> dict:
         weights = vision.models.get_model_weights(entrypoint)
     except ValueError:
         return details
-    details.update(torchvision_weight_details(weights))
+    weight_details = torchvision_weight_details(weights)
+    built_sizes = details.pop("output_size", {})
+    weight_sizes = weight_details.pop("output_size", {})
+    if weight_sizes:
+        # Weights name the head, so a generic last-layer size adds nothing.
+        built_sizes.pop("out_features", None)
+    details.update(weight_details)
+    sizes = {**built_sizes, **weight_sizes}
+    if sizes:
+        details["output_size"] = sizes
     details["read_from"].append("weights metadata")
-    if "num_categories" in details:
-        details.pop("out_features", None)
     return details
 
 
@@ -156,6 +163,11 @@ class TorchHubAdapter(SourceAdapter):
         """Delegate configured model construction to the upstream Hub implementation."""
         import torch
 
+        from sightkit_learn.models.output_size import output_size, require_supported
+
+        # Hub entrypoints take their own sizing arguments (for TorchVision,
+        # num_classes or num_keypoints) through architecture.kwargs.
+        require_supported(output_size(cfg.architecture), set(), SOURCE_KEY)
         weights = getattr(cfg, "weights", None)
         _prepare_repository(cfg.architecture.id)
         model_name = cfg.architecture.get("location")

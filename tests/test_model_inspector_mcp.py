@@ -316,12 +316,13 @@ server["mcp"].run()
             "id": "tiny-net",
             "location": "tinymodels.tiny.TinyNet",
             "location_type": "import_path",
+            "output_size": {},
             "num_classes": None,
             "kwargs": {},
         }
         assert local_entry["cv_task"] == ["detection"]
         assert local_entry["missing"] == []
-        assert local_entry["config"]["details"]["out_features"] == 4
+        assert local_entry["config"]["details"]["output_size"] == {"out_features": 4}
         assert local_entry["config"]["details"]["read_from"] == ["meta build"]
         assert local_entry["metadata"]["file"] == "src/tinymodels/tiny.py"
         assert local_entry["metadata"]["declaration"] == "(self, width: int=4)"

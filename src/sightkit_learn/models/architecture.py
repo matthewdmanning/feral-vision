@@ -34,24 +34,24 @@ def _first_in_channels(model: nn.Module) -> int | None:
 
 
 def _known_head(model: nn.Module) -> dict[str, int]:
-    """Use this function to read category and keypoint counts from heads TorchVision models are known to have."""
-    facts: dict[str, int] = {}
+    """Use this function to read class and keypoint sizes from heads TorchVision models are known to have."""
+    sizes: dict[str, int] = {}
     roi_heads = getattr(model, "roi_heads", None)
     box_predictor = getattr(roi_heads, "box_predictor", None)
     cls_score = getattr(box_predictor, "cls_score", None)
     if isinstance(cls_score, nn.Linear):
-        facts["num_categories"] = cls_score.out_features
+        sizes["classes"] = cls_score.out_features
     keypoints = getattr(
         getattr(roi_heads, "keypoint_predictor", None), "kps_score_lowres", None
     )
     if isinstance(keypoints, nn.modules.conv._ConvNd):
-        facts["num_keypoints"] = keypoints.out_channels
+        sizes["keypoints"] = keypoints.out_channels
     classifier = getattr(model, "classifier", None)
-    if "num_categories" not in facts and isinstance(classifier, nn.Sequential):
+    if "classes" not in sizes and isinstance(classifier, nn.Sequential):
         last = classifier[-1]
         if isinstance(last, nn.modules.conv._ConvNd):
-            facts["num_categories"] = last.out_channels
-    return facts
+            sizes["classes"] = last.out_channels
+    return sizes
 
 
 def module_details(model: nn.Module) -> dict[str, Any]:
@@ -61,10 +61,10 @@ def module_details(model: nn.Module) -> dict[str, Any]:
     -------
     dict[str, Any]
         ``in_channels`` from the first convolution or linear layer,
-        ``num_params``, ``num_categories`` and ``num_keypoints`` from known
-        TorchVision heads, and, when no known head matched, ``out_features``
-        from the last linear layer. Missing facts are left out; lazy layers
-        leave ``in_channels`` and ``num_params`` unknown until a first batch.
+        ``num_params``, and ``output_size``: ``classes`` and ``keypoints`` from
+        known TorchVision heads or, when none matched, ``out_features`` from
+        the last linear layer. Missing facts are left out; lazy layers leave
+        ``in_channels`` and ``num_params`` unknown until a first batch.
     """
     parameters = list(model.parameters())
     details: dict[str, Any] = {}
@@ -76,13 +76,15 @@ def module_details(model: nn.Module) -> dict[str, Any]:
     in_channels = _first_in_channels(model)
     if in_channels is not None:
         details["in_channels"] = in_channels
-    details.update(_known_head(model))
-    if "num_categories" not in details:
+    sizes = _known_head(model)
+    if not sizes:
         linears = [
             module for module in model.modules() if isinstance(module, nn.Linear)
         ]
         if linears:
-            details["out_features"] = linears[-1].out_features
+            sizes["out_features"] = linears[-1].out_features
+    if sizes:
+        details["output_size"] = sizes
     return details
 
 
@@ -96,7 +98,7 @@ def _size(value: Any) -> list[int] | None:
 
 
 def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
-    """Use this function to read category, keypoint and input-size facts from a TorchVision weights enum.
+    """Use this function to read class, keypoint and input-size facts from a TorchVision weights enum.
 
     Reads ``meta`` and ``transforms()`` of the default weights, which are part
     of the installed package; nothing is downloaded.
@@ -104,10 +106,13 @@ def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
     weights = weights_enum.DEFAULT
     meta = weights.meta
     details: dict[str, Any] = {}
+    sizes = {}
     if meta.get("categories"):
-        details["num_categories"] = len(meta["categories"])
+        sizes["classes"] = len(meta["categories"])
     if meta.get("keypoint_names"):
-        details["num_keypoints"] = len(meta["keypoint_names"])
+        sizes["keypoints"] = len(meta["keypoint_names"])
+    if sizes:
+        details["output_size"] = sizes
     if meta.get("min_size"):
         details["min_input_size"] = _size(meta["min_size"])
     transforms = weights.transforms()

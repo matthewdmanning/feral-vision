@@ -145,13 +145,15 @@ provider order; their native weighted total is summed once.
 HF loading selects the matching `AutoModelFor...` class, including universal
 segmentation and pose classes, and declares Transformers as a runtime
 dependency. `model.architecture.kwargs` forwards native constructor/loading
-options through Hydra; `num_classes`, when supplied, maps to HF `num_labels`.
+options through Hydra; `output_size.classes`, when supplied, maps to HF
+`num_labels`.
 An explicitly selected serialized `.pt`/`.pth` module still loads natively.
 
 Ultralytics head adjustment uses its own `ClassificationModel.reshape_outputs`
 for classifiers and its `YOLO.task_map` model class for other tasks. Changing
-class count therefore preserves detection, segmentation, or pose model type
-and its native criterion. A provider does not gain a task it does not implement
+`output_size.classes` or `output_size.keypoints` therefore preserves detection,
+segmentation, or pose model type and its native criterion. A keypoint change
+keeps the values stored per keypoint (for example x, y, visibility). A provider does not gain a task it does not implement
 merely because the generic training loop supports that task.
 
 `train.dataloader` is a Hydra `_target_` specification for the prepared dataset

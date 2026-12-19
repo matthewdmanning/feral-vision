@@ -108,9 +108,11 @@ Prep never loads weights, downloads repository archives or runs downloaded
 code. To read architecture facts it may build models from installed libraries
 or this repository's own code on PyTorch's meta device: every layer, no weight
 data, typically under 0.1 s and a few MB. The facts go in ``config.details``
-(``in_channels``, ``num_categories``, ``num_keypoints``, ``input_size``,
-``min_input_size``, ``num_params``, and ``out_features`` when no known head
-matched), with ``read_from`` naming their sources:
+(``in_channels``; ``output_size``, a map such as ``classes`` and
+``keypoints``, or ``out_features`` when no known head matched; ``input_size``,
+``min_input_size`` and ``num_params``), with ``read_from`` naming their
+sources. ``output_size`` uses the same names as the training head size in
+``model.architecture.output_size``:
 
 * Hugging Face reads Hub metadata and the small ``config.json`` (channels,
   label count, image size), then meta-builds the class that ``architectures``

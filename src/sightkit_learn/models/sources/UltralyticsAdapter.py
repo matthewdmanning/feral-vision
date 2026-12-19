@@ -147,23 +147,48 @@ class UltralyticsAdapter(SourceAdapter):
                 }
 
     def fetch(self, cfg: DictConfig) -> nn.Module:
-        """Load a configured model and delegate class-count adjustment to Ultralytics."""
+        """Load a configured model and delegate output-size adjustment to Ultralytics.
+
+        ``output_size.classes`` sets the class count; ``output_size.keypoints``
+        sets a pose model's keypoint count, keeping its values per keypoint.
+        """
         from ultralytics import YOLO
 
+        from sightkit_learn.models.output_size import (
+            CLASSES,
+            KEYPOINTS,
+            output_size,
+            require_supported,
+        )
+
+        sizes = output_size(cfg.architecture)
+        require_supported(sizes, {CLASSES, KEYPOINTS}, SOURCE_KEY)
         log.info("loading ultralytics model %s", cfg.architecture.id)
         loaded: Any = YOLO(cfg.architecture.id, **cfg.architecture.get("kwargs", {}))
+        if KEYPOINTS in sizes and loaded.task != "pose":
+            raise ValueError(
+                f"output_size.keypoints needs a pose model; {cfg.architecture.id!r} "
+                f"is {loaded.task!r}"
+            )
         loaded_model: Any = loaded.model
-        num_classes = getattr(cfg.architecture, "num_classes", None)
-        if num_classes is None:
+        if not sizes:
             return loaded_model
         from ultralytics.nn.tasks import ClassificationModel
 
         if loaded.task == "classify":
-            ClassificationModel.reshape_outputs(loaded_model, num_classes)
-            model = loaded_model
-        elif loaded_model.model[-1].nc != num_classes:
+            ClassificationModel.reshape_outputs(loaded_model, sizes[CLASSES])
+            return loaded_model
+        num_classes = sizes.get(CLASSES, loaded_model.model[-1].nc)
+        rebuild: dict[str, Any] = {}
+        if KEYPOINTS in sizes:
+            current = tuple(loaded_model.yaml.get("kpt_shape") or (None, 3))
+            if current[0] != sizes[KEYPOINTS]:
+                rebuild["data_kpt_shape"] = (sizes[KEYPOINTS], current[1])
+        if loaded_model.model[-1].nc != num_classes or rebuild:
             model_class = loaded.task_map[loaded.task]["model"]
-            model = model_class(loaded_model.yaml, nc=num_classes, verbose=False)
+            model = model_class(
+                loaded_model.yaml, nc=num_classes, verbose=False, **rebuild
+            )
             model.load(loaded_model, verbose=False)
         else:
             model = loaded_model
@@ -213,8 +238,14 @@ class UltralyticsAdapter(SourceAdapter):
                 "in_channels": architecture.get("ch")
                 or architecture.get("channels")
                 or 3,
-                "num_categories": architecture.get("nc"),
-                "num_keypoints": (architecture.get("kpt_shape") or [None])[0],
+                "output_size": {
+                    key: value
+                    for key, value in (
+                        ("classes", architecture.get("nc")),
+                        ("keypoints", (architecture.get("kpt_shape") or [None])[0]),
+                    )
+                    if value is not None
+                },
                 "read_from": ["architecture YAML"],
             }
             details = {

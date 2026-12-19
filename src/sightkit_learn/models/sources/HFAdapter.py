@@ -88,8 +88,16 @@ class HFAdapter(SourceAdapter):
             Native PyTorch module with the selected task implementation.
         """
         options = instantiate(cfg.architecture.get("kwargs", {}), _convert_="all")
-        if cfg.architecture.get("num_classes") is not None:
-            options["num_labels"] = cfg.architecture.num_classes
+        from sightkit_learn.models.output_size import (
+            CLASSES,
+            output_size,
+            require_supported,
+        )
+
+        sizes = output_size(cfg.architecture)
+        require_supported(sizes, {CLASSES}, SOURCE_KEY)
+        if CLASSES in sizes:
+            options["num_labels"] = sizes[CLASSES]
         weights = getattr(cfg, "weights", None)
         location = getattr(weights, "location", None) if weights else None
 
@@ -163,9 +171,10 @@ def _config_details(model_cfg: dict) -> dict:
 
     details: dict = {"read_from": []}
     labels = model_cfg.get("num_labels") or len(model_cfg.get("id2label") or {})
+    if labels:
+        details["output_size"] = {"classes": labels}
     for key, value in (
         ("in_channels", model_cfg.get("num_channels")),
-        ("num_categories", labels or None),
         ("input_size", model_cfg.get("image_size")),
     ):
         if value is not None:

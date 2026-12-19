@@ -25,14 +25,14 @@ def test_meta_build_reads_layers_without_weight_data():
     assert module_details(model) == {
         "num_params": 62006,
         "in_channels": 3,
-        "out_features": 10,
+        "output_size": {"out_features": 10},
     }
 
 
 def test_lazy_layers_leave_unknown_sizes_out():
     """Use this function to verify lazy layers do not report sizes they have not learned."""
     model = meta_build(lambda: nn.Sequential(nn.Flatten(), nn.LazyLinear(4)))
-    assert module_details(model) == {"out_features": 4}
+    assert module_details(model) == {"output_size": {"out_features": 4}}
 
 
 @pytest.mark.parametrize(
@@ -40,15 +40,23 @@ def test_lazy_layers_leave_unknown_sizes_out():
     [
         (
             "resnet18",
-            {"in_channels": 3, "num_categories": 1000, "input_size": [224, 224]},
+            {
+                "in_channels": 3,
+                "output_size": {"classes": 1000},
+                "input_size": [224, 224],
+            },
         ),
         (
             "keypointrcnn_resnet50_fpn",
-            {"in_channels": 3, "num_categories": 2, "num_keypoints": 17},
+            {"in_channels": 3, "output_size": {"classes": 2, "keypoints": 17}},
         ),
         (
             "deeplabv3_resnet50",
-            {"in_channels": 3, "num_categories": 21, "input_size": [520, 520]},
+            {
+                "in_channels": 3,
+                "output_size": {"classes": 21},
+                "input_size": [520, 520],
+            },
         ),
     ],
 )
@@ -59,7 +67,7 @@ def test_torchvision_details_combine_meta_build_and_weights(entrypoint, expected
     assert expected.items() <= details.items()
     assert details["num_params"] > 0
     assert details["read_from"] == ["meta build", "weights metadata"]
-    assert "out_features" not in details
+    assert "out_features" not in details["output_size"]
 
 
 def test_hugging_face_details_use_config_and_installed_class():
@@ -74,12 +82,12 @@ def test_hugging_face_details_use_config_and_installed_class():
         }
     )
     assert details["in_channels"] == 3
-    assert details["num_categories"] == 2
+    assert details["output_size"] == {"classes": 2}
     assert details["input_size"] == [224, 224]
     assert details["num_params"] > 0
     assert details["read_from"] == ["Hub config.json", "meta build"]
     unknown = _config_details({"architectures": ["NotInTransformers"], "num_labels": 4})
-    assert unknown == {"num_categories": 4, "read_from": ["Hub config.json"]}
+    assert unknown == {"output_size": {"classes": 4}, "read_from": ["Hub config.json"]}
 
 
 def test_ultralytics_details_come_from_architecture_yaml():
@@ -90,8 +98,7 @@ def test_ultralytics_details_come_from_architecture_yaml():
     _, metadata = UltralyticsAdapter().inspect(cfg)
     assert metadata["details"] == {
         "in_channels": 3,
-        "num_categories": 80,
-        "num_keypoints": 17,
+        "output_size": {"classes": 80, "keypoints": 17},
         "read_from": ["architecture YAML"],
     }
 
@@ -107,7 +114,7 @@ def test_model_config_yaml_round_trips_and_refuses_silent_overwrite(tmp_path: Pa
         },
         "details": {
             "in_channels": 3,
-            "num_categories": 2,
+            "output_size": {"classes": 2},
             "read_from": ["Hub config.json"],
         },
     }
@@ -118,7 +125,7 @@ def test_model_config_yaml_round_trips_and_refuses_silent_overwrite(tmp_path: Pa
     del loaded["defaults"]
     merged = OmegaConf.merge(OmegaConf.structured(ModelConfig), loaded)
     assert merged.architecture.location_type.value == "url"
-    assert merged.details.num_categories == 2
+    assert merged.details.output_size == {"classes": 2}
     with pytest.raises(ValueError, match="overwrite=True"):
         write_model_config(tmp_path, "classifier", config)
     config["architecture"]["location_type"] = "bogus"

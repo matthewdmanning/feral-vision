@@ -54,6 +54,7 @@ def _make_cfg(
     *,
     weights: dict | None = None,
     num_classes: int | None = None,
+    output_size: dict | None = None,
 ):
     """Build a ModelConfig-shaped adapter input without composing the full recipe."""
     return OmegaConf.create(
@@ -62,6 +63,7 @@ def _make_cfg(
                 "source": source,
                 "id": model_id,
                 "location": None,
+                "output_size": output_size or {},
                 "num_classes": num_classes,
             },
             "weights": weights,
@@ -234,7 +236,7 @@ def test_hf_uses_selected_task_head_and_native_loading_options(
     expected = nn.Identity()
     load = create_autospec(model_class.from_pretrained, return_value=expected)
     monkeypatch.setattr(model_class, "from_pretrained", load)
-    cfg = _make_cfg("hf_hub", "test/model", num_classes=3)
+    cfg = _make_cfg("hf_hub", "test/model", output_size={"classes": 3})
     cfg.architecture.kwargs = {"ignore_mismatched_sizes": True}
 
     result = HFAdapter().fetch(cfg, task=task)
@@ -311,7 +313,7 @@ def test_ultralytics_adapter_preserves_task_when_rebuilding_configured_head(
 
     assert (
         UltralyticsAdapter().fetch(
-            _make_cfg("ultralytics", "yolo11n.pt", num_classes=10)
+            _make_cfg("ultralytics", "yolo11n.pt", output_size={"classes": 10})
         )
         is fine_tuning_model
     )
@@ -562,3 +564,64 @@ def test_torchvision_tasks_follow_groups_and_keypoint_weights(entrypoint, expect
     from sightkit_learn.models.sources.TorchHubAdapter import _vision_task
 
     assert _vision_task(torchvision, entrypoint) is expected
+
+
+def test_legacy_num_classes_still_sizes_classes(monkeypatch):
+    """Use this function to keep configs written with num_classes loading as output_size.classes."""
+    from sightkit_learn.models.output_size import output_size
+
+    assert output_size(_make_cfg("hf_hub", "m", num_classes=3).architecture) == {
+        "classes": 3
+    }
+    with pytest.raises(ValueError, match="disagrees"):
+        output_size(
+            _make_cfg(
+                "hf_hub", "m", num_classes=3, output_size={"classes": 4}
+            ).architecture
+        )
+    with pytest.raises(ValueError, match="positive integer"):
+        output_size(_make_cfg("hf_hub", "m", output_size={"classes": 0}).architecture)
+
+
+def test_ultralytics_pose_resizes_keypoints_and_keeps_values_per_keypoint(monkeypatch):
+    """Use this function to verify output_size.keypoints rebuilds a pose head with its keypoint values."""
+    head = nn.Identity()
+    head.nc = 1
+    pretrained = nn.Module()
+    pretrained.model = nn.ModuleList([head])
+    pretrained.yaml = {"nc": 1, "kpt_shape": [17, 3]}
+    fine_tuning_model = create_autospec(ultralytics_tasks.PoseModel, instance=True)
+    pose_model = create_autospec(
+        ultralytics_tasks.PoseModel, return_value=fine_tuning_model
+    )
+    yolo = create_autospec(ultralytics.YOLO)
+    yolo.return_value.model = pretrained
+    yolo.return_value.task = "pose"
+    yolo.return_value.task_map = {"pose": {"model": pose_model}}
+    monkeypatch.setattr(ultralytics, "YOLO", yolo)
+
+    result = UltralyticsAdapter().fetch(
+        _make_cfg("ultralytics", "yolo11n-pose.pt", output_size={"keypoints": 12})
+    )
+
+    assert result is fine_tuning_model
+    pose_model.assert_called_once_with(
+        pretrained.yaml, nc=1, verbose=False, data_kpt_shape=(12, 3)
+    )
+
+
+def test_sources_reject_output_sizes_they_cannot_apply(monkeypatch):
+    """Use this function to verify an unsupported output size fails instead of being ignored."""
+    yolo = create_autospec(ultralytics.YOLO)
+    yolo.return_value.task = "detect"
+    monkeypatch.setattr(ultralytics, "YOLO", yolo)
+    with pytest.raises(ValueError, match="needs a pose model"):
+        UltralyticsAdapter().fetch(
+            _make_cfg("ultralytics", "yolo11n.pt", output_size={"keypoints": 5})
+        )
+    with pytest.raises(ValueError, match="cannot set output_size"):
+        HFAdapter().fetch(_make_cfg("hf_hub", "m", output_size={"keypoints": 5}))
+    with pytest.raises(ValueError, match="cannot set output_size"):
+        TorchHubAdapter().fetch(
+            _make_cfg("torch_hub", "owner/repo", output_size={"classes": 5})
+        )

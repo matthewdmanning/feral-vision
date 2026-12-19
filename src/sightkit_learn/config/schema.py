@@ -52,7 +52,10 @@ class SourceConfig:
     id: str = MISSING  # hub repo ID, model name, dotted class path, or URL
     location: str = MISSING  # stable source location or dotted local class path
     location_type: LocationType = LocationType.import_path  # how to read location
-    num_classes: Optional[int] = None  # task head size when the source supports it
+    # Training output sizes by name: classes, keypoints, or a source's own
+    # sizes. Empty keeps the source's pretrained head.
+    output_size: dict[str, int] = field(default_factory=dict)
+    num_classes: Optional[int] = None  # legacy; read as output_size.classes
     kwargs: dict[str, Any] = field(default_factory=dict)
 
 
@@ -69,15 +72,15 @@ class WeightsConfig:
 class ArchitectureDetails:
     """Architecture facts recorded by the model inspector. Training does not read them.
 
-    ``num_categories`` is the pretrained head's category count, not the training
-    head size, which is ``SourceConfig.num_classes``. ``read_from`` names where
-    the facts came from (meta build, weights metadata, provider config, ...).
+    ``output_size`` holds the pretrained model's output sizes by name, such as
+    ``classes`` and ``keypoints``, or ``out_features`` (the last layer's size)
+    when no known head matched; the training sizes are
+    ``SourceConfig.output_size``. ``read_from`` names where the facts came from
+    (meta build, weights metadata, provider config, ...).
     """
 
     in_channels: Optional[int] = None
-    out_features: Optional[int] = None  # last layer's size when no known head
-    num_categories: Optional[int] = None
-    num_keypoints: Optional[int] = None
+    output_size: dict[str, int] = field(default_factory=dict)
     input_size: Optional[list[int]] = None  # [height, width] the weights expect
     min_input_size: Optional[list[int]] = None  # [height, width]
     num_params: Optional[int] = None

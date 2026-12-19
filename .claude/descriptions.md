@@ -388,3 +388,23 @@ Use this function to store a validated model definition as a Hydra model config 
 ## `_local_details` — mcp/server/main.py
 
 Use this function to read architecture facts by building a repository model on the meta device.
+
+## `output_size` — src/sightkit_learn/models/output_size.py
+
+Use this function to read a config's training head sizes, including legacy num_classes, as one map.
+
+## `require_supported` — src/sightkit_learn/models/output_size.py
+
+Use this function to stop a source from silently ignoring an output size it cannot apply.
+
+## `test_legacy_num_classes_still_sizes_classes` — tests/test_source_adapters.py
+
+Use this function to verify configs written before output_size still set the class head.
+
+## `test_ultralytics_pose_resizes_keypoints_and_keeps_values_per_keypoint` — tests/test_source_adapters.py
+
+Use this function to verify a keypoint resize keeps the values stored for each keypoint.
+
+## `test_sources_reject_output_sizes_they_cannot_apply` — tests/test_source_adapters.py
+
+Use this function to verify each source names the output sizes it supports when given others.
