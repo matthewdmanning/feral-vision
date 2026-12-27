@@ -8,6 +8,11 @@ set -euo pipefail
 : "${VARIANT_ARTIFACT_PREFIX:?VARIANT_ARTIFACT_PREFIX must name a new immutable Variant prefix}"
 : "${AUGMENTATION_CONFIG_PATH:?AUGMENTATION_CONFIG_PATH must name the augmentation recipe}"
 
+# The inline Python imports scripts.coco_detection from this production folder.
+production_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export PYTHONPATH="$production_root${PYTHONPATH:+:$PYTHONPATH}"
+retention_days="${DATASET_RETENTION_DAYS:-365}"
+
 # Fail before any download: a Variant publishes to data/<data config>/<version>.
 VARIANT_ARTIFACT_PREFIX="$VARIANT_ARTIFACT_PREFIX" python3 -c \
   'import os; from sightkit_learn.storage_layout import parse_dataset_artifact_prefix; parse_dataset_artifact_prefix(os.environ["VARIANT_ARTIFACT_PREFIX"])'
@@ -59,51 +64,40 @@ source_root.mkdir()
 materialize_detection_variant(
     source_root, variant_root, augmentation["ops"], seed=augmentation["seed"]
 )
+# The variant keeps the raw Artifact's description and records its lineage.
+variant_input = {key: value for key, value in raw_manifest.items() if key != "files"}
+variant_input["source_artifact_uri"] = raw_uri
+variant_input["augmentation"] = {
+    key: augmentation[key] for key in ("name", "seed", "ops")
+}
+variant_input["class_contract"] = {"0": "cat", "1": "not-cat"}
 Path(os.environ["DATASET_INPUT"]).write_text(
-    json.dumps(
-        {
-            "dataset": raw_manifest["dataset"],
-            "source": raw_manifest["source"],
-            "provenance": {
-                **raw_manifest["provenance"],
-                "class_contract": {"0": "cat", "1": "not-cat"},
-            },
-        },
-        indent=2,
-        sort_keys=True,
-    )
-    + "\n"
+    json.dumps(variant_input, indent=2, sort_keys=True) + "\n"
 )
 PY
 
-AUGMENTATION_CONFIG_PATH="$AUGMENTATION_CONFIG_PATH" \
 TRAINING_DATA_BUCKET_URI="$TRAINING_DATA_BUCKET_URI" \
 VARIANT_ARTIFACT_PREFIX="$VARIANT_ARTIFACT_PREFIX" \
 VARIANT_ROOT="$variant_root" \
 DATASET_INPUT="$input_path" \
-RAW_DATASET_ARTIFACT_URI="$RAW_DATASET_ARTIFACT_URI" \
+RETENTION_DAYS="$retention_days" \
 python3 - <<'PY'
-import json
 import os
 from pathlib import Path
 
-import yaml
-
-from sightkit_learn.data.dataset_artifact import publish_dataset_variant_artifact
+from sightkit_learn.data.dataset_artifact import publish_dataset_artifact
 from sightkit_learn.google_cloud import storage_client
 
-augmentation = yaml.safe_load(Path(os.environ["AUGMENTATION_CONFIG_PATH"]).read_text())
-publish_dataset_variant_artifact(
-    storage_client(),
-    bucket_name=os.environ["TRAINING_DATA_BUCKET_URI"].removeprefix(os.environ["GCS_URI_PREFIX"]).rstrip("/"),
-    artifact_prefix=os.environ["VARIANT_ARTIFACT_PREFIX"],
-    payload_root=Path(os.environ["VARIANT_ROOT"]),
-    input_path=Path(os.environ["DATASET_INPUT"]),
-    source_artifact_uri=os.environ["RAW_DATASET_ARTIFACT_URI"],
-    augmentation_recipe={
-        "name": augmentation["name"],
-        "seed": augmentation["seed"],
-        "ops": augmentation["ops"],
-    },
+print(
+    publish_dataset_artifact(
+        storage_client(),
+        bucket_name=os.environ["TRAINING_DATA_BUCKET_URI"]
+        .removeprefix(os.environ["GCS_URI_PREFIX"])
+        .rstrip("/"),
+        artifact_prefix=os.environ["VARIANT_ARTIFACT_PREFIX"],
+        payload_root=Path(os.environ["VARIANT_ROOT"]),
+        input_path=Path(os.environ["DATASET_INPUT"]),
+        retention_days=int(os.environ["RETENTION_DAYS"]),
+    )
 )
 PY
