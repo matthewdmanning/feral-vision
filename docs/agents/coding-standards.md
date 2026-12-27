@@ -9,6 +9,7 @@ workflow-specific guidance to their canonical agent references.
 
 Functions longer than three lines and class definitions must have docstrings.
 All docstrings must be written using NumPy style.
+Test files under `tests/` are exempt from docstring requirements.
 
 The main agent must update the canonical project documentation in the same
 change whenever code changes substantive project behavior. This includes
