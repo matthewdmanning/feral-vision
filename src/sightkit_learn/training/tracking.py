@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import os
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator, cast
@@ -142,7 +143,8 @@ def log_model(
     input_example : optional
         An explicit MLflow-supported input example; not required for pickle serialization.
     registered_model_name : str or None
-        Optional identity under which to register the logged model.
+        Optional identity under which to register the logged model. MLflow
+        rejects ``/`` and ``:`` in names, so each becomes ``--``.
     signature : optional
         MLflow signature, passed through without project inference or output conversion.
     serialization_format : str
@@ -157,6 +159,9 @@ def log_model(
     """
     import mlflow
 
+    if registered_model_name:
+        # "--" cannot occur in a Hugging Face repository id, so names stay distinct.
+        registered_model_name = re.sub(r"[/:]", "--", registered_model_name)
     current_state = copy.deepcopy(model.state_dict())
     was_training = model.training
     training_modes = [(module, module.training) for module in model.modules()]
