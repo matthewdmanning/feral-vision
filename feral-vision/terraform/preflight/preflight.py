@@ -4,7 +4,7 @@
 This command never applies Terraform. It validates the repository layout,
 Terraform configuration and saved plan, required GCP resources, and the exact
 published Dataset Artifact manifest. A passing run writes a hash-pinned
-deployment-manifest.json consumed by scripts/runs/detection.sh.
+deployment-manifest.json consumed by scripts/runs/deploy_training_vm.sh.
 """
 
 from __future__ import annotations
@@ -48,12 +48,13 @@ CLOUD_PLATFORM_SCOPES = {
 }
 TRAINING_IMAGE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._/@:-]*@sha256:[0-9a-f]{64}$")
 BOOT_IMAGE_PATTERN = re.compile(r"(?:^|/)projects/([^/]+)/global/images/([^/]+)$")
-CANONICAL_RUN_RECIPE = "detection.yaml"
 CANONICAL_BOOT_FAMILY = "pytorch-2-9-cu129-ubuntu-2204-nvidia-580"
 
 
 @dataclass
 class CheckResult:
+    """Result record for a single preflight checkpoint."""
+
     checkpoint: str
     name: str
     status: str
@@ -98,6 +99,7 @@ class Reporter:
         duration: float = 0.0,
         command: Iterable[str] | None = None,
     ) -> None:
+        """Record one checkpoint result with redaction applied."""
         for secret in self.secrets:
             detail = detail.replace(secret, "<redacted>")
             if command:
@@ -117,11 +119,13 @@ class Reporter:
     def assertion(
         self, checkpoint: str, name: str, condition: bool, detail: str
     ) -> None:
+        """Record a pass/fail assertion and raise on failure."""
         self.record(checkpoint, name, "PASS" if condition else "FAIL", detail)
         if not condition:
             raise PreflightFailure(f"{checkpoint}/{name} failed: {detail}")
 
     def warning(self, checkpoint: str, name: str, detail: str) -> None:
+        """Record a non-blocking warning checkpoint."""
         self.record(checkpoint, name, "WARN", detail)
 
     def command(
@@ -134,6 +138,7 @@ class Reporter:
         required: bool = True,
         input_text: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        """Run a subprocess command and record its outcome."""
         start = time.monotonic()
         completed = subprocess.run(
             [shutil.which(command[0]) or command[0], *command[1:]],
@@ -196,6 +201,7 @@ class Reporter:
         return result
 
     def write(self, report_dir: Path, metadata: dict[str, Any]) -> None:
+        """Write JSON and text preflight reports to ``report_dir``."""
         report_dir.mkdir(parents=True, exist_ok=True)
         failed = any(result.status == "FAIL" for result in self.results)
         payload = {
@@ -237,8 +243,8 @@ def _repository_checks(repository_root: Path, reporter: Reporter) -> None:
     run_recipes = sorted((repository_root / "conf" / "runs").glob("*.yaml"))
     reporter.assertion(
         checkpoint,
-        "single_run_recipe",
-        [path.name for path in run_recipes] == [CANONICAL_RUN_RECIPE],
+        "run_recipes_present",
+        bool(run_recipes),
         f"run recipes={[path.name for path in run_recipes]}",
     )
 
@@ -268,7 +274,7 @@ def _repository_checks(repository_root: Path, reporter: Reporter) -> None:
         repository_root
         / "terraform"
         / "runs"
-        / "detection"
+        / "training_vm"
         / "templates"
         / "trainer_startup.sh.tftpl"
     )
@@ -517,19 +523,22 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
         else "none",
     )
 
+    run_config_name = str(_output(plan, "run_config_name"))
     startup_script = values.get("metadata_startup_script", "")
     reporter.assertion(
         checkpoint,
         "canonical_startup_script",
         (
             isinstance(startup_script, str)
-            and "runs/detection" in startup_script
+            and bool(run_config_name)
+            and run_config_name.startswith("runs/")
+            and run_config_name in startup_script
             and "dataset-artifact.json" in startup_script
             and "dvc init" not in startup_script.lower()
             and "dvc repro" not in startup_script.lower()
             and "dvc.lock" not in startup_script.lower()
         ),
-        "rendered startup must use runs/detection + dataset-artifact.json and contain no GPU-side DVC",
+        "rendered startup must use the configured run_config_name + dataset-artifact.json and contain no GPU-side DVC",
     )
 
     _startup_checks(
@@ -908,11 +917,12 @@ def _write_deployment_manifest(
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse CLI arguments for deployment preflight."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--terraform-dir",
         type=Path,
-        default=Path(__file__).resolve().parents[1] / "runs" / "detection",
+        default=Path(__file__).resolve().parents[1] / "runs" / "training_vm",
     )
     parser.add_argument("--var-file", type=Path)
     parser.add_argument("--var", action="append", default=[], metavar="NAME=VALUE")
@@ -934,6 +944,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Run deployment preflight checks and return a process exit code."""
     args = parse_args()
     reporter = Reporter()
     report_dir = args.report_dir.resolve()
@@ -966,12 +977,12 @@ def main() -> int:
             )
         output_bucket = output_uri.removeprefix("gs://").rstrip("/")
         reporter.secrets += (output_uri, output_bucket)
-        artifact_prefix = f"{output_uri.rstrip('/')}/runs/detection"
+        artifact_prefix = f"{output_uri.rstrip('/')}/runs"
         reporter.record(
             "LOCAL_TOOLING",
             "output_bucket_source",
             "PASS",
-            "TRAINING_OUTPUT_BUCKET_URI from repository .env.local; outputs under runs/detection; value redacted",
+            "TRAINING_OUTPUT_BUCKET_URI from repository .env.local; outputs under runs/; value redacted",
         )
         reporter.record(
             "LOCAL_TOOLING",

@@ -28,8 +28,13 @@ output "run_id" {
   value       = var.run_id
 }
 
+output "run_config_name" {
+  description = "Hydra Run Recipe selected for this training run."
+  value       = local.run_config_name
+}
+
 output "source_annotation_generation" {
-  description = "Pinned generation of payload/annotations/instances.json."
+  description = "Pinned generation of the dataset annotation object."
   value       = local.source_annotation_generation
 }
 

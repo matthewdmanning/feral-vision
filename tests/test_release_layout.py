@@ -50,7 +50,7 @@ def test_wheel_separates_library_starters_and_production(released_files: Path) -
         "conf/runs/detection.yaml",
         "scripts/runs/container_train.sh",
         "deploy/Dockerfile.gcp",
-        "terraform/runs/detection/main.tf",
+        "terraform/runs/training_vm/main.tf",
     ):
         assert (templates / asset).is_file()
     assert not (released_files / "sightkit_learn" / "data" / "fetch.py").exists()

@@ -3,7 +3,7 @@ terraform {
 
   backend "gcs" {
     bucket = "YOUR_OPERATIONS_BUCKET"
-    prefix = "terraform/runs/detection"
+    prefix = "terraform/runs/training_vm"
   }
 
   required_providers {

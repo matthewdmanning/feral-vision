@@ -1,6 +1,6 @@
-"""Wait for terminal training evidence from the detection VM.
+"""Wait for terminal training evidence from the GPU training VM.
 
-detection.sh runs this after Terraform apply. It checks that the VM is RUNNING,
+deploy_training_vm.sh runs this after Terraform apply. It checks that the VM is RUNNING,
 then polls the serial console and the run's training-evidence.json until the
 run finishes, fails, or times out. Authentication uses Application Default
 Credentials.
@@ -24,7 +24,7 @@ from sightkit_learn.google_cloud import create_service, download_object, execute
 
 
 def checkpoint(step: str, message: str) -> None:
-    """Print one launcher checkpoint in the detection.sh format."""
+    """Print one launcher checkpoint in the deploy_training_vm.sh format."""
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     print(f"[gpu-run] {stamp} {step:<22} {message}", flush=True)
 

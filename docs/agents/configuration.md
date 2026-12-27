@@ -60,7 +60,7 @@ explicitly for the held-out Dataset.
 ## Deployment boundary
 
 Hydra owns training behavior. Terraform and image-build configuration do not
-belong in Hydra. GPU infrastructure is owned by `feral-vision/terraform/runs/detection/` and
+belong in Hydra. GPU infrastructure is owned by `feral-vision/terraform/runs/training_vm/` and
 the training image is owned by `feral-vision/deploy/Dockerfile.gcp` plus
 `feral-vision/deploy/cloudbuild.training-image.yaml`.
 

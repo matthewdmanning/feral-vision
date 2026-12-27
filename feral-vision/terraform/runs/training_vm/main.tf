@@ -1,4 +1,4 @@
-# Detection training run.
+# GPU training run.
 #
 # One disposable GPU VM that trains on a Dataset Artifact already published to
 # the dataset-only Cloud Storage bucket. Every run-scoped name derives from
@@ -107,6 +107,11 @@ resource "google_compute_instance" "trainer" {
     precondition {
       condition     = length(local.vm_name) <= 63
       error_message = "Generated Compute Engine VM name exceeds the 63-character resource-name limit."
+    }
+
+    precondition {
+      condition     = can(regex("^runs/[A-Za-z0-9][A-Za-z0-9._-]*$", local.run_config_name))
+      error_message = "run_parameter run_config_name must be runs/<recipe name>."
     }
 
     precondition {

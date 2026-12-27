@@ -60,7 +60,7 @@ variable "dataset_host_mount_dir" {
 variable "instance_tags" {
   description = "Network tags applied to the training VM so existing firewall policy can select it."
   type        = list(string)
-  default     = ["cloud-detection-gpu"]
+  default     = ["cloud-training-gpu"]
   nullable    = false
 }
 
@@ -69,7 +69,7 @@ variable "labels" {
   type        = map(string)
   default = {
     managed-by = "terraform"
-    purpose    = "detection-training"
+    purpose    = "gpu-training"
   }
   nullable = false
 }
@@ -124,7 +124,7 @@ variable "project_id" {
 }
 
 variable "run_id" {
-  description = "Unique identifier for this detection training run. Every run-scoped name derives from it. It is also the run_parameter version that holds this run's settings."
+  description = "Unique identifier for this training run. Every run-scoped name derives from it. It is also the run_parameter version that holds this run's settings."
   type        = string
   nullable    = false
 
@@ -135,7 +135,7 @@ variable "run_id" {
 }
 
 variable "run_parameter" {
-  description = "Existing global Parameter Manager YAML parameter in project_id. Its version named run_id sets training_image, dataset_artifact_prefix, and source_annotation_generation."
+  description = "Existing global Parameter Manager YAML parameter in project_id. Its version named run_id sets run_config_name, training_image, dataset_artifact_prefix, and source_annotation_generation."
   type        = string
   nullable    = false
 }

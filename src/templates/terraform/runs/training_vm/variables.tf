@@ -26,23 +26,6 @@ variable "bucket_project_id" {
   nullable    = false
 }
 
-variable "dataset_artifact_prefix" {
-  description = "Dataset Artifact prefix below the dataset bucket, for example datasets/coco/train2017/<artifact>. The published dataset-artifact.json at this prefix is the upstream provenance record consumed by training."
-  type        = string
-  nullable    = false
-
-  validation {
-    # New Artifacts use data/<data config name>/<version>; datasets/ is the earlier layout, still readable.
-    condition     = can(regex("^(data/[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*|datasets/[A-Za-z0-9._/-]+)$", var.dataset_artifact_prefix))
-    error_message = "dataset_artifact_prefix must be data/<data config name>/<version> (or an earlier datasets/ prefix) without a gs:// URI."
-  }
-
-  validation {
-    condition     = !endswith(var.dataset_artifact_prefix, "/")
-    error_message = "dataset_artifact_prefix must not end with a slash."
-  }
-}
-
 variable "dataset_container_mount_dir" {
   description = "Container path mapped to dataset_host_mount_dir through the /data bind mount."
   type        = string
@@ -77,7 +60,7 @@ variable "dataset_host_mount_dir" {
 variable "instance_tags" {
   description = "Network tags applied to the training VM so existing firewall policy can select it."
   type        = list(string)
-  default     = ["cloud-detection-gpu"]
+  default     = ["cloud-training-gpu"]
   nullable    = false
 }
 
@@ -86,7 +69,7 @@ variable "labels" {
   type        = map(string)
   default = {
     managed-by = "terraform"
-    purpose    = "detection-training"
+    purpose    = "gpu-training"
   }
   nullable = false
 }
@@ -141,7 +124,7 @@ variable "project_id" {
 }
 
 variable "run_id" {
-  description = "Unique identifier for this detection training run. Every run-scoped name derives from it."
+  description = "Unique identifier for this training run. Every run-scoped name derives from it. It is also the run_parameter version that holds this run's settings."
   type        = string
   nullable    = false
 
@@ -149,6 +132,12 @@ variable "run_id" {
     condition     = can(regex("^[a-z]([a-z0-9-]{1,38}[a-z0-9])$", var.run_id))
     error_message = "run_id must be 3-40 characters, lowercase alphanumeric or hyphen, and start with a letter and end with a letter or digit."
   }
+}
+
+variable "run_parameter" {
+  description = "Existing global Parameter Manager YAML parameter in project_id. Its version named run_id sets run_config_name, training_image, dataset_artifact_prefix, and source_annotation_generation."
+  type        = string
+  nullable    = false
 }
 
 variable "service_account_email" {
@@ -159,28 +148,6 @@ variable "service_account_email" {
   validation {
     condition     = can(regex("^[^@]+@[^@]+\\.iam\\.gserviceaccount\\.com$", var.service_account_email))
     error_message = "service_account_email must be an existing service account address."
-  }
-}
-
-variable "source_annotation_generation" {
-  description = "Retained Cloud Storage object generation of payload/annotations/instances.json, so the run trains on an immutable annotation."
-  type        = string
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^[0-9]+$", var.source_annotation_generation))
-    error_message = "source_annotation_generation must be a Cloud Storage object generation number."
-  }
-}
-
-variable "training_image" {
-  description = "Digest-pinned detection training image from Artifact Registry. Run scripts/cloud/check_training_image.py to find the existing digest before you build."
-  type        = string
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9._/@:-]*@sha256:[0-9a-f]{64}$", var.training_image))
-    error_message = "training_image must be a lowercase, digest-pinned container image reference."
   }
 }
 

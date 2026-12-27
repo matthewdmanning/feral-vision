@@ -81,7 +81,7 @@ flowchart TB
     registry["Artifact Registry\ndigest-pinned training image"]
     preflight["feral-vision/terraform/preflight/preflight.py"]
     plan["Reviewed saved Terraform plan\n+ deployment-manifest.json"]
-    terraform["feral-vision/terraform/runs/detection/"]
+    terraform["feral-vision/terraform/runs/training_vm/"]
     vm["Single T4 VM + NVMe Local SSD\nNVIDIA driver 580"]
     auth["Docker runtime + Artifact Registry auth"]
     staged["Staged Dataset Artifact\nmanifest SHA verified"]
@@ -126,7 +126,7 @@ Vision base image and no run-specific training image.
 
 Terraform owns the disposable VM lifecycle. Preflight validates the exact
 saved plan and records its SHA-256 together with the training-image digest and
-Dataset Artifact manifest SHA-256. `feral-vision/scripts/runs/detection.sh` applies only that
+Dataset Artifact manifest SHA-256. `feral-vision/scripts/runs/deploy_training_vm.sh` applies only that
 reviewed plan and waits for terminal training evidence.
 
 After VM creation, startup proves host Docker/NVIDIA tooling, configures Docker

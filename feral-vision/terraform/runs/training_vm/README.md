@@ -1,4 +1,4 @@
-# Detection training run
+# GPU training VM
 
 One self-contained Terraform root for a **single disposable GPU training VM**.
 It consumes a Dataset Artifact already published to the dataset-only Cloud
@@ -33,9 +33,10 @@ The version holds these keys:
 
 | Key | Meaning |
 | --- | --- |
+| `run_config_name` | Hydra Run Recipe (`runs/<recipe>`) to execute inside the container |
 | `training_image` | Digest-pinned canonical training image |
 | `dataset_artifact_prefix` | `data/<data config>/<version>` prefix (or an earlier `datasets/...` prefix) holding payload + `dataset-artifact.json` |
-| `source_annotation_generation` | Retained generation of `payload/annotations/instances.json` |
+| `source_annotation_generation` | Retained generation of the dataset annotation object |
 
 To start a new run, add a version, then plan with the new `run_id`:
 
@@ -57,8 +58,8 @@ The operator who runs `terraform plan` needs `parametermanager.parameterVersions
 on the project. Terraform reads the raw version, so `__REF__` links stay
 unresolved and no secret value reaches state.
 
-Machine/GPU/SSD shape and the training recipe are deliberately not variables.
-The only supported recipe is `conf/runs/detection.yaml`.
+Machine/GPU/SSD shape are deliberately not variables. The selected Hydra Run
+Recipe comes from `run_config_name` in Parameter Manager.
 
 ## Data-versioning / training seam
 
@@ -122,7 +123,7 @@ Review the generated `deployment.tfplan`, then apply only through the generated
 manifest:
 
 ```bash
-scripts/runs/detection.sh \
+scripts/runs/deploy_training_vm.sh \
   --manifest terraform/preflight/reports/<timestamp>/deployment-manifest.json
 ```
 
@@ -154,9 +155,9 @@ Container exit does not remove the VM. Removal is a Terraform lifecycle action
 and requires a separately reviewed destroy plan:
 
 ```bash
-terraform -chdir=terraform/runs/detection plan -destroy -out=destroy.tfplan
-terraform -chdir=terraform/runs/detection show destroy.tfplan
-terraform -chdir=terraform/runs/detection apply destroy.tfplan
+terraform -chdir=terraform/runs/training_vm plan -destroy -out=destroy.tfplan
+terraform -chdir=terraform/runs/training_vm show destroy.tfplan
+terraform -chdir=terraform/runs/training_vm apply destroy.tfplan
 ```
 
 ## Terraform mocked-provider tests

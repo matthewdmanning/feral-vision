@@ -1,5 +1,5 @@
 locals {
-  vm_name = "feral-vision-detection-${var.run_id}"
+  vm_name = "feral-vision-trainer-${var.run_id}"
 
   # The provider marks parameter_data sensitive. The raw version holds run
   # settings and unresolved __REF__ links only, never secret values.
@@ -16,5 +16,5 @@ locals {
 
   machine_type    = "n1-standard-4"
   gpu_type        = "nvidia-tesla-t4"
-  run_config_name = "runs/detection"
+  run_config_name              = local.run_settings.run_config_name
 }
