@@ -3,10 +3,10 @@ locals {
 
   # The provider marks parameter_data sensitive. The raw version holds run
   # settings and unresolved __REF__ links only, never secret values.
-  run_settings                 = nonsensitive(yamldecode(data.google_parameter_manager_parameter_version.run.parameter_data))
-  training_image               = local.run_settings.training_image
-  dataset_artifact_prefix      = local.run_settings.dataset_artifact_prefix
-  source_annotation_generation = tostring(local.run_settings.source_annotation_generation)
+  run_settings                = nonsensitive(yamldecode(data.google_parameter_manager_parameter_version.run.parameter_data))
+  training_image              = local.run_settings.training_image
+  dataset_artifact_prefix     = local.run_settings.dataset_artifact_prefix
+  dataset_manifest_generation = tostring(local.run_settings.dataset_manifest_generation)
 
   dataset_base_uri = "gs://${data.google_storage_bucket.dataset.name}/${local.dataset_artifact_prefix}"
   # The dataset prefix keeps runs of one recipe on different datasets apart.
@@ -16,5 +16,5 @@ locals {
 
   machine_type    = "n1-standard-4"
   gpu_type        = "nvidia-tesla-t4"
-  run_config_name              = local.run_settings.run_config_name
+  run_config_name = local.run_settings.run_config_name
 }

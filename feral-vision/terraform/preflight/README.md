@@ -23,7 +23,8 @@ The harness fails before apply for repository or deployment drift including:
 - unresolved Deep Learning VM image family;
 - missing or mutable training image instead of an Artifact Registry digest;
 - unreadable or malformed `dataset-artifact.json`;
-- missing dataset image prefix or pinned annotation generation;
+- a dataset payload with missing, replaced, or unlisted files compared with the
+  pinned `dataset-artifact.json`, or with no images;
 - insufficient observable CPU/GPU/external-IP/Local-SSD quota;
 - inability to write durable run evidence;
 - a selected image digest that does not exist in Artifact Registry.

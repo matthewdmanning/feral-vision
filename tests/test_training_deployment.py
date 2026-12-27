@@ -55,9 +55,7 @@ def test_preflight_command_redacts_bucket_and_keeps_stderr() -> None:
 def test_gpu_deployment_requires_explicit_run_config_name() -> None:
     """The generic GPU deployment accepts any Run Recipe and has no task default."""
     locals_tf = (ROOT / "terraform" / "runs" / "training_vm" / "locals.tf").read_text()
-    assert (
-        "run_config_name              = local.run_settings.run_config_name" in locals_tf
-    )
+    assert "run_config_name = local.run_settings.run_config_name" in locals_tf
     assert "detection" not in locals_tf
     container = (ROOT / "scripts" / "runs" / "container_train.sh").read_text()
     assert ': "${CONFIG_NAME:?CONFIG_NAME must name the Hydra Run Recipe}"' in container
@@ -289,3 +287,28 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
         answers[:] = used
         with pytest.raises(namespace["PreflightFailure"]):
             namespace["_run_id_unused"](facts, namespace["Reporter"]())
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+@pytest.mark.parametrize("annotation", ["instances.json", "a.txt", "lists/a.csv", None])
+def test_preflight_accepts_any_annotation_format(
+    tree: Path, annotation: str | None
+) -> None:
+    """Preflight compares the payload with the manifest, not with file names."""
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    check = namespace["_dataset_payload_checks"]
+    names = ["images/001/a.jpg", *([f"annotations/{annotation}"] if annotation else [])]
+    manifest = {"files": {name: {"generation": 5, "sha256": "0"} for name in names}}
+    # The JSON API returns generations as strings and lists folder placeholders.
+    listed = [{"name": "data/x/v1/payload/images/", "generation": "1"}] + [
+        {"name": f"data/x/v1/payload/{name}", "generation": "5"} for name in names
+    ]
+
+    with patch.dict(check.__globals__, {"list_objects": lambda *_: listed}):
+        reporter = namespace["Reporter"]()
+        check(object(), "gs://bucket/data/x/v1", manifest, reporter)
+        assert [result.status for result in reporter.results] == ["PASS", "PASS"]
+
+        listed[-1]["generation"] = "6"
+        with pytest.raises(namespace["PreflightFailure"], match="was replaced"):
+            check(object(), "gs://bucket/data/x/v1", manifest, reporter)

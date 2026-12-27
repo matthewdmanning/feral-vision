@@ -50,16 +50,16 @@ resource "google_compute_instance" "trainer" {
   }
 
   metadata_startup_script = templatefile("${path.module}/templates/trainer_startup.sh.tftpl", {
-    run_id                       = var.run_id
-    training_image               = local.training_image
-    dataset_base_uri             = local.dataset_base_uri
-    source_annotation_generation = local.source_annotation_generation
-    run_artifact_uri             = local.run_artifact_uri
-    local_ssd_mount_dir          = var.local_ssd_mount_dir
-    dataset_host_mount_dir       = var.dataset_host_mount_dir
-    dataset_container_mount_dir  = var.dataset_container_mount_dir
-    mlflow_tracking_uri          = var.mlflow_tracking_uri
-    run_config_name              = local.run_config_name
+    run_id                      = var.run_id
+    training_image              = local.training_image
+    dataset_base_uri            = local.dataset_base_uri
+    dataset_manifest_generation = local.dataset_manifest_generation
+    run_artifact_uri            = local.run_artifact_uri
+    local_ssd_mount_dir         = var.local_ssd_mount_dir
+    dataset_host_mount_dir      = var.dataset_host_mount_dir
+    dataset_container_mount_dir = var.dataset_container_mount_dir
+    mlflow_tracking_uri         = var.mlflow_tracking_uri
+    run_config_name             = local.run_config_name
   })
 
   scheduling {
@@ -126,8 +126,8 @@ resource "google_compute_instance" "trainer" {
     }
 
     precondition {
-      condition     = can(regex("^[0-9]+$", local.source_annotation_generation))
-      error_message = "run_parameter source_annotation_generation must be a Cloud Storage object generation number."
+      condition     = can(regex("^[0-9]+$", local.dataset_manifest_generation))
+      error_message = "run_parameter dataset_manifest_generation must be a Cloud Storage object generation number."
     }
   }
 }

@@ -268,7 +268,8 @@ Dataset boundary in the detection deployment
 
 Dataset versioning and publication happen upstream of GPU training. The
 published Dataset Artifact is the handoff boundary. Training requires its
-``payload/images/``, selected annotations, and ``dataset-artifact.json``.
+``payload/images/`` and ``dataset-artifact.json``. Every file under ``payload/``
+is staged, so annotations may use any format the Run Recipe can read.
 
 ``dataset-artifact.json`` is the provenance record consumed by training. The
 GPU workflow does not initialize DVC, generate a new ``dvc.lock``, or reproduce

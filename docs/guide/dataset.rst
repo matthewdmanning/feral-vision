@@ -281,14 +281,12 @@ Remaining training seam
 -----------------------
 
 ``feral-vision/scripts/cloud/materialize_detection_variant.sh`` ends by importing the absent
-``publish_dataset_variant_artifact``. Its per-image YOLO output also conflicts
-with preflight/startup's requirement for a pinned
-``payload/annotations/instances.json`` generation. Resolve these gaps before
-claiming an end-to-end GPU workflow.
+``publish_dataset_variant_artifact``, so it cannot publish a Variant yet.
 
-GPU preflight currently checks a non-empty JSON manifest, its hash, an images
-prefix, and the pinned COCO object; it does not validate every listed file/hash
-or prove annotation compatibility. The VM stages the published input on local
-SSD, and MLflow and terminal evidence record its manifest SHA-256. See
+GPU deployment accepts any annotation format, including class directories with
+no annotation files. Preflight checks that the stored payload is exactly the
+files and generations listed in the pinned manifest, and VM staging checks each
+file's SHA-256. Neither proves that the Run Recipe can read the annotations.
+The VM stages the published input on local SSD, and MLflow and terminal evidence record its manifest SHA-256. See
 :doc:`training` for the deployment workflow. No live cloud or GPU validation was
 performed for this redesign.

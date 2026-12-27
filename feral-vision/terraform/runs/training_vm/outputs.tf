@@ -8,6 +8,11 @@ output "dataset_artifact_uri" {
   value       = local.dataset_base_uri
 }
 
+output "dataset_manifest_generation" {
+  description = "Pinned generation of dataset-artifact.json, which lists every payload file."
+  value       = local.dataset_manifest_generation
+}
+
 output "network_name" {
   description = "Configured existing auto-mode VPC name."
   value       = var.network_name
@@ -31,11 +36,6 @@ output "run_id" {
 output "run_config_name" {
   description = "Hydra Run Recipe selected for this training run."
   value       = local.run_config_name
-}
-
-output "source_annotation_generation" {
-  description = "Pinned generation of the dataset annotation object."
-  value       = local.source_annotation_generation
 }
 
 output "trainer_gpu_type" {

@@ -160,10 +160,11 @@ the GPU runtime. Do not remove or redesign upstream DVC behavior while
 working on GPU deployment without an explicit task to do so.
 
 For GPU training, `dataset-artifact.json` is the provenance record. Preflight
-reads and parses it, records its SHA-256, and verifies the selected retained
-annotation generation. The VM then stages the payload and exact manifest onto
-Local SSD, re-hashes the manifest, and passes that hash into the training
-container. MLflow and terminal evidence record the same hash.
+reads it at the generation pinned by `dataset_manifest_generation`, records its
+SHA-256, and checks that the stored payload is exactly the files and generations
+it lists. No annotation format or file name is assumed. The VM then stages the
+whole payload and exact manifest onto Local SSD, checks each file's SHA-256,
+re-hashes the manifest, and passes that hash into the training container. MLflow and terminal evidence record the same hash.
 
 The GPU VM must **not** initialize DVC, run `dvc add`/`dvc repro`, require a
 newly generated `dvc.lock`, or manufacture replacement dataset lineage. A

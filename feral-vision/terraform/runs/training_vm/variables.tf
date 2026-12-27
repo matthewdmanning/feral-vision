@@ -135,7 +135,7 @@ variable "run_id" {
 }
 
 variable "run_parameter" {
-  description = "Existing global Parameter Manager YAML parameter in project_id. Its version named run_id sets run_config_name, training_image, dataset_artifact_prefix, and source_annotation_generation."
+  description = "Existing global Parameter Manager YAML parameter in project_id. Its version named run_id sets run_config_name, training_image, dataset_artifact_prefix, and dataset_manifest_generation."
   type        = string
   nullable    = false
 }

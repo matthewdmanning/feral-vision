@@ -22,7 +22,7 @@ inputs = {
     "run_id": "setup-check",
     "training_image": "example.invalid/trainer@sha256:" + "a" * 64,
     "dataset_base_uri": f"{gcs_uri_prefix}test-datasets/datasets/coco/test",
-    "source_annotation_generation": "123",
+    "dataset_manifest_generation": "123",
     "run_artifact_uri": f"{gcs_uri_prefix}test-operations/runs/setup-check",
     "local_ssd_mount_dir": "/mnt/disks/ssd",
     "dataset_host_mount_dir": "/mnt/disks/ssd/dataset",
