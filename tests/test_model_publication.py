@@ -125,3 +125,23 @@ def test_publication_failure_restores_caller_weights_and_mode(tmp_path, monkeypa
 
     torch.testing.assert_close(model.state_dict(), current)
     assert model.training
+
+
+def test_publication_registers_provider_ids_under_valid_mlflow_names(tmp_path):
+    """Provider ids such as ``org/model`` must not break registry publication."""
+    model = nn.Conv2d(3, 2, 1)
+    path = tmp_path / "best.pt"
+    torch.save(model.state_dict(), path)
+    previous_uri = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'tracking.db'}")
+    try:
+        experiment = mlflow.set_experiment("provider-ids")
+        with mlflow.start_run(experiment_id=experiment.experiment_id) as run:
+            log_model(model, path, registered_model_name="org/model:v1")
+        tags = mlflow.MlflowClient().get_run(run.info.run_id).data.tags
+        restored = mlflow.pytorch.load_model("models:/org--model--v1/1")
+    finally:
+        mlflow.set_tracking_uri(previous_uri)
+
+    assert tags["registered_model_name"] == "org--model--v1"
+    torch.testing.assert_close(restored.weight, model.weight)
