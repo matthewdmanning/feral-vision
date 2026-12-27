@@ -200,6 +200,7 @@ run "rejects_a_mutable_training_image_tag" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
+        run_config_name              = "runs/detection"
         training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer:latest"
         dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
         source_annotation_generation = "1756000000000001"
