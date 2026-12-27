@@ -20,13 +20,13 @@ Before applying any workflow guidance, gather context:
    - If `.maestro/decisions.jsonl` exists → read the last 5 decisions for session continuity
    - If it doesn't exist → proceed without it (no error)
 
-2. **Minimum viable context** (if no `.maestro.md`):
+3. **Minimum viable context** (if no `.maestro.md`):
    - What AI model(s) are being used?
    - What is the workflow's primary task?
    - Are there existing prompts, tools, or agents to work with?
    - What are the quality/speed/cost priorities?
 
-3. **DO NOT** proceed without at least understanding the model, task, and priorities.
+4. **DO NOT** proceed without at least understanding the model, task, and priorities.
 
 ---
 

@@ -11,7 +11,8 @@ import pytest
 
 HOOK = Path(__file__).resolve().parents[1] / ".githooks" / "protected_paths.py"
 _spec = importlib.util.spec_from_file_location("protected_paths", HOOK)
-assert _spec and _spec.loader
+assert _spec is not None
+assert _spec.loader is not None
 protected_paths = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(protected_paths)
 
@@ -112,6 +113,7 @@ def test_antigravity_allows_safe_reads(
         "feral-vision/terraform/runs/detection/run.tfvars",
         ".venv/pyvenv.cfg",
         "src/__pycache__/a.pyc",
+        "docs/_build/index.html",
     ],
 )
 def test_antigravity_denies_protected_writes(

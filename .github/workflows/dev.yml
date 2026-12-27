@@ -1,12 +1,11 @@
-name: Dev (feature push)
+name: Dev (manual)
 
 on:
-  # Validate direct pushes to development branches.
-  push:
-    branches-ignore: [main]
+  # Run on demand for feature branches without duplicating Main PR checks.
+  workflow_dispatch:
 
 concurrency:
-  group: dev-${{ github.event.pull_request.number || github.ref }}
+  group: dev-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
