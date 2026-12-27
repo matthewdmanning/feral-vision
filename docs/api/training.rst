@@ -21,3 +21,6 @@ Training
 
 .. automodule:: sightkit_learn.training.batching
    :members:
+
+.. automodule:: sightkit_learn.training.task_adapters.detection
+   :members:
