@@ -1,0 +1,25 @@
+# Written by the model inspector's save_model. details holds architecture
+# facts that training does not read; num_classes stays the training head size.
+defaults:
+  - model_schema
+  - _self_
+
+architecture:
+  source: ultralytics
+  id: yolo26n-pose.pt
+  location: ultralytics.YOLO
+  location_type: import_path
+  output_size: {}
+  num_classes: null
+  kwargs: {}
+weights: null
+details:
+  in_channels: 3
+  output_size:
+    classes: 80
+    keypoints: 17
+  input_size: null
+  min_input_size: null
+  num_params: null
+  read_from:
+  - architecture YAML
