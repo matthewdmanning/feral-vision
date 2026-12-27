@@ -18,8 +18,9 @@ plans, and lifecycle ownership, see [Terraform roots](../../.claude/agents/terra
   do not fix a bucket, filename, dataset, model or task.
   `feral-vision/conf/` holds the parameter files for the current options. The contracts
   are defined in `src/sightkit_learn/config/` and loaded as OmegaConf `DictConfig`.
-- Use the selected Hydra configuration as written. The training script does
-  not supply overrides or forward extra arguments to change its values.
+- Use the selected Hydra configuration as written. Add no overrides that change
+  experiment values. `cloud_train.sh` forwards its arguments to Hydra;
+  `container_train.sh` passes only `data.root` and `tracking.tracking_uri`.
 - The training VM disappears at the end of the job. Checkpoints, logs, MLflow
   tracking metadata and model/config artifacts must survive outside it. If
   MLflow is local, export a consistent backend snapshot and its artifact files;
@@ -46,10 +47,9 @@ outputs. Export failure requires keeping the VM and local files for recovery;
 normal cleanup must wait for verified preservation. Forced VM destruction is
 an accepted data-loss case.
 
-This runner is invoked explicitly. It does not replace the existing detection
-Terraform startup or rebuild an existing image. The sections below describe
-that existing deployment as setup reference; its fixed recipe and artifact
-assumptions do not constrain the generic template.
+The training image's entrypoint, `container_train.sh`, runs this runner.
+Startup passes `CONFIG_NAME=runs/<run_config_name>` and sets
+`TRAINING_DATA_BUCKET_URI` to the run folder in the output bucket.
 
 ## Cloud identity
 

@@ -12,5 +12,4 @@ Choose a semantic tracking variant as part of a complete Run Recipe.
 
 MLflow owns run-generated metrics, artifacts, checkpoints, and run metadata;
 DVC owns data artifacts. The complete ownership boundary is defined in
-[the program flow](../../../docs/agents/program-flow.md); issue #20 owns the remaining lineage
-implementation.
+[the program flow](../../../docs/agents/program-flow.md).

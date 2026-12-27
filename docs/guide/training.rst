@@ -48,7 +48,8 @@ From the repository root, run:
 
    bash feral-vision/scripts/runs/cloud_train.sh
 
-The runner uses the selected Hydra configuration as written, with no overrides.
+The runner uses the selected Hydra configuration; script arguments are
+forwarded as Hydra overrides.
 Relative paths resolve from ``RUN_OUTPUT_DIR``. Configured absolute checkpoint
 and local tracking paths are also collected, under
 ``external/<absolute-path-without-leading-slash>/``. Their original locations
@@ -109,9 +110,8 @@ Availability
 ~~~~~~~~~~~~
 
 The scripts are mirrored in ``src/templates/scripts/runs/`` and included by
-the training Dockerfile when an image is built. The existing detection
-Terraform deployment does not select this runner automatically. No new VM/GPU
-deployment or image rebuild has been validated as part of this change.
+the training Dockerfile when an image is built. The training VM deployment
+runs the runner through the image entrypoint, ``container_train.sh``.
 
 Training and tracking errors
 ----------------------------
