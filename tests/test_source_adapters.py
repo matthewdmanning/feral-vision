@@ -18,6 +18,7 @@ from huggingface_hub import ModelInfo
 from huggingface_hub.errors import OfflineModeIsEnabled
 from omegaconf import OmegaConf
 from torch import nn
+from ultralytics.cfg import get_cfg
 
 # project
 from sightkit_learn.models.sources.HFAdapter import HFAdapter
@@ -89,7 +90,7 @@ def unregistered_model(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "pipeline_tag,expected_outputs",
+    ("pipeline_tag", "expected_outputs"),
     [
         ("image-classification", [CVTask.CLASSIFICATION]),
         ("object-detection", [CVTask.DETECTION]),
@@ -216,7 +217,7 @@ def test_hf_adapter_explains_how_to_recover_when_the_hub_is_unreachable(
 
 
 @pytest.mark.parametrize(
-    "task,class_name",
+    ("task", "class_name"),
     [
         ("classification", "AutoModelForImageClassification"),
         ("detection", "AutoModelForObjectDetection"),
@@ -253,7 +254,7 @@ def test_hf_uses_selected_task_head_and_native_loading_options(
 
 
 @pytest.mark.parametrize(
-    "weights,expected_name",
+    ("weights", "expected_name"),
     [
         ({"id": ["configured-model"], "location": None}, "configured-model"),
         (None, "default"),
@@ -279,14 +280,16 @@ def test_torch_hub_adapter_uses_configured_model_name_or_default(
 def test_ultralytics_adapter_fetch_returns_native_module(monkeypatch):
     """Use this function to verify training acquisition still returns the native module."""
     model = nn.Identity()
+    model.args = {"imgsz": 320}
     constructor = create_autospec(ultralytics.YOLO)
     constructor.return_value.model = model
     monkeypatch.setattr(ultralytics, "YOLO", constructor)
     assert UltralyticsAdapter().fetch(_make_cfg("ultralytics", "yolo11n.pt")) is model
+    assert vars(model.args) == vars(get_cfg(overrides={"imgsz": 320}))
 
 
 @pytest.mark.parametrize(
-    "task,model_class",
+    ("task", "model_class"),
     [
         ("detect", ultralytics_tasks.DetectionModel),
         ("segment", ultralytics_tasks.SegmentationModel),
@@ -301,6 +304,7 @@ def test_ultralytics_adapter_preserves_task_when_rebuilding_configured_head(
     head = nn.Identity()
     head.nc = 80
     pretrained = nn.Module()
+    pretrained.args = {"imgsz": 320}
     pretrained.model = nn.ModuleList([head])
     pretrained.yaml = {"nc": 80}
     fine_tuning_model = create_autospec(model_class, instance=True)
@@ -320,11 +324,13 @@ def test_ultralytics_adapter_preserves_task_when_rebuilding_configured_head(
     yolo.assert_called_once_with("yolo11n.pt")
     detection_model.assert_called_once_with({"nc": 80}, nc=10, verbose=False)
     fine_tuning_model.load.assert_called_once_with(pretrained, verbose=False)
+    assert vars(fine_tuning_model.args) == vars(get_cfg(overrides={"imgsz": 320}))
 
 
 def test_ultralytics_classifier_uses_native_head_adjustment(monkeypatch):
     """Classification delegates head adjustment to Ultralytics rather than assuming `.nc`."""
     model = nn.Conv2d(3, 2, 1)
+    model.args = {}
     yolo = create_autospec(ultralytics.YOLO)
     yolo.return_value.model = model
     yolo.return_value.task = "classify"
@@ -379,7 +385,7 @@ def test_hf_discovery_uses_provider_search_and_task_filters(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "query,expected_names",
+    ("query", "expected_names"),
     [
         (None, ["resnet18", "resnet50", "vit_b_16"]),
         ("resnet", ["resnet18", "resnet50"]),
@@ -460,7 +466,7 @@ def test_ultralytics_discovery_includes_architectures_and_checkpoint_families():
 
 
 @pytest.mark.parametrize(
-    "class_name,model_id,task,expected_output",
+    ("class_name", "model_id", "task", "expected_output"),
     [
         ("SAM", "sam_b.pt", "segment", CVTask.SEG_INSTANCE),
         ("FastSAM", "FastSAM-s.pt", "segment", CVTask.SEG_INSTANCE),
@@ -548,7 +554,7 @@ def test_ultralytics_constructors_exist_in_installed_package():
 
 
 @pytest.mark.parametrize(
-    "entrypoint,expected",
+    ("entrypoint", "expected"),
     [
         ("resnet18", CVTask.CLASSIFICATION),
         ("fasterrcnn_resnet50_fpn", CVTask.DETECTION),
@@ -588,6 +594,7 @@ def test_ultralytics_pose_resizes_keypoints_and_keeps_values_per_keypoint(monkey
     head = nn.Identity()
     head.nc = 1
     pretrained = nn.Module()
+    pretrained.args = {}
     pretrained.model = nn.ModuleList([head])
     pretrained.yaml = {"nc": 1, "kpt_shape": [17, 3]}
     fine_tuning_model = create_autospec(ultralytics_tasks.PoseModel, instance=True)
