@@ -22,9 +22,9 @@ training, data preparation, evaluation, scripts, and tests.
 - **Pass** it to every generator that the step uses: Python, NumPy, PyTorch, and
   any generator that a library keeps for itself. Albumentations ignores the
   global seeds, so seed its pipeline directly.
-- **Record** the seed that was used: in the run's resolved config in MLflow, in
-  the Dataset's [program record](data.md#image-change-records), or in a file
-  beside any other output. Record `null` for a step that makes no random choice.
+- **Record** the seed that was used: MLflow stores the resolved Hydra config of
+  each run. A Dataset's provenance holds the seed of the step that made it, or
+  `null` when that step makes no random choice.
 
 ## File Format
 

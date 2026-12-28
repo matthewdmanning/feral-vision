@@ -2,15 +2,15 @@
 
 ## State
 
-- Checked against `main` at `0788e03`, which includes the `runs/detection` crash fix (#114) and the new testing rules (#117). Slice C is merged (#118). Slice B is built, but its review found problems to fix first. A and D are not merged yet. Slice E (image change records) was folded into B and D.
+- Checked against `main` at `0788e03`, which includes the `runs/detection` crash fix (#114) and the new testing rules (#117). Slice C is merged (#118). Slice B is in review (#123).
 - The [contracts file](2026-12-28-image-fit-contracts.md) is the only source for shared names and types.
 
 | Slice | Status | Starts when | Commit |
 | --- | --- | --- | --- |
-| [A](2026-12-28-image-fit-slice-a.md) | not started | now | none |
-| [B](2026-12-28-image-fit-slice-b.md) | built | done | PR #123; its review findings are still open |
+| [A](2026-12-28-image-fit-slice-a.md) | built | done | not on GitHub yet |
+| [B](2026-12-28-image-fit-slice-b.md) | in review | done | PR #123 |
 | [C](2026-12-28-image-fit-slice-c.md) | merged | done | PR #118 |
-| [D](2026-12-28-image-fit-slice-d.md) | not started | part 1 (training seed): now. Part 2: A, B, and C pass their gates | none |
+| [D](2026-12-28-image-fit-slice-d.md) | part 1 (training seed) built | part 2: A, B, and C pass their gates | not on GitHub yet |
 
 Update this table after each slice.
 
@@ -38,9 +38,9 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 | all | Its verification list passes, plus the test files that cover the change, `mypy src`, and `ruff format --check`, with no new `ruff check` errors. The full suite must pass in GitHub checks, which skip draft PRs |
 | all | Names, types, and defaults match the contracts exactly |
 | A | Unknown facts are `None`, and every model config still composes |
-| B | `image_facts.py` and `image_changes.py` import nothing about models or Hydra, and every saved image change has a record |
+| B | `image_facts.py` imports nothing about models or Hydra, and the same config gives the same augmented images |
 | C | Existing loader tests pass unchanged |
-| D | Every recipe in `conf/runs/` passes the check, the skill holds the guidance table, and a run logs its image changes and seed |
+| D | Every recipe in `conf/runs/` passes the check, the skill holds the guidance table, and a run logs its seed |
 
 ## When something goes wrong
 
@@ -55,10 +55,11 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 - `pad` fills the border of a mask with 255, and the loss must ignore it (#120).
 - Classification gets one crop per box. Other tasks get one window around all boxes.
 - Resizing happens while training loads images. No resized Dataset is saved.
-- Every image change is recorded. A deterministic program needs one record of how to repeat it. Any other change needs the exact edit for each image.
-- A recorded edit always keeps the original file. Together they are the exact edit.
+- These changes only conform data to a model, for training or inference. They are not a standalone module.
+- The existing tools record changes: Hydra config, DVC, and `dataset-artifact.json`. Add no new versioning code.
+- Images and labels change only through operations in the Hydra config, never by hand.
 - Every random seed is set and recorded. One `train.seed` covers a training run.
-- B and D must be done before the user's training run, so that the run is recorded.
+- D part 1 must be done before the user's training run, so that the run can be repeated.
 
 ## Ask the user before
 
