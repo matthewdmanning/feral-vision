@@ -8,10 +8,9 @@ never from code downloaded at inspection time.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any
 
-import torch
 from omegaconf import OmegaConf
 from torch import nn
 
@@ -20,6 +19,8 @@ from sightkit_learn.config.schema import ArchitectureDetails
 
 def meta_build(builder: Callable[[], nn.Module]) -> nn.Module:
     """Use this function to construct a model on the meta device, with layers but no weight data."""
+    import torch
+
     with torch.device("meta"):
         return builder()
 
@@ -90,56 +91,6 @@ def module_details(model: nn.Module) -> dict[str, Any]:
     return details
 
 
-def _accepts_size(model: nn.Module, channels: int, height: int, width: int) -> bool:
-    """Use this function to run a meta-device model on one image and report whether it accepts the size.
-
-    Only the errors that installed models raise for a wrong size are caught:
-    ``AssertionError`` (TorchVision ViT), ``ValueError`` (Transformers ViT) and
-    ``RuntimeError`` (a reshape or layer that does not fit, as in MaxViT). There is
-    no way to ask a model first. ``RuntimeError`` also covers operations that the
-    meta device cannot run, as in Faster R-CNN.
-    """
-    image = torch.zeros(1, channels, height, width, device="meta")
-    try:
-        with torch.no_grad():
-            model(image)
-    except (AssertionError, RuntimeError, ValueError):
-        return False
-    return True
-
-
-def input_size_details(model: nn.Module, details: Mapping[str, Any]) -> dict[str, Any]:
-    """Use this function to find out whether a meta-device model accepts only its own input size.
-
-    Runs the model at ``input_size`` and at double that size. The model is left in
-    evaluation mode, because batch normalization rejects a single training image.
-
-    Parameters
-    ----------
-    model : nn.Module
-        Model from :func:`meta_build` that takes one image batch.
-    details : Mapping[str, Any]
-        Facts gathered so far; ``in_channels`` and ``input_size`` are read.
-
-    Returns
-    -------
-    dict[str, Any]
-        ``fixed_input_size``: False when both sizes run, True when only
-        ``input_size`` does. Empty, meaning unknown, when ``input_size`` itself
-        does not run or when either fact is missing.
-    """
-    channels, size = details.get("in_channels"), details.get("input_size")
-    if channels is None or size is None:
-        return {}
-    height, width = size
-    model.eval()
-    if not _accepts_size(model, channels, height, width):
-        return {}
-    return {
-        "fixed_input_size": not _accepts_size(model, channels, 2 * height, 2 * width)
-    }
-
-
 def check_image_size(details: Any, image_size: int) -> None:
     """Use this function to check a square image size against a model's recorded size facts.
 
@@ -193,7 +144,7 @@ def _size(value: Any) -> list[int] | None:
 
 
 def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
-    """Use this function to read class, keypoint and input-size facts from a TorchVision weights enum.
+    """Use this function to read class, keypoint, channel and input-size facts from a TorchVision weights enum.
 
     Reads ``meta`` and ``transforms()`` of the default weights, which are part
     of the installed package; nothing is downloaded.
@@ -208,6 +159,8 @@ def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
         sizes["keypoints"] = len(meta["keypoint_names"])
     if sizes:
         details["output_size"] = sizes
+    if meta.get("num_params"):
+        details["num_params"] = meta["num_params"]
     if meta.get("min_size"):
         details["min_input_size"] = _size(meta["min_size"])
     transforms = weights.transforms()
@@ -216,4 +169,27 @@ def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
     )
     if size:
         details["input_size"] = _size(size)
+    mean = getattr(transforms, "mean", None)
+    if mean is not None:
+        details["in_channels"] = len(mean)  # one mean for each channel
     return details
+
+
+def torchvision_detection_details(transform: Any) -> dict[str, Any]:
+    """Use this function to read the input size of a TorchVision detection model from its own resize step.
+
+    TorchVision documents that these models take images of any size and resize
+    them: SSD to ``fixed_size`` (width, height), and the others so that the
+    shorter side is ``min_size``. Several ``min_size`` values are for training;
+    inference uses the last one.
+
+    Parameters
+    ----------
+    transform : torchvision.models.detection.transform.GeneralizedRCNNTransform
+        ``model.transform`` of the detection model.
+    """
+    if transform.fixed_size is not None:
+        size = _size(transform.fixed_size[::-1])
+    else:
+        size = _size(transform.min_size[-1])
+    return {"input_size": size, "size_divisor": 1, "fixed_input_size": False}

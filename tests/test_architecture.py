@@ -8,17 +8,17 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-import torch
 import torchvision
 from omegaconf import OmegaConf
 from torch import nn
+from torchvision.models.detection.transform import GeneralizedRCNNTransform
 
 from sightkit_learn.config.schema import ArchitectureDetails, ModelConfig
 from sightkit_learn.models.architecture import (
     check_image_size,
-    input_size_details,
     meta_build,
     module_details,
+    torchvision_detection_details,
 )
 from sightkit_learn.models.default import Net
 from sightkit_learn.models.offline_registry import write_model_config
@@ -45,40 +45,6 @@ def test_lazy_layers_leave_unknown_sizes_out():
     """Use this function to verify lazy layers do not report sizes they have not learned."""
     model = meta_build(lambda: nn.Sequential(nn.Flatten(), nn.LazyLinear(4)))
     assert module_details(model) == {"output_size": {"out_features": 4}}
-
-
-@pytest.mark.parametrize(
-    ("outcomes", "expected"),
-    [
-        ([None, None], {"fixed_input_size": False}),
-        ([None, AssertionError("Wrong image height!")], {"fixed_input_size": True}),
-        ([RuntimeError("no meta kernel")], {}),
-    ],
-    ids=["both sizes", "first size only", "neither"],
-)
-def test_size_probe_runs_one_meta_image_at_both_sizes(outcomes, expected):
-    """Use this function to verify the probe's inputs and what each outcome means."""
-    model = mock.create_autospec(
-        torchvision.models.VisionTransformer, instance=True, side_effect=outcomes
-    )
-    assert (
-        input_size_details(model, {"in_channels": 3, "input_size": [32, 48]})
-        == expected
-    )
-    images = [call.args[0] for call in model.call_args_list]
-    shapes = [(1, 3, 32, 48), (1, 3, 64, 96)][: len(outcomes)]
-    assert [tuple(image.shape) for image in images] == shapes
-    assert all(image.is_meta and image.dtype == torch.float32 for image in images)
-
-
-@pytest.mark.parametrize("missing", ["in_channels", "input_size"])
-def test_size_probe_needs_channels_and_size(missing):
-    """Use this function to verify an unknown input leaves the answer unknown without a run."""
-    model = mock.create_autospec(torchvision.models.VisionTransformer, instance=True)
-    facts = {"in_channels": 3, "input_size": [32, 32]}
-    del facts[missing]
-    assert input_size_details(model, facts) == {}
-    model.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -126,12 +92,35 @@ def test_image_size_check_ignores_unknown_facts(details):
                 "in_channels": 3,
                 "output_size": {"classes": 1000},
                 "input_size": [224, 224],
-                "fixed_input_size": False,
+                "read_from": ["meta build", "weights metadata"],
             },
         ),
         (
             "keypointrcnn_resnet50_fpn",
-            {"in_channels": 3, "output_size": {"classes": 2, "keypoints": 17}},
+            {
+                "in_channels": 3,
+                "output_size": {"classes": 2, "keypoints": 17},
+                "input_size": [800, 800],
+                "read_from": ["meta build", "model resize step", "weights metadata"],
+            },
+        ),
+        (
+            "ssd300_vgg16",
+            {
+                "in_channels": 3,
+                "output_size": {"classes": 91},
+                "input_size": [300, 300],
+                "read_from": ["meta build", "model resize step", "weights metadata"],
+            },
+        ),
+        (
+            "regnet_y_400mf",  # cannot be built on the meta device
+            {
+                "in_channels": 3,
+                "output_size": {"classes": 1000},
+                "input_size": [224, 224],
+                "read_from": ["weights metadata"],
+            },
         ),
         (
             "deeplabv3_resnet50",
@@ -139,19 +128,26 @@ def test_image_size_check_ignores_unknown_facts(details):
                 "in_channels": 3,
                 "output_size": {"classes": 21},
                 "input_size": [520, 520],
-                "fixed_input_size": False,
+                "read_from": ["meta build", "weights metadata"],
             },
         ),
     ],
 )
-def test_torchvision_details_combine_meta_build_and_weights(entrypoint, expected):
+def test_torchvision_details_use_the_method_of_the_model_type(entrypoint, expected):
     """Use this function to verify TorchVision facts come from its installed builders and weight metadata."""
     builder = torchvision.models.get_model_builder(entrypoint)
     details = _vision_details(torchvision, entrypoint, builder)
     assert expected.items() <= details.items()
     assert details["num_params"] > 0
-    assert details["read_from"] == ["meta build", "weights metadata"]
     assert "out_features" not in details["output_size"]
+
+
+def test_detection_size_is_stored_as_height_and_width():
+    """Use this function to verify TorchVision's (width, height) fixed size is reversed."""
+    transform = GeneralizedRCNNTransform(
+        300, 500, [0.0] * 3, [1.0] * 3, fixed_size=(500, 300)
+    )
+    assert torchvision_detection_details(transform)["input_size"] == [300, 500]
 
 
 def test_hugging_face_details_use_config_and_installed_class():
@@ -168,11 +164,29 @@ def test_hugging_face_details_use_config_and_installed_class():
     assert details["in_channels"] == 3
     assert details["output_size"] == {"classes": 2}
     assert details["input_size"] == [224, 224]
-    assert details["fixed_input_size"] is False
     assert details["num_params"] > 0
     assert details["read_from"] == ["Hub config.json", "meta build"]
     unknown = _config_details({"architectures": ["NotInTransformers"], "num_labels": 4})
     assert unknown == {"output_size": {"classes": 4}, "read_from": ["Hub config.json"]}
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_timm_config_states_channels_size_and_whether_it_is_fixed(fixed):
+    """Use this function to verify timm's documented (channels, height, width) input size."""
+    details = _config_details(
+        {
+            "architecture": "vit_base_patch16_224",
+            "num_classes": 1000,
+            "pretrained_cfg": {"input_size": [3, 224, 288], "fixed_input_size": fixed},
+        }
+    )
+    assert details == {
+        "in_channels": 3,
+        "input_size": [224, 288],
+        "fixed_input_size": fixed,
+        "output_size": {"classes": 1000},
+        "read_from": ["Hub config.json"],
+    }
 
 
 @pytest.mark.parametrize(

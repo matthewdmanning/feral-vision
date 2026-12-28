@@ -200,20 +200,36 @@ def _processor_input_size(processor_cfg: dict) -> list[int] | None:
     return None
 
 
+def _timm_details(model_cfg: dict) -> dict:
+    """Use this function to read the input size that timm states in a Hub config.json.
+
+    timm documents ``pretrained_cfg.input_size`` as (channels, height, width) and
+    ``fixed_input_size`` as whether the model accepts only one size. Other
+    libraries do not write ``pretrained_cfg``, and get no facts here.
+    """
+    pretrained = model_cfg.get("pretrained_cfg") or {}
+    if "input_size" not in pretrained:
+        return {}
+    channels, height, width = pretrained["input_size"]
+    details = {"in_channels": channels, "input_size": [height, width]}
+    if "fixed_input_size" in pretrained:
+        details["fixed_input_size"] = pretrained["fixed_input_size"]
+    if model_cfg.get("num_classes"):
+        details["output_size"] = {"classes": model_cfg["num_classes"]}
+    return details
+
+
 def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
     """Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
 
     The class is the config's first ``architectures`` entry, looked up in the
     installed Transformers package; repository code is never loaded. Without an
     ``image_size`` in the config, the input size comes from the preprocessor config.
+    A timm model states its input size in ``pretrained_cfg``.
     """
-    from sightkit_learn.models.architecture import (
-        input_size_details,
-        meta_build,
-        module_details,
-    )
+    from sightkit_learn.models.architecture import meta_build, module_details
 
-    details: dict = {"read_from": []}
+    details: dict = {"read_from": [], **_timm_details(model_cfg)}
     labels = model_cfg.get("num_labels") or len(model_cfg.get("id2label") or {})
     if labels:
         details["output_size"] = {"classes": labels}
@@ -249,20 +265,15 @@ def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
                     if key not in {"model_type", "transformers_version"}
                 },
             )
-            model = meta_build(lambda: model_class(config))
-            built = module_details(model)
+            built = module_details(meta_build(lambda: model_class(config)))
             details["num_params"] = built["num_params"]
             details.setdefault("in_channels", built.get("in_channels"))
             details["read_from"].append("meta build")
-            # Models that also need text or prompts cannot run on an image alone.
-            if model.main_input_name == "pixel_values":
-                details.update(input_size_details(model, details))
     # Hub configs can break an installed class in any way: a missing package
     # (ImportError), a rejected field, or a bad value (KeyError, ZeroDivisionError).
-    # The size check fails for models that need more than an image, such as
-    # GroundingDINO (TypeError). The facts read before the failure stay valid.
+    # The facts read before the failure stay valid.
     except Exception as exc:  # noqa: BLE001 - see above; stay config-only
-        log.info("meta build or size check of %s skipped: %s", architecture, exc)
+        log.info("meta build of %s skipped: %s", architecture, exc)
     details = {key: value for key, value in details.items() if value is not None}
     return details if details["read_from"] else {}
 

@@ -33,7 +33,11 @@ missing or null field means unknown, never "no limit". The size facts are
 `input_size` and `min_input_size` (`[height, width]`), `size_divisor` (each side
 must be a multiple of it), and `fixed_input_size` (true when the model accepts
 only `input_size`). `check_image_size` in `sightkit_learn.models.architecture`
-compares a square image size with them and names the broken rule. Copy the facts
+compares a square image size with them and names the broken rule. When the model
+inspector does not give a fact, read the model's official docs before anything
+else. Never find a requirement by trying values: a model can accept a wrong
+size without an error. A record that lacks one, such as YOLO's `size_divisor` of
+32, is incomplete, which is not an error. Copy the facts
 into `conf/model/*.yaml` by hand from `inspect_model` output, because
 `save_model` drops comments and interpolations.
 

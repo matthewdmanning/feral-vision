@@ -14,11 +14,7 @@ from omegaconf import DictConfig, OmegaConf
 from sightkit_learn.config.requirements import required_image_channels
 from sightkit_learn.config.schema import ImageFit, LocationType
 from sightkit_learn.config.store import register_configs
-from sightkit_learn.models.architecture import (
-    input_size_details,
-    meta_build,
-    module_details,
-)
+from sightkit_learn.models.architecture import meta_build, module_details
 from sightkit_learn.models.register_model import get_adapter
 
 # ---------------------------------------------------------------------------
@@ -200,7 +196,7 @@ def test_model_variant_has_a_resolvable_source_location_and_schema(
 def test_model_variant_declares_the_input_facts_of_its_model(
     model_path: Path,
 ) -> None:
-    """The declared channels and size facts are those of the source's own model."""
+    """The declared channels and size facts are those that the source states."""
     with initialize_config_dir(
         version_base=None, config_dir=str(model_path.parents[1])
     ):
@@ -210,15 +206,13 @@ def test_model_variant_declares_the_input_facts_of_its_model(
 
     if cfg.model.architecture.source == "local":
         model_class = _resolve_dotted_name(cfg.model.architecture.location)
-        model = meta_build(model_class)
-        # Layers do not tell the image size, so check the one that the config declares.
-        declared = {"input_size": list(cfg.model.details.input_size)}
-        facts = {**module_details(model), **declared}
-        facts.update(input_size_details(model, facts))
+        facts = module_details(meta_build(model_class))
+        size_facts = ()  # a class states no image size
     else:
         _, metadata = get_adapter(cfg.model.architecture.source).inspect(cfg.model)
         facts = metadata["details"]
+        size_facts = ("input_size", "size_divisor", "fixed_input_size")
 
     assert required_image_channels(cfg) == facts["in_channels"]
-    for name in ("input_size", "size_divisor", "fixed_input_size"):
+    for name in size_facts:
         assert cfg.model.details[name] == facts.get(name)

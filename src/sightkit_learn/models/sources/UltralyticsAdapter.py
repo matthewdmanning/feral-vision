@@ -110,15 +110,15 @@ def _size_details(architecture: dict, task: str | None) -> dict[str, Any]:
     Returns
     -------
     dict[str, Any]
-        ``input_size`` and, for models that need it, ``size_divisor``. Tasks
+        ``input_size`` and, when it can be read, ``size_divisor``. Tasks
         without a known default size give no facts.
     """
     from ultralytics.cfg import DEFAULT_CFG
     from ultralytics.nn.tasks import DetectionModel, WorldModel, YOLOEModel
 
     if task == "classify":
-        # ClassificationTrainer's own default. The stride is 1, so any size divides.
-        return {"input_size": [_CLASSIFY_IMAGE_SIZE] * 2}
+        # ClassificationTrainer's own default. ClassificationModel sets stride 1.
+        return {"input_size": [_CLASSIFY_IMAGE_SIZE] * 2, "size_divisor": 1}
     if task not in {"detect", "segment", "pose"}:
         return {}
     details: dict[str, Any] = {"input_size": [DEFAULT_CFG.imgsz] * 2}
@@ -137,9 +137,7 @@ def _size_details(architecture: dict, task: str | None) -> dict[str, Any]:
     scale = "n" if "n" in scales else next(iter(scales), None)
     channels = architecture.get("ch") or architecture.get("channels") or 3
     model = model_class({**architecture, "scale": scale}, ch=channels, verbose=False)
-    divisor = int(max(model.stride))
-    if divisor > 1:
-        details["size_divisor"] = divisor
+    details["size_divisor"] = int(max(model.stride))
     return details
 
 
@@ -316,7 +314,7 @@ class UltralyticsAdapter(SourceAdapter):
             if sizes:
                 details.update(sizes)
                 details["read_from"].append("Ultralytics defaults")
-            if "size_divisor" in sizes:
+            if "size_divisor" in sizes and task != "classify":
                 details["read_from"].append("small build")
         metadata = {
             "details": details,

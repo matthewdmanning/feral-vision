@@ -16,6 +16,6 @@ details:
   input_size: [32, 32]
   fixed_input_size: true
   num_params: 62006
-  read_from: [meta build, Hydra model config]
+  read_from: [meta build, sightkit_learn.models.default.Net]
 
 weights: null
