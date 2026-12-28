@@ -1,6 +1,7 @@
 """Build, preview, and run Albumentations pipelines from Hydra settings."""
 
 import difflib
+import hashlib
 import html
 import json
 from dataclasses import dataclass
@@ -516,6 +517,16 @@ def write_augmentation_preview_html(
     return index
 
 
+def _derive_image_seed(seed: int, path: Path) -> int:
+    """Return the random seed of one image from the configured seed and its path.
+
+    The seed does not depend on the image's position in a list, so adding an
+    image does not change the others.
+    """
+    digest = hashlib.sha256(f"{seed}:{path.as_posix()}".encode()).digest()
+    return int.from_bytes(digest[:4], "big")
+
+
 def run_augment_stage(cfg: DictConfig) -> None:
     """Apply the configured augmentation pipeline across data/raw -> data/augmented.
 
@@ -531,9 +542,14 @@ def run_augment_stage(cfg: DictConfig) -> None:
     pipeline (its expected input format) and written back as uint8. The stage
     is a no-op when the raw directory is absent so DVC never fails in
     environments where data has not been fetched.
+
+    Each image gets its own seed from ``cfg.augmentation.seed`` and its path, so
+    a second run gives the same images. The Hydra augmentation config is the
+    record of the operations and the seed.
     """
     ops = list(cfg.augmentation.ops) if cfg.augmentation.ops else []
     pipeline = A.Compose([_instantiate_transform(op) for op in ops])
+    seed = int(cfg.augmentation.seed)
     label = cfg.augmentation.name
     log.info("built augmentation pipeline: %s", label)
 
@@ -554,6 +570,7 @@ def run_augment_stage(cfg: DictConfig) -> None:
             log.warning("could not read %s; skipping", path)
             continue
         image_u8 = to_dtype(image, np.uint8) if image.dtype != np.uint8 else image
+        pipeline.set_random_seed(_derive_image_seed(seed, path.relative_to(raw_dir)))
         augmented = pipeline(image=image_u8)["image"]
         dest = out_dir / f"{path.stem}_{label}{path.suffix}"
         cv2.imwrite(str(dest), augmented)
@@ -569,8 +586,36 @@ def materialize_detection_variant(
 ) -> Path:
     """Use this function to materialize one annotation-aware YOLO variant per source image.
 
-    A label rounded at the image edge is clipped to the image. A box without a size
-    or past the edge raises ``ValueError``.
+    Each image gets its own seed from ``seed`` and its path, so adding an image
+    does not change the others. Pass ``operations`` and ``seed`` from the Hydra
+    augmentation config, which is their record.
+
+    Parameters
+    ----------
+    source_root : str or Path
+        Dataset with ``images/`` and one YOLO ``.txt`` file per image in
+        ``annotations/``.
+    destination_root : str or Path
+        Folder for the augmented Dataset.
+    operations : Sequence[Mapping[str, Any]]
+        Albumentations transforms, each with a ``name`` and its parameters.
+    seed : int
+        Seed of the whole run.
+
+    Returns
+    -------
+    Path
+        ``destination_root``.
+
+    Raises
+    ------
+    ValueError
+        If ``images/`` or ``annotations/`` is missing, or a box has no size or
+        passes the image edge.
+    FileNotFoundError
+        If an image cannot be read or has no annotation file.
+    OSError
+        If an augmented image cannot be written.
     """
     import cv2
 
@@ -588,11 +633,13 @@ def materialize_detection_variant(
     pipeline = A.Compose(
         [_instantiate_transform(operation) for operation in operations],
         bbox_params=A.BboxParams(
-            format="yolo", label_fields=["class_labels"], clip=True
+            format="yolo",
+            label_fields=["class_labels"],
+            clip=True,  # only rounding is left to clip after loading
         ),
     )
 
-    for index, image_path in enumerate(_image_paths(source_images)):
+    for image_path in _image_paths(source_images):
         annotation_path = source_annotations / f"{image_path.stem}.txt"
         if not annotation_path.is_file():
             raise FileNotFoundError(
@@ -601,13 +648,13 @@ def materialize_detection_variant(
         image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
         if image is None:
             raise FileNotFoundError(f"could not read image {image_path}")
-        annotation = BBoxAnnotation(annotation_path).load()
-        pipeline.set_random_seed(seed + index)
+        labels = BBoxAnnotation(annotation_path).load()
+        relative_image = image_path.relative_to(source_images)
+        pipeline.set_random_seed(_derive_image_seed(seed, relative_image))
         augmented = pipeline(
-            image=image, bboxes=annotation.boxes, class_labels=annotation.class_ids
+            image=image, bboxes=labels.boxes, class_labels=labels.class_ids
         )
 
-        relative_image = image_path.relative_to(source_images)
         destination_image = output_images / relative_image
         destination_image.parent.mkdir(parents=True, exist_ok=True)
         if not cv2.imwrite(str(destination_image), augmented["image"]):

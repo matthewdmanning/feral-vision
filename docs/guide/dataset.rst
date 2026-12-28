@@ -189,8 +189,13 @@ The implemented producers have different contracts:
   is not a Dataset-producing stage. The older image-only ``run_augment_stage``
   does not preserve detection annotations and is not the registration workflow.
 * ``materialize_detection_variant`` co-transforms YOLO boxes and images using
-  the configured operations and ``seed + image_index``. Its producer must retain
-  the source Artifact link, operations, seed, and ordering as lineage.
+  the operations and ``seed`` of the Hydra augmentation config. Each image's
+  random seed comes from ``seed`` and the image's path, so adding an image does
+  not change the others. Its producer must retain the source Artifact link,
+  operations, and seed as lineage.
+
+Images and labels change only through operations in the Hydra config. Do not edit
+them by hand.
 
 COCO acquisition requires either a compatible native reader or conversion for
 the legacy per-image annotation reader. Registering raw COCO with DVC is valid;
