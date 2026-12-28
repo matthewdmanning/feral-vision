@@ -130,7 +130,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/26/yolo26-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -171,7 +171,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/26/yolo26-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -212,7 +212,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/26/yolo26-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -253,7 +253,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/26/yolo26-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -294,7 +294,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/26/yolo26-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -335,7 +335,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/11/yolo11-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -376,7 +376,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/11/yolo11-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -417,7 +417,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/11/yolo11-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -458,7 +458,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/11/yolo11-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
@@ -499,7 +499,7 @@
       "task": "pose",
       "nc": 80,
       "names": null,
-      "architecture_file": "/home/user/feral-vision/.venv/lib/python3.12/site-packages/ultralytics/cfg/models/11/yolo11-pose.yaml",
+      "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
