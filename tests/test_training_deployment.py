@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import runpy
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -270,3 +271,25 @@ def test_preflight_takes_the_recipe_from_the_hydra_runs_folder(
         with pytest.raises(SystemExit):
             parse_args()
         assert "--config-name" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+def test_preflight_requires_every_recipe_to_declare_image_channels(
+    tree: Path, tmp_path: Path
+) -> None:
+    """Shipped recipes pass; a model config without a channel count is blocked."""
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    check = namespace["_recipe_checks"]
+
+    for recipe in (tree / "conf" / "runs").glob("*.yaml"):
+        reporter = namespace["Reporter"]()
+        check(tree, recipe.stem, reporter)
+        assert [result.status for result in reporter.results] == ["PASS"]
+
+    shutil.copytree(tree / "conf", tmp_path / "conf")
+    model = tmp_path / "conf" / "model" / "yolo11n_binary.yaml"
+    model.write_text(model.read_text().replace("details:\n  in_channels: 3\n", ""))
+    reporter = namespace["Reporter"]()
+    with pytest.raises(namespace["PreflightFailure"], match="in_channels is not set"):
+        check(tmp_path, "detection", reporter)
+    assert [result.status for result in reporter.results] == ["FAIL"]

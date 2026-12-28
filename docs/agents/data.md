@@ -28,6 +28,23 @@ COCO JSON; neither requires project Annotation objects or a format conversion.
 The COCO output from `feral-vision/scripts/fetch.py` is incompatible with the legacy reader;
 select a compatible native reader when consuming that format.
 
+## Image channels
+
+**Requirement:** every image in a training batch has the channel count that the
+model config declares in `model.details.in_channels`: 1 for gray, 3 for RGB.
+One Dataset can hold gray and color files; what counts is the decoded image.
+
+| Part | What it does |
+| --- | --- |
+| `conf/model/*.yaml` | Declares `details.in_channels`. Every model config must. |
+| Built-in loader | Converts every image to that count. Accepts only 1 or 3. |
+| Configured `train.dataloader` | Must deliver that count itself. |
+| Preflight | Blocks a recipe that declares no count, or one its loader cannot read. |
+
+`config.requirements.required_image_channels` holds the rule for the loader and
+both preflight scripts. Preflight does not open image files, so it cannot check
+the output of a configured `train.dataloader`.
+
 ## Runtime packaging for training and inference
 
 Dataset readers and transforms establish the native sample contract. For COCO

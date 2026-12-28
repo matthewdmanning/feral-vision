@@ -8,4 +8,7 @@ architecture:
   id: net
   location: sightkit_learn.models.default.Net
 
+details:
+  in_channels: 3
+
 weights: null

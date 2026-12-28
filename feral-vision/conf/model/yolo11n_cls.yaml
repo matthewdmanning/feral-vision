@@ -11,4 +11,7 @@ architecture:
   output_size:
     classes: ${train.num_classes}
 
+details:
+  in_channels: 3
+
 weights: null

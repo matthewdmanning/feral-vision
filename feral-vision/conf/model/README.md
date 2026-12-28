@@ -3,7 +3,14 @@
 ## Purpose
 
 Model configuration selects a reproducible model definition: architecture
-source, identifier, location, and optional starting weights.
+source, identifier, location, input channels, and optional starting weights.
+
+## Input channels
+
+Every model config must set `details.in_channels`: 1 for gray images or 3 for
+RGB. It is the channel count that every training image must have. Training and
+preflight stop when it is missing. See
+[Image channels](../../../docs/agents/data.md#image-channels).
 
 ## Weights
 
@@ -14,7 +21,7 @@ provides no weights, the model initializes random weights.
 ## Ownership
 
 Model source adapters own source-specific behavior and inspected output
-metadata; YAML must not duplicate that metadata. The model-acquisition boundary
+metadata. Except for `details.in_channels`, do not copy that metadata by hand. The model-acquisition boundary
 is defined in [the program flow](../../../docs/agents/program-flow.md).
 
 During prep, the model-inspector MCP gathers provider information and saves

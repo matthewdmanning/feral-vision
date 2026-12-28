@@ -28,7 +28,10 @@ import google.auth
 from dotenv import dotenv_values
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
+from hydra import compose, initialize_config_dir
 
+from sightkit_learn.config.requirements import required_image_channels
+from sightkit_learn.config.store import register_configs
 from sightkit_learn.data.stage_dataset_artifact import check_payload, manifest_files
 from sightkit_learn.google_cloud import (
     CLOUD_PLATFORM,
@@ -307,6 +310,32 @@ def _repository_checks(repository_root: Path, reporter: Reporter) -> None:
         "dataset-artifact.json" in runtime,
         "dataset-artifact.json must be staged and verified before training",
     )
+
+
+def _recipe_checks(repository_root: Path, recipe: str, reporter: Reporter) -> None:
+    """Block a recipe that does not declare the channel count of its images.
+
+    Parameters
+    ----------
+    repository_root : Path
+        Production folder that holds ``conf/``.
+    recipe : str
+        Run Recipe name: its file name in ``conf/runs/`` without ``.yaml``.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+    """
+    register_configs()
+    with initialize_config_dir(
+        version_base=None, config_dir=str(repository_root / "conf")
+    ):
+        cfg = compose(config_name=f"runs/{recipe}")
+    try:
+        channels = required_image_channels(cfg)
+    except ValueError as exc:
+        passed, detail = False, str(exc)
+    else:
+        passed, detail = True, f"every training image must have {channels} channel(s)"
+    reporter.assertion("RECIPE_CHECKS", "image_channels_declared", passed, detail)
 
 
 def _root_resources(module: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1040,6 +1069,7 @@ def main() -> int:
         )
 
         _repository_checks(repository_root, reporter)
+        _recipe_checks(repository_root, args.config_name, reporter)
 
         terraform_dir = args.terraform_dir.resolve()
         reporter.assertion(

@@ -25,8 +25,10 @@ construction is reproducible. `location_type` says how to read it:
 `import_path` (default; a dotted Python path such as `ultralytics.YOLO`), `url`
 (a Hugging Face model page) or `hub_entrypoint` (a Torch Hub `hubconf.py`
 function such as `resnet18`). The config contract test checks each location
-against its type. An optional `details` block (`ArchitectureDetails`) records
-architecture facts from the model inspector; training does not read it.
+against its type. The `details` block (`ArchitectureDetails`) records
+architecture facts from the model inspector. Every model config must set
+`details.in_channels`, the channel count of its training images; see
+[Image channels](data.md#image-channels). Training reads no other field in it.
 
 `model.architecture.output_size` sets the training head size as a map of named
 sizes, for example `{classes: 2}` or `{classes: 1, keypoints: 12}`. Empty keeps

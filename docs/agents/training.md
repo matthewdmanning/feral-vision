@@ -215,9 +215,9 @@ The built-in loader applies `data.fit` at `data.image_size` with
   `BoxCropDataset` gives one `(crop, class_id)` sample per box instead, with
   float pixels from 0 to 1. A window that cannot be square inside the image is stretched.
 
-The loader reads gray images when `model.details.in_channels` is 1 and RGB when
-it is 3. Otherwise each image keeps its own channels, and images with different
-channel counts cannot form one batch. Inference does not apply `data.fit`: its
+The loader converts every image to gray when `model.details.in_channels` is 1 and
+to RGB when it is 3. It raises `ValueError` for a missing or other value; see
+[Image channels](data.md#image-channels). Inference does not apply `data.fit`: its
 configured transforms must use the same fit as training.
 
 ## Training execution contracts

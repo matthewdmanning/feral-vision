@@ -86,7 +86,11 @@ class WeightsConfig:
 
 @dataclass
 class ArchitectureDetails:
-    """Architecture facts recorded by the model inspector. Training does not read them.
+    """Architecture facts recorded by the model inspector or by hand.
+
+    ``in_channels`` is required for training: see
+    :func:`~sightkit_learn.config.requirements.required_image_channels`. Training
+    does not read the other facts.
 
     ``output_size`` holds the pretrained model's output sizes by name, such as
     ``classes`` and ``keypoints``, or ``out_features`` (the last layer's size)

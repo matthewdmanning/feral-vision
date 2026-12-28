@@ -263,7 +263,8 @@ right before the pull.
 ## Deployment and runtime checkpoints
 
 Run [`feral-vision/terraform/preflight/preflight.py`](../../feral-vision/terraform/preflight/preflight.py)
-before every GPU apply. It validates the canonical repository path, Terraform,
+before every GPU apply. It validates the canonical repository path, the
+recipe's [image channels](data.md#image-channels), Terraform,
 the saved plan, GCP prerequisites, Dataset Artifact manifest/hash, quotas, and
 run-artifact writeability. A passing run emits `deployment-manifest.json` with
 the SHA-256 of the exact saved plan.

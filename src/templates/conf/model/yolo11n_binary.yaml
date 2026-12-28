@@ -10,4 +10,7 @@ architecture:
   output_size:
     classes: 2
 
+details:
+  in_channels: 3
+
 weights: null

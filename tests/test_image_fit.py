@@ -13,11 +13,13 @@ from hydra import compose, initialize_config_dir
 from hydra.core.global_hydra import GlobalHydra
 from hydra.errors import ConfigCompositionException
 from omegaconf import OmegaConf
+from PIL import Image
 from torchvision import tv_tensors
 from torchvision.io import ImageReadMode
 from torchvision.transforms.v2 import functional as F
 from ultralytics.data.augment import LetterBox
 
+from sightkit_learn.config.requirements import required_image_channels
 from sightkit_learn.config.schema import (
     ArchitectureDetails,
     DataConfig,
@@ -367,6 +369,21 @@ def test_source_mode_sets_channels_and_survives_partition(yolo_root, mode, chann
         assert {view.load(i)[0].shape[0] for i in range(len(view))} == {channels}
 
 
+@pytest.mark.parametrize("suffix", ["png", "jpg", "webp", "gif"])
+@pytest.mark.parametrize(
+    ("mode", "channels"), [(ImageReadMode.GRAY, 1), (ImageReadMode.RGB, 3)]
+)
+def test_source_mode_applies_to_every_image_format(tmp_path, suffix, mode, channels):
+    (tmp_path / "images").mkdir()
+    (tmp_path / "annotations").mkdir()
+    Image.new("RGB", (8, 6), (200, 30, 90)).save(tmp_path / "images" / f"a.{suffix}")
+    (tmp_path / "annotations" / "a.txt").write_text("")
+
+    image, _ = DatasetSource(tmp_path, mode=mode).load(0)
+
+    assert image.shape == (channels, 6, 8)
+
+
 def test_source_loads_annotations_without_the_image(yolo_root):
     source = DatasetSource(yolo_root)
     (yolo_root / "images" / "a_wide_rgb.png").unlink()
@@ -411,14 +428,27 @@ def test_mixed_images_form_one_detection_batch(loader_config, fit, in_channels):
     assert ((batch.boxes >= 0) & (batch.boxes <= 1)).all()
 
 
-@pytest.mark.parametrize("details", [True, False])
-def test_unknown_channels_are_left_unchanged(loader_config, details):
-    cfg = loader_config(in_channels=None, details=details)
-    cfg.train.batch_size = 1
+@pytest.mark.parametrize(
+    ("in_channels", "details", "message"),
+    [
+        (None, False, "is not set"),
+        (None, True, "is not set"),
+        (0, True, "must be positive"),
+        (4, True, "reads only 1"),
+    ],
+)
+def test_loader_requires_a_channel_count_it_can_read(
+    loader_config, in_channels, details, message
+):
+    with pytest.raises(ValueError, match=message):
+        build_dataloader(loader_config(in_channels=in_channels, details=details))
 
-    channels = sorted(batch.images.shape[1] for batch in build_dataloader(cfg))
 
-    assert channels == [1, 3, 3, 4]
+def test_a_configured_loader_may_use_other_channel_counts(loader_config):
+    cfg = loader_config(in_channels=4)
+    cfg.train.dataloader = {"_target_": "torch.utils.data.DataLoader"}
+
+    assert required_image_channels(cfg) == 4
 
 
 def test_classification_crops_form_labeled_batches(loader_config):

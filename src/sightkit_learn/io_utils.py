@@ -7,6 +7,7 @@ from pathlib import Path
 
 import torch
 from torchvision.io import ImageReadMode, read_image
+from torchvision.transforms.v2 import functional as F
 
 from sightkit_learn.data.annotations import (
     Annotation,
@@ -81,7 +82,11 @@ def _read_image_tensor(
         Image tensor of shape ``(C, H, W)`` with the channel count of
         ``mode``, retaining the supported source bit depth, such as uint8 or uint16 PNG.
     """
-    return read_image(str(path), mode=mode)
+    image = read_image(str(path), mode=mode)
+    if mode is ImageReadMode.GRAY and image.shape[0] != 1:
+        # TorchVision ignores GRAY for WebP and GIF files.
+        image = F.rgb_to_grayscale(image[:3])
+    return image
 
 
 def _load_annotation(path: Path) -> Annotation:
