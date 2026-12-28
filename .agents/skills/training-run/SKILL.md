@@ -129,21 +129,17 @@ Only when both checks find nothing:
    tell the user what you found.
 2. `list_models` finds the provider's exact model ID.
 3. `inspect_model` returns `config`, `cv_task`, `metadata`, and `missing`.
-4. Complete the input requirements in `config.details`. The model's type, meaning
-   its library and task, decides which method states them; see
+4. Record in `config.details` the input requirements that the provider documents.
+   The model's type, meaning its library and task, decides where they are; see
    [Model inspector](../../../docs/guide/quickstart.rst#model-inspector).
-   - `missing` names every requirement that is still unknown. The record is then
-     incomplete, not failed: keep the facts that were found. For example, a size
-     of 640 without YOLO's `size_divisor` of 32 is incomplete.
-   - For each unknown requirement, or when the inspector does not match the
+   - When `missing` names a requirement, or the inspector does not match the
      library's own methods for this model, read the model's official docs before
      anything else. If they do not answer it, search the web for how to find the
      accepted input size of that model or library. Put the source's link in
      `details.read_from`.
+   - Record and report only requirements that a source documents.
    - **Never find a requirement by trying values.** A model can accept a wrong
      size without an error.
-   - When no source states it, leave it out, continue, and tell the
-     user which one is unknown. Only `in_channels` is required to train.
 5. Set `config.architecture.output_size` to the Dataset's sizes, such as
    `{classes: 2}`. See [Configuration](../../../docs/agents/configuration.md)
    for the names that each source accepts.

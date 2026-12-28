@@ -271,36 +271,24 @@ def _local_details(config: dict) -> dict:
     return {**details, "read_from": ["meta build"]}
 
 
-# Where each kind of model states its input requirements.
-_REQUIREMENT_DOCS = {
-    "torch_hub": "the PyTorch or TorchVision docs of the model's builder and weights",
-    "hf_hub": "the model card and the Transformers or timm docs of its model type",
-    "ultralytics": "the Ultralytics docs of the model and its imgsz setting",
-    "local": "the docstring and code of the class",
+# Input requirements that a provider documents for all of its models, with the docs.
+# The adapters read the other providers' statements for each model, so nothing
+# else is known to be required.
+_DOCUMENTED_REQUIREMENTS = {
+    "ultralytics": (
+        ("input_size", "size_divisor"),
+        "https://docs.ultralytics.com/usage/cfg/ (imgsz and stride)",
+    ),
 }
 
 
-def _incomplete_requirements(source: str, details: dict) -> list[str]:
-    """Use this function to name every unknown input requirement and the docs that state it for this kind of model.
-
-    A record that lacks a requirement, such as YOLO's multiple of 32, is
-    incomplete. That is not an error, and the facts that were found stay valid.
-    """
-    requirements = (
-        "in_channels",
-        "input_size",
-        "min_input_size",
-        "size_divisor",
-        "fixed_input_size",
-    )
-    unknown = [name for name in requirements if details.get(name) is None]
-    if not unknown:
-        return []
-    docs = _REQUIREMENT_DOCS.get(source, "the model's official docs")
+def _missing_requirements(source: str, details: dict) -> list[str]:
+    """Use this function to name the requirements that the provider documents but inspection did not find."""
+    documented, docs = _DOCUMENTED_REQUIREMENTS.get(source, ((), ""))
     return [
-        f"details is incomplete, not an error. Unknown: {', '.join(unknown)}. Read "
-        f"{docs} before anything else, then search the web for how to find them. "
-        "Never find a value by trying"
+        f"details.{name}: documented by the provider but not found; read {docs}"
+        for name in documented
+        if details.get(name) is None
     ]
 
 
@@ -559,10 +547,9 @@ def inspect_model(
     str
         JSON containing ``config``, ``cv_task``, ``metadata`` and ``missing``.
         An empty outputs list is unknown, not an assertion of task support.
-        ``missing`` names every input requirement that is still unknown, such as
-        ``size_divisor``. The record is then incomplete, which is not an error.
-        Read the docs that it names before anything else. Never find a value by
-        trying.
+        ``missing`` names an input requirement only when the provider documents it
+        and inspection did not find it. Read the docs that it names. Never find a
+        value by trying.
     """
     adapter = _resolve_adapter(source)
     cfg = _build_cfg(
@@ -595,7 +582,7 @@ def inspect_model(
         config["details"] = details
     else:
         missing.append(f"details: {source} gave no architecture facts for this model")
-    missing.extend(_incomplete_requirements(source, details or {}))
+    missing.extend(_missing_requirements(source, details or {}))
     return json.dumps(
         {
             "config": config,
@@ -782,7 +769,6 @@ def get_model(
             missing.append(f"details: meta build failed: {details.pop('error')}")
         else:
             config["details"] = details
-        missing.extend(_incomplete_requirements("local", details))
         try:
             entry = model_definition(config, tasks, metadata)
         except (ValueError, TypeError) as exc:

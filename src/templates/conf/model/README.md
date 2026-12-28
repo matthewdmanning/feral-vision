@@ -14,10 +14,8 @@ preflight stop when it is missing. See
 
 ## Input size
 
-The other `details` fields are optional. When the model inspector does not give a
-fact, read the model's official docs before anything else, and add the doc's link
-to `read_from`. Never find a value by trying sizes. Leave a fact out when the docs
-do not state it: the record is then incomplete, which is not an error.
+The other `details` fields are optional. Record only what the provider documents,
+and add the doc's link to `read_from`. Never find a value by trying sizes.
 
 | Field | Meaning |
 | --- | --- |

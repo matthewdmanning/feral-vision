@@ -111,21 +111,20 @@ data, typically under 0.1 s and a few MB. The facts go in ``config.details``
 (``in_channels``; ``output_size``, a map such as ``classes`` and
 ``keypoints``, or ``out_features`` when no known head matched; ``input_size``,
 ``min_input_size``, ``size_divisor``, ``fixed_input_size`` and
-``num_params``), with ``read_from`` naming their sources. A fact that is missing
-or null is unknown. ``output_size`` uses the same names as the training head size
+``num_params``), with ``read_from`` naming their sources. A fact
+that no source states is left out. ``output_size`` uses the same names as the training head size
 in ``model.architecture.output_size``.
 
 ``fixed_input_size`` tells whether the model accepts only ``input_size``. It is
 ``false`` for TorchVision detection models, which are documented to take any size.
-timm states it too. For other models, set it by hand from the model's docs.
+timm states it too. For other models, set it only when the model's docs state it.
 Each side of an image must be a multiple of ``size_divisor``.
 
-Inspection reports only what a source states. ``missing`` names every input
-requirement that is still unknown, such as the multiple of 32 that YOLO needs, and
-the docs for that type of model. The record is then incomplete, which is not an
-error: the facts that were found stay valid. Read those docs before anything else,
-and add the doc's link to ``read_from``. Never find a value by trying: a model can
-accept a wrong size without an error.
+Inspection reports only what a source states. ``missing`` names an input
+requirement only when the provider documents it and inspection did not find it,
+such as the size multiple of a YOLO model. Read the docs that it names, and add
+their link to ``read_from``. Never find a value by trying: a model can accept a
+wrong size without an error.
 
 PyTorch has no method that reports the input size of a model. Each provider states
 it in its own way, so find the provider first:

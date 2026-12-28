@@ -90,7 +90,7 @@ class ArchitectureDetails:
 
     ``in_channels`` is required for training: see
     :func:`~sightkit_learn.config.requirements.required_image_channels`. The other
-    facts are optional, and ``None`` always means unknown, never "no limit".
+    facts are optional, and are set only from what the provider documents.
     :func:`~sightkit_learn.models.architecture.check_image_size` compares an image
     size with the size facts.
 

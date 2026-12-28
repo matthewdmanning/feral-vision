@@ -18,6 +18,7 @@ from mcp.client.stdio import stdio_client
 from mcp import ClientSession, StdioServerParameters
 from sightkit_learn.models.ModelProperties import ModelProperties
 from sightkit_learn.models.sources.HFAdapter import HFAdapter
+from sightkit_learn.models.sources.UltralyticsAdapter import UltralyticsAdapter
 from sightkit_learn.tasks import CVTask
 
 # ---------------------------------------------------------------------------
@@ -172,14 +173,7 @@ server["mcp"].run()
             inspected = await session.call_tool("inspect_model", arguments)
             assert not inspected.is_error, inspected.content
             entry = json.loads(inspected.content[0].text)
-            [incomplete] = entry.pop("missing")
-            unknown = {
-                "hf_hub": "in_channels, input_size, min_input_size, size_divisor, "
-                "fixed_input_size",
-                "torch_hub": "size_divisor, fixed_input_size",
-                "ultralytics": "min_input_size, fixed_input_size",
-            }[source]
-            assert f"Unknown: {unknown}." in incomplete
+            assert entry.pop("missing") == []
             assert entry["cv_task"] == [expected_task]
             assert entry["metadata"]
             assert entry["config"]["weights"] is None
@@ -332,8 +326,7 @@ server["mcp"].run()
             "kwargs": {},
         }
         assert local_entry["cv_task"] == ["detection"]
-        [incomplete] = local_entry["missing"]
-        assert "Read the docstring and code of the class" in incomplete
+        assert local_entry["missing"] == []
         assert local_entry["config"]["details"]["output_size"] == {"out_features": 4}
         assert local_entry["config"]["details"]["read_from"] == ["meta build"]
         assert local_entry["metadata"]["file"] == "src/tinymodels/tiny.py"
@@ -407,38 +400,37 @@ def test_model_inspector_gathers_and_saves_all_providers_offline(
     asyncio.run(asyncio.wait_for(_exercise_prep(tmp_path), timeout=60))
 
 
-_REQUIREMENTS = {
-    "in_channels": 3,
-    "input_size": [640, 640],
-    "min_input_size": [32, 32],
-    "size_divisor": 32,
-    "fixed_input_size": False,
-}
-
-
-@pytest.mark.parametrize("unknown", list(_REQUIREMENTS))
-def test_inspection_reports_unknown_requirements_as_incomplete(unknown, monkeypatch):
-    """Verify an unknown size or channel count points to the docs of the model's type and does not fail."""
+@pytest.mark.parametrize(
+    ("adapter_class", "source", "expected"),
+    [
+        (UltralyticsAdapter, "ultralytics", ["details.size_divisor"]),
+        (HFAdapter, "hf_hub", []),
+    ],
+)
+def test_inspection_names_only_requirements_that_the_provider_documents(
+    adapter_class, source, expected, monkeypatch
+):
+    """Verify a documented size multiple is named, and an undocumented one is not mentioned."""
     path = Path(__file__).parents[1] / "mcp/server/main.py"
     spec = importlib.util.spec_from_file_location("model_inspector_server", path)
     server = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(server)
-    details = {**_REQUIREMENTS, unknown: None}
+    details = {"in_channels": 3, "input_size": [640, 640]}
     inspected = (
-        ModelProperties(cv_task=[CVTask.CLASSIFICATION]),
+        ModelProperties(cv_task=[CVTask.DETECTION]),
         {"details": details},
     )
     monkeypatch.setattr(
-        HFAdapter, "inspect", create_autospec(HFAdapter.inspect, return_value=inspected)
+        adapter_class,
+        "inspect",
+        create_autospec(adapter_class.inspect, return_value=inspected),
     )
-    monkeypatch.setattr(server, "_resolve_adapter", lambda source: HFAdapter())
+    monkeypatch.setattr(server, "_resolve_adapter", lambda source: adapter_class())
 
-    result = json.loads(server.inspect_model("hf_hub", "test/model"))
+    result = json.loads(server.inspect_model(source, "yolo11n.pt"))
 
-    assert result["config"]["details"] == details  # what was found is kept
-    [incomplete] = result["missing"]
-    assert f"incomplete, not an error. Unknown: {unknown}." in incomplete
-    assert "Read the model card" in incomplete
+    assert result["config"]["details"] == details
+    assert [item.split(":")[0] for item in result["missing"]] == expected
 
 
 def test_offline_registry_preserves_saved_data_when_replacement_fails(
