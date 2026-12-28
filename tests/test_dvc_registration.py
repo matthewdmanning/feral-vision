@@ -47,6 +47,7 @@ def dvc_repo(tmp_path: Path) -> Path:
 
 
 @linux_only
+@pytest.mark.as_needed
 def test_register_restores_selected_dataset_without_tracking_other_data(
     dvc_repo: Path,
 ) -> None:

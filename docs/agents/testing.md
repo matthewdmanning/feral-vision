@@ -9,6 +9,14 @@ Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
 registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
 alone they fail with `No such file or directory: 'dvc'`.
 
+Mark a test `as_needed` when it takes several seconds. Pull-request checks skip
+these tests; the manual Dev and Prod workflows run them. Before publishing a
+change to the code they cover, run them locally:
+
+```bash
+uv run --frozen pytest -q -m as_needed
+```
+
 ## Terraform test boundary
 
 Terraform test files exist solely in [`feral-vision/terraform/tests/`](../../feral-vision/terraform/tests/).

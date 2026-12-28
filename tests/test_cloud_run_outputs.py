@@ -288,6 +288,7 @@ run_outputs.train = training
 
 
 @linux_only
+@pytest.mark.as_needed
 @pytest.mark.parametrize("absolute_outputs", [False, True])
 def test_real_hydra_training_and_mlflow_outputs_restore_after_workspace_loss(
     tmp_path, monkeypatch, cloud, absolute_outputs
