@@ -151,8 +151,11 @@ class UltralyticsAdapter(SourceAdapter):
 
         ``output_size.classes`` sets the class count; ``output_size.keypoints``
         sets a pose model's keypoint count, keeping its values per keypoint.
+        The returned model's ``args`` hold the complete Ultralytics settings that
+        its native criterion reads.
         """
         from ultralytics import YOLO
+        from ultralytics.cfg import get_cfg
 
         from sightkit_learn.models.output_size import (
             CLASSES,
@@ -171,6 +174,8 @@ class UltralyticsAdapter(SourceAdapter):
                 f"is {loaded.task!r}"
             )
         loaded_model: Any = loaded.model
+        # Checkpoints keep only a few args; the criterion needs the loss gains too.
+        loaded_model.args = get_cfg(overrides=loaded_model.args)
         if not sizes:
             return loaded_model
         from ultralytics.nn.tasks import ClassificationModel
@@ -190,12 +195,14 @@ class UltralyticsAdapter(SourceAdapter):
                 loaded_model.yaml, nc=num_classes, verbose=False, **rebuild
             )
             model.load(loaded_model, verbose=False)
+            model.args = loaded_model.args
         else:
             model = loaded_model
         assert isinstance(model, nn.Module), f"expected nn.Module, got {type(model)}"
         return model
 
     def inspect(self, cfg: DictConfig) -> tuple[ModelProperties, dict]:
+        """Use this function to describe a model from its architecture YAML without loading it."""
         import inspect
         import ultralytics
         from ultralytics.utils import ROOT
