@@ -19,7 +19,8 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 1. Add `check_image_fit(cfg)` (contract 4). It raises when:
    - `check_image_size` fails;
    - the built-in loader is used and `in_channels` is known but not 1 or 3;
-   - `crop_to_box` is set, but a custom `train.dataloader` has no `FitImage`.
+   - `pad` or `crop_to_box` is set, but a custom `train.dataloader` has no `FitImage`;
+   - `pad` is set for a segmentation task.
 2. Call it first in `build_dataloader`.
 3. Add a report command that prints JSON:
 
@@ -39,16 +40,16 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 
 ## Guidance text for the skill
 
-| | `resize` | `crop_to_box` |
-| --- | --- | --- |
-| Model purpose | Find, count, or outline animals in a scene | Identify or describe one animal: identity, coat, ear tip |
-| Choose when | Position or background matters, images are already cropped, or there are no boxes | Fine detail matters, the animal is a small part of the image, and boxes are reliable |
-| At inference | Works on full images | Needs a detector to supply boxes first |
-| Main risk | Small animals lose detail | A detector sees little background, so false positives rise |
+| | `resize` | `pad` | `crop_to_box` |
+| --- | --- | --- | --- |
+| Model purpose | Classify a whole scene, or outline animals | Find or count animals in a scene | Identify or describe one animal: identity, coat, ear tip |
+| Choose when | Images are nearly square or already cropped, or the task is segmentation | The model is a detector, or image shapes vary | Fine detail matters, the animal is a small part of the image, and boxes are reliable |
+| At inference | Works on full images, stretched the same way | Works on full images; Ultralytics prediction already pads | Needs a detector to supply boxes first |
+| Main risk | Animals in long or tall images look distorted | Small animals lose detail, and the border holds no information | A detector sees little background, so false positives rise |
 
-- If animals fall under about 32 px after resizing, raise `image_size` first.
+- Both `resize` and `pad` shrink large images. If animals fall under about 32 px, raise `image_size` first.
 - For a detector, crop only when inference also runs on crops.
-- If still unsure, use `resize`.
+- If still unsure, use `pad` for detection and `resize` otherwise.
 
 ## Verification
 

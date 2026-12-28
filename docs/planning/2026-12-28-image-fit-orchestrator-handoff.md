@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | not started | now | none |
 | [B](2026-12-28-image-fit-slice-b.md) | not started | now | none |
-| [C](2026-12-28-image-fit-slice-c.md) | not started | the open question is settled | none |
+| [C](2026-12-28-image-fit-slice-c.md) | not started | now | none |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
 
 Update this table after each slice.
@@ -50,19 +50,10 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 
 ## Decisions already made
 
-- `resize` is the default.
+- `resize` is the default. Detection uses `pad`.
+- `pad` does not support segmentation masks.
 - Classification gets one crop per box. Other tasks get one window around all boxes.
 - Resizing happens while training loads images. No resized Dataset is saved.
-
-## Open question
-
-Should detection images be stretched or padded to a square?
-
-- This plan stretches them (`resize`). `ACTION_ITEMS.md` on `main` asks for padding.
-- Stretching is simpler, but changes the shape of animals in non-square images.
-- Padding keeps the shape, as Ultralytics does. It adds a `pad` value to `ImageFit` in contract 3, plus a row in slice D's guidance table.
-
-The user decides. Update contract 3 and slices C and D if the answer is padding.
 
 ## Ask the user before
 

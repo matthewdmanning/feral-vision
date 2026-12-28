@@ -2,13 +2,13 @@
 
 ## Overview
 
-**Goal.** Detect what a model needs and what a Dataset holds. Then resize, or crop to boxes, during training. The `training-run` agent picks which one.
+**Goal.** Detect what a model needs and what a Dataset holds. Then resize, pad, or crop to boxes, during training. The `training-run` agent picks which one.
 
 | Slice | Delivers | Needs |
 | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | Model size and channel needs | nothing |
 | [B](2026-12-28-image-fit-slice-b.md) | Dataset size, channel, and box facts | nothing |
-| [C](2026-12-28-image-fit-slice-c.md) | Resize and crop in the training loader | nothing |
+| [C](2026-12-28-image-fit-slice-c.md) | Resize, pad, and crop in the training loader | nothing |
 | [D](2026-12-28-image-fit-slice-d.md) | Fit check, report command, agent guidance | A, B, C merged |
 
 - A, B, and C can be built in any order or in parallel.
@@ -18,8 +18,7 @@
 
 **Not in any slice**
 
-- Letterbox padding, unless the [open question](2026-12-28-image-fit-orchestrator-handoff.md#open-question) adds it to slice C.
-- Pixel normalization, non-square sizes, and saving resized Datasets.
+- Pixel normalization, non-square sizes, padding for segmentation masks, and saving resized Datasets.
 
 **Rules for every slice**
 
@@ -27,6 +26,7 @@
 - Tests use small 2D images and download nothing.
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
 - Finish with the full pytest suite in parallel parts and `ruff format --check`.
+- Mark a test `as_needed` when it takes several seconds, as [testing][testing] says.
 - Add no new `ruff check` errors. `main` already had 148 at `041f61d`.
 
 ## Contracts between slices
@@ -75,7 +75,7 @@ def summarize_images(records: Sequence[ImageRecord]) -> dict[str, Any]: ...
 
 ```python
 # sightkit_learn/config/schema.py, DataConfig
-fit: ImageFit = ImageFit.resize      # str enum: "resize" | "crop_to_box"
+fit: ImageFit = ImageFit.resize      # str enum: "resize" | "pad" | "crop_to_box"
 crop_margin: float = 0.1             # border on each side, as a fraction of box size
 
 # sightkit_learn/data/transforms.py
@@ -84,6 +84,10 @@ class FitImage(v2.Transform):
     def __init__(self, size: int, fit: str = "resize", margin: float = 0.1): ...
 ```
 
+- `resize` stretches the whole image to a square.
+- `pad` scales the whole image until its long side fits, then centers it on a gray square. Animal shapes stay true.
+- `pad` moves images and boxes only. It raises `ValueError` for masks, because a filled mask pixel would count as a class.
+- The schema default is `resize`. The detection recipe sets `pad`.
 - `boxes` is a non-empty `(N, 4)` array or tensor in pixel XYXY, as in contract 2.
 - `image_size` is `(height, width)`. The result is `(top, left, height, width)`.
 - The window holds every box in full and stays inside the image.
@@ -106,7 +110,7 @@ def check_image_fit(cfg: Any) -> None: ...
 | `config/schema.py` | `ArchitectureDetails` | `DataConfig` | none |
 | `training/trainer.py` | none | built-in loader branch | one call at the top |
 | `docs/agents/configuration.md` | `details` paragraph | new `data.fit` paragraph | link to the report |
-| `docs/guide/training.rst` | none | resize and crop section | report command |
+| `docs/guide/training.rst` | none | resize, pad, and crop section | report command |
 
 B shares no file with another slice except one line in `docs/api/data.rst`.
 
