@@ -215,7 +215,12 @@ the `official v2 example <https://docs.pytorch.org/vision/stable/auto_examples/t
 Existing ``AnnotationDataset`` and ``StreamingAnnotationDataset`` remain
 supported for stem-matched payloads. They yield CHW image tensors with decoded channel count/bit depth and loaded
 Annotation objects; their optional ``target_transform`` can select a tensor
-representation. These custom datasets are compatibility options, not a
+representation. Their optional ``transforms`` changes the image and annotations
+together; wrap a TorchVision v2 transform in ``data.transforms.AnnotationTransform``.
+``BoxCropDataset`` yields one crop and class index per box. Pass an
+``ImageReadMode`` as ``DatasetSource(mode=...)`` to read every image as gray or RGB.
+To select an image size and fit for training, see :ref:`image-fit`.
+These custom datasets are compatibility options, not a
 required representation for training or inference.
 
 Custom sources may yield arbitrary annotation structures from human annotation,

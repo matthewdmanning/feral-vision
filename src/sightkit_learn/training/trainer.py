@@ -403,6 +403,9 @@ def build_task_adapter(cfg: Any) -> Any | None:
 def build_dataloader(cfg: Any):
     """Instantiate a prepared DataLoader through Hydra, retaining the legacy source fallback.
 
+    The fallback applies ``data.fit`` at ``data.image_size``. A configured
+    ``train.dataloader`` owns its transforms, so it ignores both settings.
+
     Parameters
     ----------
     cfg : Any
@@ -443,10 +446,30 @@ def build_dataloader(cfg: Any):
     if specification is not None:
         return instantiate_dataloader(specification, collate_fn=collate_fn)
 
-    from sightkit_learn.data.dataset import AnnotationDataset
+    from torchvision.io import ImageReadMode
+
+    from sightkit_learn.config.schema import ImageFit
+    from sightkit_learn.data.dataset import AnnotationDataset, BoxCropDataset
+    from sightkit_learn.data.transforms import AnnotationTransform, FitImage
     from sightkit_learn.io_utils import DatasetSource
 
-    dataset = AnnotationDataset(DatasetSource(to_absolute_path(cfg.data.root)))
+    details = getattr(cfg.model, "details", None)
+    read_modes: dict[Any, ImageReadMode] = {1: ImageReadMode.GRAY, 3: ImageReadMode.RGB}
+    source = DatasetSource(
+        to_absolute_path(cfg.data.root),
+        mode=read_modes.get(
+            getattr(details, "in_channels", None), ImageReadMode.UNCHANGED
+        ),
+    )
+    fit = FitImage(cfg.data.image_size, cfg.data.fit, cfg.data.crop_margin)
+    dataset: AnnotationDataset | BoxCropDataset
+    if (
+        fit.fit is ImageFit.crop_to_box
+        and TRAINING_TASKS[cfg.train.task] == "classification"
+    ):
+        dataset = BoxCropDataset(source, fit)
+    else:
+        dataset = AnnotationDataset(source, transforms=AnnotationTransform(fit))
     return DataLoader(
         dataset,
         batch_size=cfg.train.batch_size,

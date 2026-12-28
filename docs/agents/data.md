@@ -52,7 +52,14 @@ of the existing stem-matched payload. Their default output is a CHW image tensor
 plus loaded Annotation objects. TorchVision decoding preserves channel count
 and supported source bit depth, including grayscale/RGBA and uint16 PNG; RGB
 conversion, scaling, and normalization require the selected processor. `target_transform` selects an existing
-conversion when a consumer needs tensors. These are the retained project
+conversion when a consumer needs tensors. Their optional joint `transforms`
+receives the image and annotations together; `data.transforms.AnnotationTransform`
+adapts a TorchVision v2 transform to it and keeps boxes in normalized YOLO form.
+`BoxCropDataset` yields one `(crop, class_id)` per box for classification.
+`DatasetSource(mode=...)` takes a TorchVision `ImageReadMode` to read every image
+as gray or RGB, and `load_annotations` skips the image. The training loader uses
+these to apply `data.fit`; see [Built-in loader](training.md#built-in-loader).
+These are the retained project
 dataset implementations; native library datasets remain selectable through Hydra.
 
 Labeled inference uses `Predictor.predict_dataset`: it yields native

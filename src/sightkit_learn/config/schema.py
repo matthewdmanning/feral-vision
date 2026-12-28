@@ -21,11 +21,27 @@ from sightkit_learn.constants import DOWNLOAD_TIMEOUT_SECONDS
 
 
 # --- Data -------------------------------------------------------------------
+class ImageFit(str, Enum):
+    """How the built-in training loader makes every image one square size.
+
+    Member names equal their values because OmegaConf reads enums by name.
+    """
+
+    resize = "resize"  # stretch the whole image to the square
+    pad = "pad"  # keep the shape and fill the rest of the square with gray
+    crop_to_box = "crop_to_box"  # cut out the boxes, then resize the cut
+
+
 @dataclass
 class DataConfig:
+    """Dataset location, image size and fit, and split settings."""
+
     source: str = "local"
     root: str = "data"
     image_size: int = 256
+    fit: ImageFit = ImageFit.resize
+    # crop_to_box only: border on each side, as a fraction of the box size.
+    crop_margin: float = 0.1
     val_split: float = 0.2
     # Per-class morphological similarity to the target species (cat=1.0 anchor).
     # Length must match num_classes in the dataset. Empty list = uniform weights.
@@ -123,6 +139,8 @@ class SchedulerConfig:
 # --- Optim variants ---------------------------------------------------------
 @dataclass
 class AdamWConfig(OptimConfig):
+    """Settings for ``torch.optim.AdamW``."""
+
     _target_: str = "torch.optim.AdamW"
     lr: float = 1e-3
     betas: list[float] = field(default_factory=lambda: [0.9, 0.999])
@@ -133,6 +151,8 @@ class AdamWConfig(OptimConfig):
 
 @dataclass
 class AdamConfig(OptimConfig):
+    """Settings for ``torch.optim.Adam``."""
+
     _target_: str = "torch.optim.Adam"
     lr: float = 1e-3
     betas: list[float] = field(default_factory=lambda: [0.9, 0.999])
@@ -143,6 +163,8 @@ class AdamConfig(OptimConfig):
 
 @dataclass
 class SGDConfig(OptimConfig):
+    """Settings for ``torch.optim.SGD``."""
+
     _target_: str = "torch.optim.SGD"
     lr: float = 1e-2
     momentum: float = 0.9
@@ -153,6 +175,8 @@ class SGDConfig(OptimConfig):
 
 @dataclass
 class RMSpropConfig(OptimConfig):
+    """Settings for ``torch.optim.RMSprop``."""
+
     _target_: str = "torch.optim.RMSprop"
     lr: float = 1e-2
     alpha: float = 0.99
@@ -164,6 +188,8 @@ class RMSpropConfig(OptimConfig):
 
 @dataclass
 class RAdamConfig(OptimConfig):
+    """Settings for ``torch.optim.RAdam``."""
+
     _target_: str = "torch.optim.RAdam"
     lr: float = 1e-3
     betas: list[float] = field(default_factory=lambda: [0.9, 0.999])
@@ -174,6 +200,8 @@ class RAdamConfig(OptimConfig):
 # --- Scheduler variants -----------------------------------------------------
 @dataclass
 class CosineAnnealingConfig(SchedulerConfig):
+    """Settings for ``CosineAnnealingLR``."""
+
     _target_: str = "torch.optim.lr_scheduler.CosineAnnealingLR"
     T_max: int = 50
     eta_min: float = 0.0
@@ -182,6 +210,8 @@ class CosineAnnealingConfig(SchedulerConfig):
 
 @dataclass
 class LinearLRConfig(SchedulerConfig):
+    """Settings for ``LinearLR``."""
+
     _target_: str = "torch.optim.lr_scheduler.LinearLR"
     start_factor: float = 0.3333333333333333
     end_factor: float = 1.0
@@ -191,6 +221,8 @@ class LinearLRConfig(SchedulerConfig):
 
 @dataclass
 class StepLRConfig(SchedulerConfig):
+    """Settings for ``StepLR``."""
+
     _target_: str = "torch.optim.lr_scheduler.StepLR"
     step_size: int = 10
     gamma: float = 0.1
@@ -199,6 +231,8 @@ class StepLRConfig(SchedulerConfig):
 
 @dataclass
 class ReduceLROnPlateauConfig(SchedulerConfig):
+    """Settings for ``ReduceLROnPlateau``."""
+
     _target_: str = "torch.optim.lr_scheduler.ReduceLROnPlateau"
     mode: str = "min"
     factor: float = 0.1
@@ -212,6 +246,8 @@ class ReduceLROnPlateauConfig(SchedulerConfig):
 
 @dataclass
 class CosineWarmRestartsConfig(SchedulerConfig):
+    """Settings for ``CosineAnnealingWarmRestarts``."""
+
     _target_: str = "torch.optim.lr_scheduler.CosineAnnealingWarmRestarts"
     T_0: int = 10
     T_mult: int = 1
@@ -222,6 +258,8 @@ class CosineWarmRestartsConfig(SchedulerConfig):
 # --- Loss variants ----------------------------------------------------------
 @dataclass
 class CrossEntropyConfig(LossFnConfig):
+    """Settings for ``torch.nn.CrossEntropyLoss``."""
+
     _target_: str = "torch.nn.CrossEntropyLoss"
     reduction: str = "mean"
     label_smoothing: float = 0.0
@@ -230,24 +268,32 @@ class CrossEntropyConfig(LossFnConfig):
 
 @dataclass
 class BCEWithLogitsConfig(LossFnConfig):
+    """Settings for ``torch.nn.BCEWithLogitsLoss``."""
+
     _target_: str = "torch.nn.BCEWithLogitsLoss"
     reduction: str = "mean"
 
 
 @dataclass
 class MSELossConfig(LossFnConfig):
+    """Settings for ``torch.nn.MSELoss``."""
+
     _target_: str = "torch.nn.MSELoss"
     reduction: str = "mean"
 
 
 @dataclass
 class L1LossConfig(LossFnConfig):
+    """Settings for ``torch.nn.L1Loss``."""
+
     _target_: str = "torch.nn.L1Loss"
     reduction: str = "mean"
 
 
 @dataclass
 class NLLLossConfig(LossFnConfig):
+    """Settings for ``torch.nn.NLLLoss``."""
+
     _target_: str = "torch.nn.NLLLoss"
     reduction: str = "mean"
     ignore_index: int = -100
@@ -256,6 +302,8 @@ class NLLLossConfig(LossFnConfig):
 # --- Training ---------------------------------------------------------------
 @dataclass
 class TrainConfig:
+    """Training loop, task, and loader settings."""
+
     epochs: int = 50
     batch_size: int = 32
     num_workers: int = 0
@@ -299,6 +347,8 @@ class InferenceConfig:
 # --- Experiment tracking ----------------------------------------------------
 @dataclass
 class TrackingConfig:
+    """MLflow tracking and model publication settings."""
+
     tracking_uri: str = MISSING
     experiment_name: str = MISSING
     model_name: str = "pytorch_model"
@@ -310,6 +360,8 @@ class TrackingConfig:
 # --- Augmentation -----------------------------------------------------------
 @dataclass
 class AugmentationConfig:
+    """Named, seeded augmentation pipeline."""
+
     name: str = MISSING
     seed: int = 0
     # Ordered Albumentations operation mappings. Each mapping declares its
@@ -349,6 +401,8 @@ class AcquisitionConfig:
 # --- Top-level (type-hint convenience; group schemas are what get registered) ---
 @dataclass
 class Config:
+    """Complete composed run configuration."""
+
     data: DataConfig = MISSING
     model: ModelConfig = MISSING
     train: TrainConfig = MISSING

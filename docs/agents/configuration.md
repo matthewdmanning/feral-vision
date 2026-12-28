@@ -37,6 +37,13 @@ entrypoint's own arguments in `kwargs`). Legacy `num_classes` still loads as
 `output_size.classes`; giving both with different values is an error.
 `train.num_classes`, the dataset label count, is a separate setting.
 
+`data.fit` selects how the built-in training loader makes each image
+`data.image_size` square: `resize` (default), `pad`, or `crop_to_box`.
+`data.crop_margin` is the `crop_to_box` border on each side, as a fraction of the
+box size. `runs/detection` sets `pad`. Recipes with `train.dataloader` own their
+transforms and ignore these settings. See
+[Built-in loader](training.md#built-in-loader).
+
 Common training tasks, loss execution, prepared DataLoaders/collators, monitors,
 and model-publication settings are declared in `config/schema.py` and selected
 through Hydra. Standard task support must not require editing Python or writing
