@@ -51,11 +51,14 @@ max_run_duration_seconds: null
 estimated_cost_usd: null
 preflight_report: null    # terraform/preflight/reports/<timestamp>
 approvals: []             # gate and time of each approval
-blocked_by: null          # failed check and what clears it
+blocked_by: null          # failed step and first error
+root_cause: null          # cause and its evidence
+fix: null                 # change made and how it was verified
 ```
 
-To resume, start at the first step whose fields are `null`. Steps 1 to 4 are
-safe to repeat. Steps 5 to 7 change cloud state: read that state before you
+A blocked record needs `root_cause` and `fix` before another attempt. To resume
+a chain that did not fail, start at the first step whose fields are `null`.
+Steps 1 to 4 are safe to repeat. Steps 5 to 7 change cloud state: read that state before you
 repeat one.
 
 When you route work to an agent, send only the record fields that it needs, the
@@ -216,8 +219,7 @@ The operator runs, from `feral-vision/`:
 uv run --frozen python terraform/preflight/preflight.py --config-name <recipe> --var-file terraform/runs/training_vm/run.tfvars
 ```
 
-Send a `FAIL` report to `terraform-engineer`. Fix the cause and run preflight
-again; keep every check at its severity.
+A `FAIL` enters the [debug cycle](#debug-cycle).
 
 Done when: `deployment-manifest.json` has `"status": "ready-for-apply"` and the
 saved plan creates exactly one VM and changes nothing else.
@@ -232,25 +234,49 @@ estimated cost.
 scripts/runs/deploy_training_vm.sh --manifest terraform/preflight/reports/<timestamp>/deployment-manifest.json
 ```
 
-A `RUNNING` VM is not a successful run. After the outputs are verified, hand
+A `RUNNING` VM is not a successful run. A failure enters the
+[debug cycle](#debug-cycle). After the outputs are verified, hand
 over the `terraform-engineer` destroy commands. **Gate.**
 
 Done when: the launcher exits 0, `training-evidence.json` reports success with
 the manifest's Dataset SHA-256, and the VM is destroyed or the user keeps it.
 
-## Failures and limits
+## Failures
 
-| Failure | Action | Limit |
+Every failure, in any step, enters the debug cycle. Another attempt is allowed
+only after the **root cause** is found and fixed. An unclear failure is never
+restarted, not even once to see whether it passes.
+
+### Debug cycle
+
+1. **Stop.** Set `status: blocked` in the record. Keep the VM, logs, and
+   reports as they are.
+2. **Collect evidence.** Read the first error, not the last one, from the
+   source in the table below.
+3. **Find the root cause.** Name the file, setting, or cloud state that caused
+   the error, and show the evidence that links them. "Flaky", "transient", and
+   "timed out" describe a symptom. A provider outage counts only when the
+   provider's response or status page shows it.
+4. **Fix the cause** in the step that owns it. Keep every check at its severity.
+5. **Verify the fix** without a new attempt: show that the condition from item
+   3 is gone, by reading the config, code, or cloud state, or by a unit test.
+6. **Try again** from the step that owns the fix, with its approval gates. A
+   new launch needs a new `run_id`, and a config or library change needs a new
+   image.
+
+When the evidence does not settle the cause, stay blocked. Report what is
+known, what was ruled out, and the evidence that is missing.
+
+| Failure | Evidence | Who finds the cause |
 | --- | --- | --- |
-| Model inspection or download fails | Retry, then report the provider error | 2 retries |
-| Contract tests fail | Fix the config that the error names; each attempt changes something | 3 attempts |
-| Cloud read returns 403 | Report the missing access; never guess the value | no retry |
-| Image build fails | Fix the first error in the log; a new build is a new gate | no automatic retry |
-| Preflight fails | `terraform-engineer` finds the cause | no automatic retry |
-| Launch fails or times out | Keep the VM, read `failed_stage` and `startup.log`; use a new `run_id` for the next attempt | `TRAINING_TIMEOUT_SECONDS`, default 4 hours |
+| Model inspection or download | the provider error | this agent |
+| Contract tests | the first failed assertion | this agent |
+| Cloud read or write, such as a 403 | the API error | `google-cloud-engineer` |
+| Image build | the Cloud Build log | `google-cloud-engineer` |
+| Preflight | `preflight-report.txt` in the report folder | `terraform-engineer` |
+| Launch or training | `failed_stage` in `training-evidence.json`, `startup.log`, `console.log` | `terraform-engineer`; this agent for the `train` stage |
 
-When the launcher times out, the VM can still be running and billed. Terraform
-deletes it after `max_run_duration_seconds`, default 24 hours.
-
-When the chain stops, print the record with `status: blocked` and fill in
-`blocked_by`.
+A failed or timed-out launch can leave a VM that is still billed. Tell the user
+at once, and offer the destroy commands after the evidence is saved. Terraform
+deletes the VM after `max_run_duration_seconds`, default 24 hours. The launcher
+stops waiting after `TRAINING_TIMEOUT_SECONDS`, default 4 hours.
