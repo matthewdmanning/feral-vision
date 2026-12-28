@@ -23,7 +23,7 @@ training, data preparation, evaluation, scripts, and tests.
   any generator that a library keeps for itself. Albumentations ignores the
   global seeds, so seed its pipeline directly.
 - **Record** the seed that was used: in the run's resolved config in MLflow, in
-  the Dataset's [program record](data.md#image-change-records), or in a file
+  the Hydra config of a [Dataset change](data.md#recorded-changes), or in a file
   beside any other output. Record `null` for a step that makes no random choice.
 
 ## File Format
