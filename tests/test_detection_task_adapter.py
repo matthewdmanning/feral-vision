@@ -18,6 +18,7 @@ from ultralytics.utils.loss import v8DetectionLoss
 
 # project
 from sightkit_learn.data.annotations import BBoxAnnotation
+from sightkit_learn.data.transforms import AnnotationTransform, FitImage
 from sightkit_learn.models.sources.UltralyticsAdapter import UltralyticsAdapter
 from sightkit_learn.training.detection import collate_detection, detection_loss
 from sightkit_learn.training.task_adapters.detection import DetectionTaskAdapter
@@ -149,6 +150,28 @@ def test_loss_reuses_native_assignment_and_trains_with_classification_plus_giou(
     assert gradients
     assert all(torch.isfinite(gradient).all() for gradient in gradients)
     assert any(torch.count_nonzero(gradient) for gradient in gradients)
+
+
+@pytest.mark.parametrize("fit", ["resize", "pad", "crop_to_box"])
+def test_fitted_mixed_size_images_reach_the_native_loss(native_detector, fit) -> None:
+    """Images of different shapes form one batch that gives a detector gradients."""
+    transform = AnnotationTransform(FitImage(32, fit))
+    samples = [
+        transform(
+            torch.full((3, height, width), 255, dtype=torch.uint8),
+            [_annotation([label], [[0.5, 0.5, 0.4, 0.4]])],
+        )
+        for label, (height, width) in enumerate([(20, 48), (40, 24)])
+    ]
+
+    loss, _ = detection_loss(native_detector, collate_detection(samples, num_classes=2))
+    loss.backward()
+
+    assert torch.isfinite(loss)
+    assert any(
+        parameter.grad is not None and torch.count_nonzero(parameter.grad)
+        for parameter in native_detector.parameters()
+    )
 
 
 def test_shared_training_loop_updates_native_detector_and_records_components(

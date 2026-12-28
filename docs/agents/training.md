@@ -212,8 +212,8 @@ The built-in loader applies `data.fit` at `data.image_size` with
 - `pad` scales the image to fit and centers it on gray (114 for 8-bit images).
   It raises `ValueError` for masks.
 - `crop_to_box` cuts one window around all boxes. For `classification`,
-  `BoxCropDataset` gives one `(crop, class_id)` sample per box instead. A window
-  that cannot be square inside the image is stretched.
+  `BoxCropDataset` gives one `(crop, class_id)` sample per box instead, with
+  float pixels from 0 to 1. A window that cannot be square inside the image is stretched.
 
 The loader reads gray images when `model.details.in_channels` is 1 and RGB when
 it is 3. Otherwise each image keeps its own channels, and images with different
