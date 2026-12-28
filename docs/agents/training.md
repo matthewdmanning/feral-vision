@@ -310,6 +310,8 @@ and `tracking.signature` are instantiated by Hydra and passed directly to
 MLflow. Supplying an example may trigger MLflow's own forward/signature
 inference and serving checks. The `pt2` format remains selectable for models/examples satisfying
 MLflow's tracing contract; it is not imposed on every CV model.
+`tracking.pip_requirements` records a fixed list of requirements with the model.
+By default, MLflow infers them by loading the model in a subprocess.
 
 Reload structured-output models using `mlflow.pytorch.load_model`; the native
 PyTorch model retains its dictionaries, lists, tuples, or provider output

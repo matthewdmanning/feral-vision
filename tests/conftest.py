@@ -1,9 +1,11 @@
 """Shared pytest fixtures for the test suite."""
 
+import shutil
 from pathlib import Path
 
 import pytest
 import torch
+from mlflow import MlflowClient
 from torch import nn
 
 from sightkit_learn.data.dataset import AnnotationDataset
@@ -30,6 +32,22 @@ def trainer_fixture_dataset():
     Path-vs-str root contract (see the parametrized fixture_dataset for that).
     """
     return AnnotationDataset(DatasetSource(FIXTURE_ROOT))
+
+
+@pytest.fixture(scope="session")
+def mlflow_database_template(tmp_path_factory) -> Path:
+    """Create one empty MLflow database; its schema migrations take about a second."""
+    path = tmp_path_factory.mktemp("mlflow") / "template.db"
+    uri = f"sqlite:///{path}"
+    MlflowClient(tracking_uri=uri, registry_uri=uri).search_experiments()
+    return path
+
+
+@pytest.fixture
+def mlflow_database_uri(mlflow_database_template: Path, tmp_path: Path) -> str:
+    """Give each test its own copy of the empty MLflow database."""
+    path = shutil.copyfile(mlflow_database_template, tmp_path / "mlflow.db")
+    return f"sqlite:///{path}"
 
 
 @pytest.fixture

@@ -81,6 +81,7 @@ def test_publication_never_executes_or_converts_task_outputs(
         input_example=None,
         signature=None,
         registered_model_name=None,
+        pip_requirements=None,
     )
     forward.assert_not_called()
     torch.testing.assert_close(observed[0], selected)
@@ -88,7 +89,9 @@ def test_publication_never_executes_or_converts_task_outputs(
     assert model.training
 
 
-def test_native_mlflow_roundtrip_preserves_semantic_segmentation_output(tmp_path):
+def test_native_mlflow_roundtrip_preserves_semantic_segmentation_output(
+    tmp_path, mlflow_database_uri
+):
     """A real structured-output model is logged without an example and reloads natively."""
     backbone = IntermediateLayerGetter(
         nn.Sequential(OrderedDict(conv=nn.Conv2d(3, 3, 1))),
@@ -98,11 +101,11 @@ def test_native_mlflow_roundtrip_preserves_semantic_segmentation_output(tmp_path
     path = tmp_path / "best.pt"
     torch.save(model.state_dict(), path)
     previous_uri = mlflow.get_tracking_uri()
-    mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'tracking.db'}")
+    mlflow.set_tracking_uri(mlflow_database_uri)
     try:
         experiment = mlflow.set_experiment("structured-publication")
         with mlflow.start_run(experiment_id=experiment.experiment_id):
-            info = log_model(model, path)
+            info = log_model(model, path, pip_requirements=["torch", "torchvision"])
         restored = mlflow.pytorch.load_model(info.model_uri)
     finally:
         mlflow.set_tracking_uri(previous_uri)

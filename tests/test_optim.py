@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -26,8 +27,9 @@ def _variant_names(group: str) -> tuple[str, ...]:
     return tuple(path.stem for path in sorted((_CONF_ROOT / group).glob("*.yaml")))
 
 
+@lru_cache
 def _compose_training_cfg(override: str) -> DictConfig:
-    """Compose the canonical Run Recipe with one training-component override."""
+    """Compose the canonical Run Recipe with one override; callers only read it."""
     with initialize(version_base=None, config_path="../feral-vision/conf"):
         return compose(config_name="runs/detection", overrides=[override])
 
