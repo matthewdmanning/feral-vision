@@ -291,7 +291,7 @@ def test_preflight_requires_every_recipe_to_declare_image_channels(
 
     shutil.copytree(tree / "conf", tmp_path / "conf")
     model = tmp_path / "conf" / "model" / "yolo11n_binary.yaml"
-    model.write_text(model.read_text().replace("details:\n  in_channels: 3\n", ""))
+    model.write_text(model.read_text().replace("  in_channels: 3\n", ""))
     reporter = namespace["Reporter"]()
     with pytest.raises(namespace["PreflightFailure"], match="in_channels is not set"):
         check(tmp_path, "detection", reporter)

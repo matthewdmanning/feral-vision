@@ -12,6 +12,20 @@ RGB. It is the channel count that every training image must have. Training and
 preflight stop when it is missing. See
 [Image channels](../../../docs/agents/data.md#image-channels).
 
+## Input size
+
+The other `details` fields are optional. Leave a fact out when it is unknown.
+
+| Field | Meaning |
+| --- | --- |
+| `input_size` | `[height, width]` that the weights expect |
+| `min_input_size` | smallest `[height, width]` |
+| `size_divisor` | each side must be a multiple of it |
+| `fixed_input_size` | `true`: only `input_size` is accepted |
+
+Copy them from the model inspector's `inspect_model` output by hand:
+`save_model` drops comments and interpolations such as `${train.num_classes}`.
+
 ## Weights
 
 A value of `null` for weights means the selected source supplies its default
@@ -21,8 +35,8 @@ provides no weights, the model initializes random weights.
 ## Ownership
 
 Model source adapters own source-specific behavior and inspected output
-metadata. Except for `details.in_channels`, do not copy that metadata by hand. The model-acquisition boundary
-is defined in [the program flow](../../../docs/agents/program-flow.md).
+metadata. Outside `details`, do not copy that metadata by hand. The
+model-acquisition boundary is defined in [the program flow](../../../docs/agents/program-flow.md).
 
 During prep, the model-inspector MCP gathers provider information and saves
 configuration, supported tasks, and provider metadata in the offline registry.

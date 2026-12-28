@@ -13,5 +13,9 @@ architecture:
 
 details:
   in_channels: 3
+  output_size:
+    classes: 1000
+  input_size: [224, 224]
+  read_from: [architecture YAML, Ultralytics defaults]
 
 weights: null
