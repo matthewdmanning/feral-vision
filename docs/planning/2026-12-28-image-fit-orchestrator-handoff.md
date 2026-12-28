@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | not started | now | none |
 | [B](2026-12-28-image-fit-slice-b.md) | built | done | on `docs-image-fit-plans` |
-| [C](2026-12-28-image-fit-slice-c.md) | built | done | PR #118, with review fixes in #120 |
+| [C](2026-12-28-image-fit-slice-c.md) | built | done | PR #118, including the review fixes from #120 |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
 
 Update this table after each slice.
