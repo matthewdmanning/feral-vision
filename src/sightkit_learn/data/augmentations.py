@@ -1,16 +1,26 @@
+"""Preview augmentations, and save augmented copies of a Dataset."""
+
 import difflib
 import html
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, NoReturn, Sequence
+from typing import Any, Mapping, NoReturn, Sequence, cast
 
 import albumentations as A
 import hydra
 import numpy as np
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 
 from sightkit_learn.config.store import register_configs
+from sightkit_learn.data.image_changes import (
+    append_change,
+    dataset_id,
+    hash_files,
+    image_seed,
+    program_record,
+    read_changes,
+)
 from sightkit_learn.utils import get_logger, to_dtype
 
 log = get_logger(__name__)
@@ -513,6 +523,30 @@ def write_augmentation_preview_html(
     return index
 
 
+def _plain(operations: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Return configured operations as plain JSON types."""
+    return [
+        cast(dict[str, Any], OmegaConf.to_container(operation, resolve=True))
+        if isinstance(operation, DictConfig)
+        else dict(operation)
+        for operation in operations
+    ]
+
+
+def _record_program(
+    operation: str, settings: Mapping[str, Any], source: Path, destination: Path
+) -> None:
+    """Record how to repeat a saved augmentation, unless the last record says so."""
+    record = program_record(
+        operation,
+        settings,
+        input_id=dataset_id(hash_files(source)),
+        output_id=dataset_id(hash_files(destination)),
+    )
+    if read_changes(destination)[-1:] != [record]:
+        append_change(destination, record)
+
+
 def run_augment_stage(cfg: DictConfig) -> None:
     """Apply the configured augmentation pipeline across data/raw -> data/augmented.
 
@@ -528,9 +562,14 @@ def run_augment_stage(cfg: DictConfig) -> None:
     pipeline (its expected input format) and written back as uint8. The stage
     is a no-op when the raw directory is absent so DVC never fails in
     environments where data has not been fetched.
+
+    Each image gets its own seed from ``cfg.augmentation.seed`` and its path, so
+    a second run gives the same images. A program record in the output folder
+    says how to repeat the run.
     """
     ops = list(cfg.augmentation.ops) if cfg.augmentation.ops else []
     pipeline = A.Compose([_instantiate_transform(op) for op in ops])
+    seed = int(cfg.augmentation.seed)
     label = cfg.augmentation.name
     log.info("built augmentation pipeline: %s", label)
 
@@ -551,10 +590,19 @@ def run_augment_stage(cfg: DictConfig) -> None:
             log.warning("could not read %s; skipping", path)
             continue
         image_u8 = to_dtype(image, np.uint8) if image.dtype != np.uint8 else image
+        pipeline.set_random_seed(image_seed(seed, path.relative_to(raw_dir).as_posix()))
         augmented = pipeline(image=image_u8)["image"]
         dest = out_dir / f"{path.stem}_{label}{path.suffix}"
         cv2.imwrite(str(dest), augmented)
         log.info("wrote %s", dest)
+
+    settings = {"name": label, "seed": seed, "ops": _plain(ops)}
+    _record_program(
+        "sightkit_learn.data.augmentations.run_augment_stage",
+        settings,
+        raw_dir,
+        out_dir,
+    )
 
 
 def materialize_detection_variant(
@@ -564,7 +612,38 @@ def materialize_detection_variant(
     *,
     seed: int,
 ) -> Path:
-    """Use this function to materialize one annotation-aware YOLO variant per source image."""
+    """Use this function to materialize one annotation-aware YOLO variant per source image.
+
+    Each image gets its own seed from ``seed`` and its path, so adding an image
+    does not change the others. A program record in ``destination_root`` says
+    how to repeat the run.
+
+    Parameters
+    ----------
+    source_root : str or Path
+        Dataset with ``images/`` and one YOLO ``.txt`` file per image in
+        ``annotations/``.
+    destination_root : str or Path
+        Folder for the augmented Dataset.
+    operations : Sequence[Mapping[str, Any]]
+        Albumentations transforms, each with a ``name`` and its parameters.
+    seed : int
+        Seed of the whole run.
+
+    Returns
+    -------
+    Path
+        ``destination_root``.
+
+    Raises
+    ------
+    ValueError
+        If ``images/`` or ``annotations/`` is missing.
+    FileNotFoundError
+        If an image cannot be read or has no annotation file.
+    OSError
+        If an augmented image cannot be written.
+    """
     import cv2
 
     source_root = Path(source_root)
@@ -583,7 +662,7 @@ def materialize_detection_variant(
         bbox_params=A.BboxParams(format="yolo", label_fields=["class_labels"]),
     )
 
-    for index, image_path in enumerate(_image_paths(source_images)):
+    for image_path in _image_paths(source_images):
         annotation_path = source_annotations / f"{image_path.stem}.txt"
         if not annotation_path.is_file():
             raise FileNotFoundError(
@@ -597,10 +676,10 @@ def materialize_detection_variant(
         ]
         class_labels = [int(row[0]) for row in rows]
         boxes = [[float(value) for value in row[1:5]] for row in rows]
-        pipeline.set_random_seed(seed + index)
+        relative_image = image_path.relative_to(source_images)
+        pipeline.set_random_seed(image_seed(seed, relative_image.as_posix()))
         augmented = pipeline(image=image, bboxes=boxes, class_labels=class_labels)
 
-        relative_image = image_path.relative_to(source_images)
         destination_image = output_images / relative_image
         destination_image.parent.mkdir(parents=True, exist_ok=True)
         if not cv2.imwrite(str(destination_image), augmented["image"]):
@@ -619,11 +698,18 @@ def materialize_detection_variant(
     names_path = source_annotations / "names.yaml"
     if names_path.is_file():
         (output_annotations / "names.yaml").write_bytes(names_path.read_bytes())
+    _record_program(
+        "sightkit_learn.data.augmentations.materialize_detection_variant",
+        {"seed": seed, "ops": _plain(operations)},
+        source_root,
+        destination_root,
+    )
     return destination_root
 
 
 @hydra.main(version_base=None, config_path=None, config_name=None)
 def main(cfg: DictConfig) -> None:
+    """Run the augmentation stage for a composed Hydra config."""
     register_configs()
     run_augment_stage(cfg)
 
