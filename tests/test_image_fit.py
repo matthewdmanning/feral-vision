@@ -13,7 +13,6 @@ from hydra import compose, initialize_config_dir
 from hydra.core.global_hydra import GlobalHydra
 from hydra.errors import ConfigCompositionException
 from omegaconf import OmegaConf
-from torch import nn
 from torchvision import tv_tensors
 from torchvision.io import ImageReadMode
 from torchvision.transforms.v2 import functional as F
@@ -40,7 +39,6 @@ from sightkit_learn.data.dataset import (
 )
 from sightkit_learn.data.transforms import AnnotationTransform, FitImage, crop_window
 from sightkit_learn.io_utils import DatasetSource
-from sightkit_learn.training.execution import prediction_loss
 from sightkit_learn.training.trainer import build_dataloader
 
 _REPOSITORY = Path(__file__).resolve().parents[1]
@@ -429,20 +427,11 @@ def test_classification_crops_form_labeled_batches(loader_config):
     )
 
     assert images.shape == (4, 3, 32, 32)
+    assert images.dtype == torch.float32
+    assert images.min() >= 0
+    assert images.max() <= 1
+    assert labels.dtype == torch.int64
     assert sorted(labels.tolist()) == [0, 0, 1, 1]
-
-
-def test_classification_crops_train_a_plain_pytorch_model(loader_config):
-    """Models that do not scale 8-bit images themselves accept the crops."""
-    model = nn.Sequential(nn.Conv2d(3, 2, 1), nn.AdaptiveAvgPool2d(1), nn.Flatten())
-    [batch] = build_dataloader(loader_config("crop_to_box", task="classification"))
-
-    loss, _ = prediction_loss(model, batch, criterion=nn.CrossEntropyLoss())
-    loss.backward()
-
-    assert batch[0].max() <= 1
-    assert torch.isfinite(loss)
-    assert torch.count_nonzero(model[0].weight.grad)
 
 
 # --- Recipes ----------------------------------------------------------------

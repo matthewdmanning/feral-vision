@@ -9,7 +9,9 @@ Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
 registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
 alone they fail with `No such file or directory: 'dvc'`.
 
-Run the full suite in parallel, as the quality workflow does:
+The full suite runs only in GitHub checks. Agents must not run it in a session,
+including through `tools/validate_ci.sh`. For reference, the user's command to
+run it in parallel, as the quality workflow does, is:
 
 ```bash
 OMP_NUM_THREADS=1 uv run --frozen pytest -q -m "not as_needed and not future" -n auto --dist worksteal
@@ -83,6 +85,11 @@ with [`responses`](https://github.com/getsentry/responses).
 For training-module and source-adapter contract tests, mock model/data retrieval
 through upstream APIs. Verify this module's calls, handoffs, and output contracts
 without downloading external models or datasets or re-testing upstream retrieval.
+
+For models, test the contract only: the type, size, and dimensions of the input
+and the output. Mock the real model class. Do not test the values,
+accuracy, or internals of official libraries. Production models need a GPU, so
+run them only when the user asks.
 
 Always use 2D data when writing tests or examples of models. Never use 1D or
 flat inputs. Dataset fixtures must follow the canonical `images/` and

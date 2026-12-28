@@ -87,8 +87,9 @@ travel together.
 
 ## PR Policy
 
-- Do not submit PRs unless all of the following pass: tests, linter,
-  formatter, and typechecker.
+- Do not submit PRs unless all of the following pass: linter, formatter, and
+  typechecker. The full test suite runs only in GitHub checks; agents must not
+  run it in a session.
 - Use the repo's PR template. If no template exists, alert the user.
 - Prefer merge commits or rebase merges over squash merges to preserve
   commit history.

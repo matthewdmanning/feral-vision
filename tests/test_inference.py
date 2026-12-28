@@ -10,6 +10,7 @@ import torch
 from mlflow.models import infer_signature
 from omegaconf import OmegaConf
 from torch import nn
+from transformers.utils import ModelOutput
 from torchvision.models._utils import IntermediateLayerGetter
 from torchvision.models.segmentation import FCN
 
@@ -27,9 +28,33 @@ def configured_model(monkeypatch):
     return model, load
 
 
-def test_prediction_returns_the_exact_native_output_object(configured_model):
-    """Native output is returned intact without task-specific coercion."""
-    output = (torch.ones(2, 3), {"features": torch.ones(2, 3, 8, 8)})
+@pytest.mark.parametrize(
+    "output",
+    [
+        torch.ones(2, 3),
+        {"out": torch.ones(2, 3, 8, 8)},
+        [
+            {
+                "boxes": torch.ones(1, 4),
+                "scores": torch.ones(1),
+                "masks": torch.ones(1, 1, 8, 8),
+            }
+        ],
+        {"keypoints": torch.ones(2, 17, 3)},
+        (torch.ones(2, 3), {"features": torch.ones(2, 3, 8, 8)}),
+        ModelOutput(logits=torch.ones(2, 3)),
+    ],
+    ids=[
+        "classification",
+        "semantic",
+        "instances",
+        "pose",
+        "ultralytics-tuple",
+        "transformers",
+    ],
+)
+def test_predictions_preserve_exact_native_output_objects(configured_model, output):
+    """Common CV output contracts are returned intact without task-specific coercion."""
     model, load = configured_model
     model.return_value = output
     predictor = Predictor("models:/vision@champion")

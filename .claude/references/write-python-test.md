@@ -113,12 +113,10 @@ optimizer = build_optimizer(model.parameters(), cfg.train.optim)
 ## Running Tests
 
 Refines **Running Tests**. Always use `python -m pytest` on Windows — `uv run pytest`
-fails due to trampoline canonicalization:
+fails due to trampoline canonicalization. Agents must not run the full suite; it
+runs only in GitHub checks:
 
 ```bash
-# Full suite
-uv run python -m pytest
-
 # Single file, verbose
 uv run python -m pytest tests/test_foo.py -v
 
