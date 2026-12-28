@@ -24,8 +24,11 @@ from uuid import uuid4
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 from hydra import compose, initialize_config_dir
+from hydra.errors import HydraException
 from omegaconf import OmegaConf
+from omegaconf.errors import OmegaConfBaseException
 
+from sightkit_learn.config.requirements import required_image_channels
 from sightkit_learn.config.store import register_configs
 from sightkit_learn.google_cloud import (
     create_service,
@@ -218,7 +221,7 @@ def _manifest_checks(request: PreflightRequest) -> list[Check]:
 
 
 def _recipe_check(request: PreflightRequest) -> Check:
-    """Compose the selected recipe and require its runtime data-root override."""
+    """Compose the recipe; require its data-root override and image channel count."""
     try:
         register_configs()
         with initialize_config_dir(
@@ -229,7 +232,8 @@ def _recipe_check(request: PreflightRequest) -> Check:
                 overrides=list(request.runtime_overrides),
             )
         actual_root = OmegaConf.select(cfg, "data.root")
-    except Exception as exc:  # Hydra exposes several configuration exception types.
+        channels = required_image_channels(cfg)
+    except (HydraException, OmegaConfBaseException, ValueError) as exc:
         return Check("run_recipe_composes", False, str(exc))
     if actual_root != request.data_root:
         return Check(
@@ -237,7 +241,9 @@ def _recipe_check(request: PreflightRequest) -> Check:
             False,
             f"data.root is {actual_root!r}; expected {request.data_root!r}",
         )
-    return Check("run_recipe_composes", True, f"data.root={actual_root}")
+    return Check(
+        "run_recipe_composes", True, f"data.root={actual_root} in_channels={channels}"
+    )
 
 
 def _service_account_check(account: str) -> Check:
@@ -261,7 +267,7 @@ def _compute_instance_check(
     """Require the manifest's GCE instance to be running with an attached identity."""
     try:
         instance = getter(request.gcp_project, request.gce_zone, request.gce_instance)
-    except Exception as exc:
+    except (GoogleAuthError, HttpError, OSError, TypeError) as exc:
         return Check("compute_instance_ready", False, str(exc)), ""
 
     status = instance.get("status")

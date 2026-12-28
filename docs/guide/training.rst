@@ -245,6 +245,67 @@ It has no validation split or re-identification metrics yet. The GPU deployment
 trains the recipe that preflight's ``--config-name`` selects, but this recipe has not run
 there yet.
 
+.. _image-fit:
+
+Image size and fit
+------------------
+
+A batch needs images of one size. When a recipe does not set
+``train.dataloader``, the built-in loader makes every image
+``data.image_size`` pixels square. Select how with ``data.fit``:
+
+.. list-table:: Image fits
+   :header-rows: 1
+   :widths: 20 45 35
+
+   * - ``data.fit``
+     - Result
+     - Use it when
+   * - ``resize`` (default)
+     - Stretches the whole image to the square.
+     - Images are close to square.
+   * - ``pad``
+     - Scales the whole image to fit, then centers it on a gray square.
+     - Shapes must stay true. ``runs/detection`` uses it.
+   * - ``crop_to_box``
+     - Cuts out the boxes, then resizes the cut to the square.
+     - Animals are small in the image.
+
+Boxes and masks move with the image, through Albumentations. A box without
+a size or past the image edge raises an error that names its label file. With ``pad``, border pixels of a
+mask are 255. Make the loss ignore them, for example with
+``train.loss_fn.ignore_index=255`` for cross-entropy.
+
+``crop_to_box`` adds a border of ``data.crop_margin`` times the box size on each
+side (0.1 by default) and grows the window to a square inside the image. If the
+boxes are wider than the image is tall, the window cannot be square and the cut
+is stretched. For ``classification``, each box becomes one sample with its own
+class, with pixel values scaled to 0 to 1. Other tasks get one window around all
+boxes. An image without boxes is
+resized whole, and gives no classification sample.
+
+For example, train ``runs/detection`` on box crops::
+
+   uv run python -m sightkit_learn.training.trainer \
+       --config-dir feral-vision/conf --config-name runs/detection \
+       data.fit=crop_to_box data.crop_margin=0.2
+
+Every model config must set ``model.details.in_channels``, the channel count of
+its training images. The loader converts images to gray when it is 1, and to RGB
+when it is 3, so a Dataset can mix gray and color files. Training and preflight
+stop when the value is missing, or when the loader cannot read it. A configured
+``train.dataloader`` must deliver that channel count itself.
+
+The loader opens only the annotation files that the task uses. For example,
+``detection`` reads the ``.txt`` boxes of an image and ignores a mask with the same
+name. Preflight blocks an image that has two files of the type in use.
+
+Use the same fit for inference as for training. A model trained on padded or
+cropped images gives worse predictions on images prepared another way. Inference
+does not read ``data.fit``: configure the matching transform in
+``inference.dataloader``. ``sightkit_learn.data.transforms.FitImage`` is the
+transform that training uses.
+
 MLflow publication
 ------------------
 

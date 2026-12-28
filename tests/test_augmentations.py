@@ -240,10 +240,9 @@ def test_write_augmentation_preview_html_creates_structured_grid_assets(
 # ---------------------------------------------------------------------------
 
 
-def test_materialize_detection_variant_cotransforms_yolo_boxes_without_duplication(
-    tmp_path,
-) -> None:
-    """One source image produces one flipped image with its class-labelled box transformed."""
+@pytest.fixture
+def detection_source(tmp_path):
+    """Write a one-image detection Dataset with the given YOLO rows."""
     import cv2
 
     source = tmp_path / "raw"
@@ -251,7 +250,28 @@ def test_materialize_detection_variant_cotransforms_yolo_boxes_without_duplicati
     (source / "annotations").mkdir()
     image = np.zeros((8, 10, 3), dtype=np.uint8)
     assert cv2.imwrite(str(source / "images" / "animal.jpg"), image)
-    (source / "annotations" / "animal.txt").write_text("3 0.25 0.5 0.2 0.4\n")
+
+    def write(rows: str):
+        (source / "annotations" / "animal.txt").write_text(rows)
+        return source
+
+    return write
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        pytest.param("3 0.25 0.5 0.2 0.4\n", [0.75, 0.5, 0.2, 0.4], id="inside"),
+        pytest.param(
+            "3 0.100000 0.5 0.200001 0.4\n\n", [0.9, 0.5, 0.2, 0.4], id="rounded-edge"
+        ),
+    ],
+)
+def test_materialize_detection_variant_cotransforms_yolo_boxes_without_duplication(
+    detection_source, tmp_path, rows, expected
+) -> None:
+    """One source image produces one flipped image with its class-labelled box transformed."""
+    source = detection_source(rows)
 
     destination = materialize_detection_variant(
         source,
@@ -265,6 +285,15 @@ def test_materialize_detection_variant_cotransforms_yolo_boxes_without_duplicati
     ]
     class_id, *box = (destination / "annotations" / "animal.txt").read_text().split()
     assert class_id == "3"
-    np.testing.assert_allclose(
-        [float(value) for value in box], [0.75, 0.5, 0.2, 0.4], rtol=1e-5
-    )
+    np.testing.assert_allclose([float(value) for value in box], expected, rtol=1e-5)
+
+
+@pytest.mark.parametrize("row", ["3 0.1 0.5 0.3 0.4", "3 0.5 0.5 0 0.4"])
+def test_materialize_detection_variant_rejects_an_invalid_box(
+    detection_source, tmp_path, row
+) -> None:
+    """A box past the image edge or without a size stops the step."""
+    with pytest.raises(ValueError, match="animal.txt: box 1"):
+        materialize_detection_variant(
+            detection_source(f"{row}\n"), tmp_path / "augmented", [], seed=7
+        )

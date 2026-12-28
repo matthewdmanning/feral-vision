@@ -21,6 +21,17 @@ from sightkit_learn.constants import DOWNLOAD_TIMEOUT_SECONDS
 
 
 # --- Data -------------------------------------------------------------------
+class ImageFit(str, Enum):
+    """How the built-in training loader makes every image one square size.
+
+    Member names equal their values because OmegaConf reads enums by name.
+    """
+
+    resize = "resize"  # stretch the whole image to the square
+    pad = "pad"  # keep the shape and fill the rest of the square with gray
+    crop_to_box = "crop_to_box"  # cut out the boxes, then resize the cut
+
+
 @dataclass
 class DataConfig:
     """Dataset location, image size, and validation split."""
@@ -28,6 +39,9 @@ class DataConfig:
     source: str = "local"
     root: str = "data"
     image_size: int = 256
+    fit: ImageFit = ImageFit.resize
+    # crop_to_box only: border on each side, as a fraction of the box size.
+    crop_margin: float = 0.1
     val_split: float = 0.2
     # Per-class morphological similarity to the target species (cat=1.0 anchor).
     # Length must match num_classes in the dataset. Empty list = uniform weights.
@@ -72,7 +86,11 @@ class WeightsConfig:
 
 @dataclass
 class ArchitectureDetails:
-    """Architecture facts recorded by the model inspector. Training does not read them.
+    """Architecture facts recorded by the model inspector or by hand.
+
+    ``in_channels`` is required for training: see
+    :func:`~sightkit_learn.config.requirements.required_image_channels`. Training
+    does not read the other facts.
 
     ``output_size`` holds the pretrained model's output sizes by name, such as
     ``classes`` and ``keypoints``, or ``out_features`` (the last layer's size)

@@ -25,8 +25,10 @@ construction is reproducible. `location_type` says how to read it:
 `import_path` (default; a dotted Python path such as `ultralytics.YOLO`), `url`
 (a Hugging Face model page) or `hub_entrypoint` (a Torch Hub `hubconf.py`
 function such as `resnet18`). The config contract test checks each location
-against its type. An optional `details` block (`ArchitectureDetails`) records
-architecture facts from the model inspector; training does not read it.
+against its type. The `details` block (`ArchitectureDetails`) records
+architecture facts from the model inspector. Every model config must set
+`details.in_channels`, the channel count of its training images; see
+[Image channels](data.md#image-channels). Training reads no other field in it.
 
 `model.architecture.output_size` sets the training head size as a map of named
 sizes, for example `{classes: 2}` or `{classes: 1, keypoints: 12}`. Empty keeps
@@ -36,6 +38,13 @@ takes `classes` (sent as `num_labels`), and Torch Hub takes none (pass the
 entrypoint's own arguments in `kwargs`). Legacy `num_classes` still loads as
 `output_size.classes`; giving both with different values is an error.
 `train.num_classes`, the dataset label count, is a separate setting.
+
+`data.fit` selects how the built-in training loader makes each image
+`data.image_size` square: `resize` (default), `pad`, or `crop_to_box`.
+`data.crop_margin` is the `crop_to_box` border on each side, as a fraction of the
+box size. `runs/detection` sets `pad`. Recipes with `train.dataloader` own their
+transforms and ignore these settings. See
+[Built-in loader](training.md#built-in-loader).
 
 Common training tasks, loss execution, prepared DataLoaders/collators, monitors,
 and model-publication settings are declared in `config/schema.py` and selected

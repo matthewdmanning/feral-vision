@@ -168,6 +168,7 @@ The legacy ``DatasetSource`` reader scans immediate children of ``images/`` and
 ``annotations/`` and matches filenames by stem. YOLO ``.txt`` rows contain class
 index and normalized ``x_center y_center width height``. Masks use ``.png``,
 ``.jpg``, ``.jpeg``, or ``.bmp``. ``names.yaml`` is excluded from matching.
+Pass ``DatasetSource(annotation_types=...)`` to load only some annotation types.
 That reader has no classification JSON or COCO JSON support. Other dataset
 readers are selectable through Hydra: native ``torchvision.datasets.ImageFolder``
 and ``CocoDetection`` require neither custom Annotation objects nor conversion
@@ -215,7 +216,12 @@ the `official v2 example <https://docs.pytorch.org/vision/stable/auto_examples/t
 Existing ``AnnotationDataset`` and ``StreamingAnnotationDataset`` remain
 supported for stem-matched payloads. They yield CHW image tensors with decoded channel count/bit depth and loaded
 Annotation objects; their optional ``target_transform`` can select a tensor
-representation. These custom datasets are compatibility options, not a
+representation. Their optional ``transforms`` changes the image and annotations
+together; ``data.transforms.AnnotationTransform`` runs a list of Albumentations transforms.
+``BoxCropDataset`` yields one crop and class index per box. Pass an
+``ImageReadMode`` as ``DatasetSource(mode=...)`` to read every image as gray or RGB.
+To select an image size and fit for training, see :ref:`image-fit`.
+These custom datasets are compatibility options, not a
 required representation for training or inference.
 
 Custom sources may yield arbitrary annotation structures from human annotation,

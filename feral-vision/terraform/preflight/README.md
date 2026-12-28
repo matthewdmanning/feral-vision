@@ -11,6 +11,8 @@ The harness fails before apply for repository or deployment drift including:
 - more than one training Run Recipe, training `Dockerfile.gcp`, or container
   training entrypoint;
 - GPU startup paths that reintroduce DVC commands or `dvc.lock` gates;
+- a recipe whose model config does not declare a valid
+  `details.in_channels`, the channel count of every training image;
 - malformed or unformatted Terraform;
 - rendered startup Bash syntax errors, unsafe input quoting, and Dataset mounts
   that escape the SSD or disagree with the container bind mount;
@@ -25,6 +27,8 @@ The harness fails before apply for repository or deployment drift including:
 - unreadable or malformed `dataset-artifact.json`;
 - a dataset payload with missing, replaced, or unlisted files compared with the
   pinned `dataset-artifact.json`, or with no images;
+- an image with two annotation files of the same type, when the built-in loader
+  would read both;
 - insufficient observable CPU/GPU/external-IP/Local-SSD quota;
 - inability to write durable run evidence;
 - a selected image digest that does not exist in Artifact Registry.
@@ -109,18 +113,21 @@ Major checkpoints are:
 
 1. `LOCAL_TOOLING`
 2. `REPOSITORY_CHECKS`
-3. `STATIC_TERRAFORM`
-4. `TERRAFORM_PLAN`
-5. `PLAN_CHECKS`
-6. `GCP_PREREQUISITES`
-7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
+3. `RECIPE_CHECKS`: composes the selected recipe and checks its image channels.
+4. `STATIC_TERRAFORM`
+5. `TERRAFORM_PLAN`
+6. `PLAN_CHECKS`
+7. `GCP_PREREQUISITES`
+8. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
    uses this `run_id`, for any recipe or dataset. Choose a new `run_id`.
-8. `ARTIFACT_WRITE_PROBE`
-9. `DEPLOYMENT_MANIFEST`
-10. `SUMMARY`
+9. `ARTIFACT_WRITE_PROBE`
+10. `DEPLOYMENT_MANIFEST`
+11. `SUMMARY`
 
-A `FAIL` is blocking. A `WARN` records reduced certainty only where Google Cloud
-does not expose a dependable blocking signal. Do not downgrade a failed
+A `FAIL` is blocking. A `WARN` records reduced certainty where Google Cloud
+does not expose a dependable blocking signal. It also reports images that have
+several annotation files when the loader ignores the extra ones or the recipe's
+own loader must choose: confirm that the recipe trains on the intended files. Do not downgrade a failed
 check to a warning merely to get an apply through.
 
 ## Apply discipline

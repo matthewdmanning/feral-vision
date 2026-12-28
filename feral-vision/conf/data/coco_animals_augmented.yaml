@@ -6,6 +6,7 @@ defaults:
 source: coco
 root: data/augmented/coco-animals-v1
 image_size: 640
+fit: pad
 val_split: 0.2
 class_similarity:
   - 1.0

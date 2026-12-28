@@ -28,6 +28,41 @@ COCO JSON; neither requires project Annotation objects or a format conversion.
 The COCO output from `feral-vision/scripts/fetch.py` is incompatible with the legacy reader;
 select a compatible native reader when consuming that format.
 
+## Image channels
+
+**Requirement:** every image in a training batch has the channel count that the
+model config declares in `model.details.in_channels`: 1 for gray, 3 for RGB.
+One Dataset can hold gray and color files; what counts is the decoded image.
+
+| Part | What it does |
+| --- | --- |
+| `conf/model/*.yaml` | Declares `details.in_channels`. Every model config must. |
+| Built-in loader | Converts every image to that count. Accepts only 1 or 3. |
+| Configured `train.dataloader` | Must deliver that count itself. |
+| Preflight | Blocks a recipe that declares no count, or one its loader cannot read. |
+
+`config.requirements.required_image_channels` holds the rule for the loader and
+both preflight scripts. Preflight does not open image files, so it cannot check
+the output of a configured `train.dataloader`.
+
+## Annotation files per image
+
+**Requirement:** a Dataset for the built-in loader has at most one annotation
+file of each type that its task uses, for each image. Files are filtered before
+they are loaded, so an unused type is never opened:
+
+| `train.task` | Files read |
+| --- | --- |
+| `detection` | Boxes (`.txt`) |
+| `classification` with `data.fit=crop_to_box` | Boxes |
+| `semantic_segmentation` | Masks (`.png`, `.jpg`, `.jpeg`, `.bmp`); also boxes with `crop_to_box` |
+| Any other | All |
+
+`config.requirements.used_annotation_types` holds this rule. Preflight reads the
+file names in `dataset-artifact.json`. It blocks two files of one used type for
+an image, and warns when an image has other extra files. A recipe with its own
+`train.dataloader` chooses its files itself, so preflight only warns.
+
 ## Runtime packaging for training and inference
 
 Dataset readers and transforms establish the native sample contract. For COCO
@@ -53,7 +88,14 @@ of the existing stem-matched payload. Their default output is a CHW image tensor
 plus loaded Annotation objects. TorchVision decoding preserves channel count
 and supported source bit depth, including grayscale/RGBA and uint16 PNG; RGB
 conversion, scaling, and normalization require the selected processor. `target_transform` selects an existing
-conversion when a consumer needs tensors. These are the retained project
+conversion when a consumer needs tensors. Their optional joint `transforms`
+receives the image and annotations together; `data.transforms.AnnotationTransform`
+runs Albumentations transforms on them and keeps boxes in normalized YOLO form.
+`BoxCropDataset` yields one `(crop, class_id)` per box for classification.
+`DatasetSource(mode=...)` takes a TorchVision `ImageReadMode` to read every image
+as gray or RGB, and `load_annotations` skips the image. The training loader uses
+these to apply `data.fit`; see [Built-in loader](training.md#built-in-loader).
+These are the retained project
 dataset implementations; native library datasets remain selectable through Hydra.
 
 Labeled inference uses `Predictor.predict_dataset`: it yields native

@@ -193,15 +193,38 @@ contracts; no universal annotation converter is introduced.
 For hardware precision choices and the current absence of shared AMP support,
 see [Data types and execution precision](../guide/precision.rst).
 
+Provider-boundary tests use `unittest.mock.create_autospec` and public provider
+metadata/output objects, without downloading models or data. Configured task
+execution and collation are tested independently of external model correctness.
+
+### Built-in loader
+
 Without a configured DataLoader, the existing AnnotationDataset/DatasetSource
 fallback remains. Its suffix-based annotation readers are unchanged; selecting
 a new task does not silently reinterpret its annotation files. Configure a
 compatible prepared dataset/loader for that task rather than changing library
 code or redesigning upstream Hydra/DVC acquisition.
 
-Provider-boundary tests use `unittest.mock.create_autospec` and public provider
-metadata/output objects, without downloading models or data. Configured task
-execution and collation are tested independently of external model correctness.
+The built-in loader applies `data.fit` at `data.image_size` with
+`data.transforms.FitImage`, so images of mixed sizes form one batch. It uses
+Albumentations, as augmentation does, and does not import TorchVision. A box
+without a size or past the image edge raises `ValueError`.
+
+
+- `resize` stretches the whole image to the square.
+- `pad` scales the image to fit and centers it on gray (114 for 8-bit images).
+  Its pixels equal Ultralytics' `LetterBox`. Border pixels of a mask are 255
+  (`MASK_FILL`), so set the loss to ignore 255.
+- `crop_to_box` cuts one window around all boxes. For `classification`,
+  `BoxCropDataset` gives one `(crop, class_id)` sample per box instead, with
+  float pixels from 0 to 1. A window that cannot be square inside the image is stretched.
+
+The loader converts every image to gray when `model.details.in_channels` is 1 and
+to RGB when it is 3. It raises `ValueError` for a missing or other value; see
+[Image channels](data.md#image-channels). It opens only the annotation files that
+the task uses; see
+[Annotation files per image](data.md#annotation-files-per-image). Inference does not apply `data.fit`: its
+configured transforms must use the same fit as training.
 
 ## Training execution contracts
 
@@ -256,7 +279,8 @@ the provider's native loss computation and normalization.
 `detection_loss` retains the project's existing model-native assignment and
 classification plus GIoU objective. It owns image scaling/device transfer, not
 backward or optimization. Its collation function still consumes the existing
-BBoxAnnotation representation and stacks equally shaped images. This change
+BBoxAnnotation representation and stacks equally shaped images, which the
+built-in loader supplies through `data.fit`. This change
 does not migrate annotation formats or replace the selected detector.
 
 The Trainer detaches and accumulates total/component losses on device during

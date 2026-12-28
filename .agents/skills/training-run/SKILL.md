@@ -132,7 +132,7 @@ Only when both checks find nothing:
    model.
 
 Done when: one model config matches the request's source, ID, task, and output
-size.
+size, and sets `details.in_channels`.
 
 ## 3. Write the Hydra config
 
@@ -145,6 +145,7 @@ Add only the component files that differ, then one complete recipe in
 | --- | --- |
 | `train.task` | the model's `cv_task` and the Dataset's annotations |
 | `train.num_classes` | the model's `output_size.classes` and the Dataset's class count |
+| `model.details.in_channels` | the channels of the images that the loader delivers: 1 for gray, 3 for RGB. The fallback reader converts images to it. See [Image channels](../../../docs/agents/data.md#image-channels) |
 | `data.class_similarity` | empty, or one value for each class |
 | `train.dataloader` | a reader for the Dataset's annotation format. Null selects the fallback reader, which needs one label file per image and cannot read COCO JSON |
 | batch from `train.dataloader` and its collator | the batch contract in the task table for this provider and task |

@@ -58,7 +58,14 @@ meaningful input variations instead of copying tests.
 
 Check the packages under test for public testing assets and local integration
 tools before building stand-ins. Use real library objects where practical.
-When a mock is needed, use [unittest.mock autospeccing](https://docs.python.org/3/library/unittest.mock.html#autospeccing)
+Prefer the tests that the library itself uses: follow their structure, and
+compare results with an official implementation instead of hand-computed values.
+For example, `tests/test_image_fit.py` checks padding against Ultralytics'
+`LetterBox` and resizing against OpenCV. Run image operations for
+real on small images; do not mock them.
+
+When a mock is needed, use the library's official one first, such as
+`torchvision.datasets.FakeData`. Otherwise use [unittest.mock autospeccing](https://docs.python.org/3/library/unittest.mock.html#autospeccing)
 against the real API and patch where the dependency is looked up. Use
 `side_effect` for injected failures and `torch.testing.assert_close` for tensor
 comparisons. Keep tests focused on observable project behavior; avoid tests
