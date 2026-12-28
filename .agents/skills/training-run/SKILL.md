@@ -6,22 +6,25 @@ argument-hint: "[model, dataset, and task to train]"
 
 # Training run
 
-A chain of eight steps. Each step hands its **output** to the next. A step
+A chain of seven steps. Each step hands its **output** to the next. A step
 starts only when the previous step's "Done when" holds.
+
+Hydra configuration expresses every training request. The scripts, image build,
+and Terraform root already exist: write configuration files only. The first
+training execution is the GPU run, so the checks in step 3 must all hold.
 
 Run commands from the repository root. Keep project IDs, bucket names, service
 account emails, and digests out of files, commits, and PRs.
 
 | Step | Output | Used by |
 | --- | --- | --- |
-| 1. Request | model, Dataset, task, class count, changed settings | 2, 3 |
+| 1. Request | model, Dataset, task, class count, changed settings | 2, 3, 4 |
 | 2. Model | `feral-vision/conf/model/<model>.yaml` | 3 |
-| 3. Hydra config | `<recipe>`: file name in `feral-vision/conf/runs/`, without `.yaml` | 4–8 |
-| 4. Script, only if needed | a Hydra `_target_` | 3, 5 |
-| 5. Dry run | exit 0 on sample data, merged PR | 6 |
-| 6. Cloud inputs | `training_image`, `dataset_artifact_prefix`, `dataset_manifest_generation`, `run_id` | 7 |
-| 7. Preflight | `deployment-manifest.json` | 8 |
-| 8. Launch | `training-evidence.json` | the user |
+| 3. Hydra config | `<recipe>`: file name in `feral-vision/conf/runs/`, without `.yaml` | 4–7 |
+| 4. Dataset | `dataset_artifact_prefix`, `dataset_manifest_generation` | 5 |
+| 5. Image and run settings | `training_image`, `run_id` | 6 |
+| 6. Preflight | `deployment-manifest.json` | 7 |
+| 7. Launch | `training-evidence.json` | the user |
 
 ## Approval gates
 
@@ -42,103 +45,125 @@ over the exact command. See
 
 Map the request to a model, a Dataset, a task, and the settings to change.
 Search `feral-vision/conf/` first: an existing recipe can already match. Read
-the newest file in `.maestro/sessions/` for blockers that earlier runs left
-open, and check each one against the current code. Ask
-only for a model, Dataset, or task that neither the request nor the config
-settles.
+[`ACTION_ITEMS.md`](../../../ACTION_ITEMS.md) and the newest file in
+`.maestro/sessions/` for open blockers, and check each one against the current
+code. A blocker on the chosen recipe stops the chain. Ask only for a model,
+Dataset, or task that neither the request nor the config settles.
+
+When `feral-vision/conf/data/` has no config for the Dataset, go to
+[Placeholder: Dataset preparation](#placeholder-dataset-preparation) now.
 
 Done when: each value is known, and an existing recipe is chosen or ruled out.
 
-## 2. Register the model
+## 2. Find or register the model
 
-Reuse a config in `feral-vision/conf/model/` when it matches. Otherwise use the
-`model-inspector` MCP tools in order: `list_models`, `inspect_model`,
-`save_model`. `save_model` writes the offline registry entry and the Hydra
-model config. Set `architecture.output_size` to the Dataset's sizes.
+### How registration works
 
-This is registration before training. Training itself registers the trained
-model in the MLflow Model Registry, and the run exports that record to
-`mlflow-export/`.
+| Record | Written by | Read by |
+| --- | --- | --- |
+| Hydra model config, `feral-vision/conf/model/<name>.yaml` | `save_model`, or by hand | training |
+| Offline registry entry, `models/registry/model_registry.json` | `save_model` | `get_model` |
+| MLflow Registered Model and Model Version | training, after the last epoch | the user, from `mlflow-export/` in the run outputs |
 
-Done when: the model config exists and its task matches the request.
+- The first two describe a model before training. They hold no weights.
+- MLflow names the Registered Model after `architecture.id`, not after the
+  config. `yolo11n` and `yolo11n_binary` both register as `yolo11n.pt`.
+- With the default tracking URI, each VM starts an empty MLflow database. Every
+  run therefore registers version 1. The `run_id` tells the runs apart.
+
+### Check for an existing registration
+
+1. Search `feral-vision/conf/model/` for the same `architecture.source` and
+   `id`. A file whose `output_size` also matches is the model: use it. It needs
+   no registry entry, because training reads only this file.
+2. Otherwise, call `get_model` of the `model-inspector` MCP server with the
+   name. It searches the offline registry, then `@register` classes in `src/`.
+   An unknown name returns the closest names.
+
+### Register a new model
+
+Only when both checks find nothing:
+
+1. `list_models` finds the provider's exact model ID.
+2. `inspect_model` returns `config`, `cv_task`, and `metadata`.
+3. Set `config.architecture.output_size` to the Dataset's sizes, such as
+   `{classes: 2}`. See [Configuration](../../../docs/agents/configuration.md)
+   for the names that each source accepts.
+4. `save_model` writes the first two records. Give a variant its own name, such
+   as `yolo11n_binary`. Set `overwrite` only when the user asks to replace a
+   model.
+
+Done when: one model config matches the request's source, ID, task, and output
+size.
 
 ## 3. Write the Hydra config
 
-Read [Configuration](../../../docs/agents/configuration.md). Add only the
-component files that differ, then one complete recipe in
-`feral-vision/conf/runs/`. Select a `train.dataloader` that reads the Dataset's
-annotation format. With none, the fallback reader needs one label file per
-image and cannot read COCO JSON.
+Read [Configuration](../../../docs/agents/configuration.md) and the
+[task table](../../../docs/agents/training.md#hydra-selects-common-task-execution).
+Add only the component files that differ, then one complete recipe in
+`feral-vision/conf/runs/`. Check each row against the files:
+
+| Setting | Must match |
+| --- | --- |
+| `train.task` | the model's `cv_task` and the Dataset's annotations |
+| `train.num_classes` | the model's `output_size.classes` and the Dataset's class count |
+| `data.class_similarity` | empty, or one value for each class |
+| `train.dataloader` | a reader for the Dataset's annotation format. Null selects the fallback reader, which needs one label file per image and cannot read COCO JSON |
+| batch from `train.dataloader` and its collator | the batch contract in the task table for this provider and task |
+| paths in `train.dataloader` | start with `${data.root}`, which the VM overrides |
+| `train.device` | `cuda` |
+| scheduler length, such as `T_max` | `train.epochs` |
+
+Then confirm that the recipe composes. This reads configuration only:
 
 ```bash
 uv run --frozen pytest -q tests/test_config_contracts.py
 ```
 
-Done when: the contract tests pass and `train.num_classes`, the model's output
-size, and the Dataset's class count agree.
+The image contains the config, so merge the change through a PR before step 5.
 
-## 4. Write a script, only if needed
+Done when: every row holds, the contract tests pass, and the change is on `main`.
 
-Go to step 5 when Hydra can select an existing dataset, transform, loss, or
-collator from the library, TorchVision, or PyTorch. Otherwise, write the
-smallest missing piece:
+## 4. Find the Dataset
 
-- Reusable training behavior goes in `src/sightkit_learn/`, with a test.
-- Dataset conversion goes in `feral-vision/scripts/data/`. It belongs to the
-  Data workflow and runs on a CPU.
-
-The launch, image build, and Terraform root already have scripts. Use them.
-
-Done when: the recipe names the new code as a `_target_` and its test passes.
-
-## 5. Dry run
-
-This gate catches loader, loss, and class errors before a GPU is billed. It
-calls the same `train` function as the VM.
-
-Make `SAMPLE` a folder with the published payload's layout (`images/`,
-`annotations/`) and a few images. Use real samples; synthetic ones prove the
-format only.
-
-```bash
-ROOT="$PWD" RECIPE=<recipe> SAMPLE=<absolute sample folder> OUT="$(mktemp -d)"
-(cd "$OUT" && PYTHONPATH="$ROOT/feral-vision/scripts/runs" uv run --project "$ROOT" --frozen python -c 'import sys; from run_outputs import train; train(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])' "$ROOT/feral-vision/conf" "runs/$RECIPE" "$OUT" "data.root=$SAMPLE" "tracking.tracking_uri=sqlite:///$OUT/mlflow.db" train.device=cpu train.epochs=1 train.batch_size=2)
-```
-
-On failure, fix the config (step 3) or the code (step 4), then run it again. After
-three failed attempts, stop and report the last error.
-
-The image contains the config and the library, so merge the change through a PR
-before step 6.
-
-Done when: the command exits 0, `history.json` has a finite `train_loss`, and
-the change is on `main`.
-
-## 6. Prepare the cloud inputs
-
-Route live reads and writes to
+Route the live read to
 [`google-cloud-engineer`](../../../.claude/agents/google-cloud-engineer.md).
-Read [the training VM README](../../../feral-vision/terraform/runs/training_vm/README.md)
+Find the published `data/<data config>/<version>` prefix and read the
+generation of its `dataset-artifact.json`. The manifest must have `files`
+entries, and each path under `data.root` in the recipe must exist under
+`payload/`. When no published version meets these conditions, go to the
+placeholder below.
+
+Done when: the prefix and the manifest generation are known.
+
+### Placeholder: Dataset preparation
+
+**Not written yet.** Dataset preparation is a separate Data workflow with its
+own Terraform root. The `training_vm` root never prepares data.
+
+Stop the chain. Tell the user which Dataset is missing and that this workflow
+does not exist yet. It must hand back a data config, a published Dataset Artifact, and the
+generation of its manifest. The chain then resumes at step 1.
+
+## 5. Prepare the image and run settings
+
+Route live reads and writes to `google-cloud-engineer`. Read
+[the training VM README](../../../feral-vision/terraform/runs/training_vm/README.md)
 for the commands.
 
-1. **Dataset**: find the published `data/<data config>/<version>` prefix and
-   read the generation of its `dataset-artifact.json`. Each path under
-   `data.root` in the dry run's `resolved-config.yaml` must exist under
-   `payload/`. If the Dataset is absent, or its manifest has no `files`
-   entries, stop: publishing a new version is a separate Data workflow task.
-2. **Image**: run the
+1. **Image**: run the
    [image check](../../../docs/agents/cloudops.md#check-for-an-existing-image-first).
    Reuse a digest only when its commit has the same `src/`, `feral-vision/`,
    and `uv.lock` as `main`. If the tag does not name a commit, ask the operator
    which commit it holds. Otherwise, build with
    `feral-vision/scripts/cloud/build_training_image.sh`. **Gate.**
-3. **Run settings**: choose an unused `run_id` and add a Parameter Manager
+2. **Run settings**: choose an unused `run_id` and add a Parameter Manager
    version with that name. **Gate.**
 
 Done when: the version named `run_id` holds a digest-pinned image, the Dataset
 prefix, and the quoted manifest generation.
 
-## 7. Provision with Terraform and run preflight
+## 6. Provision with Terraform and run preflight
 
 The `training_vm` root already provisions one T4 VM. Its inputs go in
 `run.tfvars` (Git-ignored). Send a request for a different VM shape or a new
@@ -156,7 +181,7 @@ again; keep every check at its severity.
 Done when: `deployment-manifest.json` has `"status": "ready-for-apply"` and the
 saved plan creates exactly one VM and changes nothing else.
 
-## 8. Launch, verify, and destroy
+## 7. Launch, verify, and destroy
 
 Tell the user the recipe, Dataset version, epochs, and maximum run time.
 **Gate.** The operator then runs, from `feral-vision/`:
@@ -176,7 +201,7 @@ the manifest's Dataset SHA-256, and the VM is destroyed or the user keeps it.
 | Failure | Action | Limit |
 | --- | --- | --- |
 | Model inspection or download fails | Retry, then report the provider error | 2 retries |
-| Dry run fails | Return to step 3 or 4 | 3 attempts |
+| Contract tests fail | Fix the config in step 3 | 3 attempts |
 | Cloud read returns 403 | Report the missing access; never guess the value | no retry |
 | Image build fails | Fix the first error in the log; a new build is a new gate | no automatic retry |
 | Preflight fails | `terraform-engineer` finds the cause | no automatic retry |

@@ -9,7 +9,7 @@ Open work, most blocking first. Remove an item when it is done.
   `UltralyticsAdapter.fetch` rebuilds the model for two classes and drops its
   `args`. Setting `model.args = get_cfg()` made one CPU epoch pass. The
   `native_detector` test fixture sets `args` itself, so the tests miss this.
-  `runs/atrw_reid` passes the same dry run.
+  `runs/atrw_reid` is not affected.
 - **Verify Docker is available.** Start Docker Desktop if needed. Run the Docker tests with
   `scripts/docker_container_tests.sh` from a terminal; it prompts for approval,
   builds the deployment image, and runs pytest in Linux. Record the actual
