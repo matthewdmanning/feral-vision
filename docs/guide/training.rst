@@ -16,7 +16,7 @@ and passes the bucket name to Terraform. State is a local ``terraform.tfstate``
 file in ``feral-vision/terraform/runs/training_vm/``. Keep state and saved plans
 private. The bucket value is redacted in checkpoints.
 Set ``TRAINING_OUTPUT_BUCKET_URI`` in the same file to the separate output
-bucket URI. Preflight places training outputs under its ``runs/detection``
+bucket URI. Preflight places training outputs under its ``runs/<recipe>``
 prefix and redacts both bucket values in reports and checkpoint output.
 
 Start inside a prepared Compute Engine container with ``sightkit_learn`` and

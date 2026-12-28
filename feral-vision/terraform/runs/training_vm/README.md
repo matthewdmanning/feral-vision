@@ -24,7 +24,7 @@ policy may select the VM through `instance_tags`.
 | `run_parameter` | Global Parameter Manager YAML parameter that holds the run settings |
 | `project_id` | Project that owns the VM and `run_parameter` |
 | `service_account_email` | Existing reviewed VM identity |
-| `artifact_prefix` | Writable non-dataset `gs://` evidence prefix |
+| `artifact_prefix` | Writable non-dataset `gs://<output bucket>/runs` prefix; Terraform adds `<recipe>/<dataset prefix>/<run_id>` |
 
 ## Run settings in Parameter Manager
 

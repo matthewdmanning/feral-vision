@@ -265,18 +265,14 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
     module_globals = namespace["_run_id_unused"].__globals__
     module_globals["create_service"] = lambda *_: object()
     module_globals["list_objects"] = fake_list
-    facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs/detection"}
+    facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs"}
 
     answers[:] = [[], [], []]
     namespace["_run_id_unused"](facts, namespace["Reporter"]())
     assert calls == [
-        ("gs://out/runs/detection/data", None, "runs/detection/data/*/*/run-1/**"),
-        (
-            "gs://out/runs/detection/datasets",
-            None,
-            "runs/detection/datasets/*/*/*/run-1/**",
-        ),
-        ("gs://out/runs/detection/run-1", 1, None),
+        ("gs://out/runs", None, "runs/*/data/*/*/run-1/**"),
+        ("gs://out/runs", None, "runs/*/datasets/*/*/*/run-1/**"),
+        ("gs://out/runs", None, "runs/*/run-1/**"),
     ]
 
     for used in (
@@ -312,3 +308,16 @@ def test_preflight_accepts_any_annotation_format(
         listed[-1]["generation"] = "6"
         with pytest.raises(namespace["PreflightFailure"], match="was replaced"):
             check(object(), "gs://bucket/data/x/v1", manifest, reporter)
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+def test_preflight_blocks_a_missing_run_recipe(tree: Path) -> None:
+    """A mistyped recipe must fail before the GPU VM exists."""
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    check = namespace["_selected_recipe_check"]
+    reporter = namespace["Reporter"]()
+
+    check(tree, "runs/detection", reporter)
+    assert [result.status for result in reporter.results] == ["PASS"]
+    with pytest.raises(namespace["PreflightFailure"], match="runs/detecton"):
+        check(tree, "runs/detecton", reporter)

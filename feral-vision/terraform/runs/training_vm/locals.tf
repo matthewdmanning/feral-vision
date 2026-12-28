@@ -9,8 +9,9 @@ locals {
   dataset_manifest_generation = tostring(local.run_settings.dataset_manifest_generation)
 
   dataset_base_uri = "gs://${data.google_storage_bucket.dataset.name}/${local.dataset_artifact_prefix}"
-  # The dataset prefix keeps runs of one recipe on different datasets apart.
-  run_artifact_uri = "${trimsuffix(var.artifact_prefix, "/")}/${local.dataset_artifact_prefix}/${var.run_id}"
+  # The recipe and dataset folders keep runs of different recipes and datasets
+  # apart. sightkit_learn.storage_layout.run_prefix defines the same layout.
+  run_artifact_uri = "${trimsuffix(var.artifact_prefix, "/")}/${trimprefix(local.run_config_name, "runs/")}/${local.dataset_artifact_prefix}/${var.run_id}"
 
   labels = merge(var.labels, { run-id = var.run_id })
 

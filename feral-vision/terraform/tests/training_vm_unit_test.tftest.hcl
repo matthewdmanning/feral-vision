@@ -54,7 +54,7 @@ variables {
   run_parameter         = "fv-run-test"
   project_id            = "test-project"
   service_account_email = "trainer@test-project.iam.gserviceaccount.com"
-  artifact_prefix       = "${var.gcs_uri_prefix}test-operations-bucket/runs/detection"
+  artifact_prefix       = "${var.gcs_uri_prefix}test-operations-bucket/runs"
 }
 
 run "single_gpu_trainer_shape_is_fixed" {
@@ -123,7 +123,7 @@ run "single_gpu_trainer_shape_is_fixed" {
 
   assert {
     condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/detection/datasets/coco/train2017/variant-a/run-20260921-abc"
-    error_message = "Run artifact URI must be scoped to the dataset prefix and run_id."
+    error_message = "Run artifact URI must be scoped to the recipe, dataset prefix, and run_id."
   }
 
   assert {
@@ -458,6 +458,11 @@ run "accepts_another_run_recipe" {
       strcontains(google_compute_instance.trainer.metadata_startup_script, "readonly run_config_name=\"runs/atrw_reid\"")
     )
     error_message = "Another Hydra Run Recipe must reach the startup script unchanged."
+  }
+
+  assert {
+    condition     = output.run_artifact_uri == "${var.gcs_uri_prefix}test-operations-bucket/runs/atrw_reid/data/atrw_reid/v1/run-20260921-abc"
+    error_message = "Run outputs must sit under the selected recipe's folder."
   }
 }
 

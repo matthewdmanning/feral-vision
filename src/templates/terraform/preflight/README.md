@@ -59,7 +59,7 @@ uv run --frozen python terraform/preflight/preflight.py \
   --var 'project_id=my-project' \
   --var 'service_account_email=trainer@my-project.iam.gserviceaccount.com' \
   --var 'run_parameter=fv-run-dev' \
-  --var 'artifact_prefix=gs://my-operations-bucket/runs/detection'
+  --var 'artifact_prefix=gs://my-operations-bucket/runs'
 ```
 
 Use `--skip-write-probe` only when a read-only cloud preflight is explicitly
@@ -84,10 +84,11 @@ Major checkpoints are:
 2. `REPOSITORY_CHECKS`
 3. `STATIC_TERRAFORM`
 4. `TERRAFORM_PLAN`
-5. `PLAN_CHECKS`
+5. `PLAN_CHECKS`: also fails if `run_config_name` has no matching
+   `conf/runs/<recipe>.yaml`.
 6. `GCP_PREREQUISITES`
 7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
-   uses this `run_id`, for any dataset. Choose a new `run_id`.
+   uses this `run_id`, for any recipe or dataset. Choose a new `run_id`.
 8. `ARTIFACT_WRITE_PROBE`
 9. `DEPLOYMENT_MANIFEST`
 10. `SUMMARY`
