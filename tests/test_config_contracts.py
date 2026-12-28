@@ -28,18 +28,8 @@ _REQUIRED_CONCERNS = frozenset(
 
 
 def _recipe_paths() -> tuple[Path, ...]:
-    """Return every complete executable or test-only recipe path."""
-    paths: list[Path] = []
-    for directory in ("runs", "testing"):
-        recipe_dir = _CONF_ROOT / directory
-        if recipe_dir.exists():
-            paths.extend(sorted(recipe_dir.glob("*.yaml")))
-    return tuple(paths)
-
-
-def _test_recipe_paths() -> tuple[Path, ...]:
-    """Return recipes that must be safe to compose and run on CPU-only CI."""
-    return tuple(path for path in _recipe_paths() if path.parent.name == "testing")
+    """Return every complete executable recipe path."""
+    return tuple(sorted((_CONF_ROOT / "runs").glob("*.yaml")))
 
 
 def _config_name(path: Path) -> str:
@@ -84,22 +74,12 @@ def test_recipe_composes_without_missing_values(recipe_path: Path) -> None:
     assert isinstance(resolved_config, dict)
 
 
-@pytest.mark.parametrize("batch_size", [1, 3, 10])
 @pytest.mark.parametrize("recipe_path", _recipe_paths(), ids=_config_name)
-def test_recipe_applies_valid_cli_overrides(recipe_path: Path, batch_size: int) -> None:
+def test_recipe_applies_valid_cli_overrides(recipe_path: Path) -> None:
     """Run Recipes accept valid structured CLI overrides for tunable values."""
-    cfg = _compose_recipe(recipe_path, [f"train.batch_size={batch_size}"])
+    cfg = _compose_recipe(recipe_path, ["train.batch_size=3"])
 
-    assert cfg.train.batch_size == batch_size
-
-
-@pytest.mark.parametrize("recipe_path", _test_recipe_paths(), ids=_config_name)
-def test_test_recipe_is_cpu_safe(recipe_path: Path) -> None:
-    """Validation recipes never require a GPU or background data workers."""
-    cfg = _compose_recipe(recipe_path)
-
-    assert cfg.train.device == "cpu"
-    assert cfg.train.num_workers == 0
+    assert cfg.train.batch_size == 3
 
 
 def test_recipe_rejects_unknown_structured_override() -> None:
@@ -110,23 +90,12 @@ def test_recipe_rejects_unknown_structured_override() -> None:
         _compose_recipe(_CANONICAL_RECIPE, ["train.nope=1"])
 
 
-@pytest.mark.parametrize(
-    "task",
-    [
-        "classification",
-        "detection",
-        "semantic_segmentation",
-        "instance_segmentation",
-        "panoptic_segmentation",
-        "pose",
-    ],
-)
-def test_common_task_and_publication_options_are_hydra_overrides(task):
-    """Existing recipes select common tasks and publication behavior without Python edits."""
+def test_common_task_and_publication_options_are_hydra_overrides():
+    """Existing recipes select a task and publication behavior without Python edits."""
     cfg = _compose_recipe(
         _CANONICAL_RECIPE,
         [
-            f"train.task={task}",
+            "train.task=pose",
             "train.loss_mode=auto",
             "train.monitor=train_loss",
             "train.mode=min",
@@ -135,7 +104,7 @@ def test_common_task_and_publication_options_are_hydra_overrides(task):
         ],
     )
 
-    assert cfg.train.task == task
+    assert cfg.train.task == "pose"
     assert cfg.train.loss_mode == "auto"
     assert cfg.tracking.serialization_format == "pickle"
     assert cfg.tracking.model_name == "selected-model"

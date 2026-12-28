@@ -186,7 +186,7 @@ Custom data sources may supply human annotations, teacher distributions, or
 other structured targets. Supported task/provider examples do not restrict
 their representation. `prediction_loss` moves nested target tensors with the
 shared `to_device` helper and passes the structure to the configured criterion;
-it does not assume integer class IDs or harden distillation labels. The
+it does not assume integer class IDs or harden distillation (future) labels. The
 criterion or native model must accept the chosen target semantics. The existing
 loss-callable seam remains available for objectives with other forward/loss
 contracts; no universal annotation converter is introduced.
@@ -243,7 +243,7 @@ steps, and checkpoint selection.
 | `execution.py` | External-criterion, TorchVision native, Hugging Face native, and Ultralytics native loss callables. |
 | `batching.py` | Compatibility re-exports; shared native-vision and HF collation is implemented in `src/sightkit_learn/data/batching.py`. |
 | `detection.py` | Independent `collate_detection` and `detection_loss` functions; preserves existing native assignment and classification plus GIoU scaling. |
-| `losses.py` | Existing Dice, cross-entropy combination, and supplied-teacher-logit distillation computation. |
+| `losses.py` | Existing Dice, cross-entropy combination, and supplied-teacher-logit distillation (future) computation. |
 | `optim.py` | Existing Hydra construction helpers; training still receives ordinary PyTorch optimizer/scheduler objects. |
 | `tracking.py` | Run setup, metadata/lineage, async epoch metrics, and selected-model publication. |
 | `task_adapters/` | Small compatibility exports for existing callers; contains no independent detection loss or batching implementation. |
@@ -328,6 +328,8 @@ and `tracking.signature` are instantiated by Hydra and passed directly to
 MLflow. Supplying an example may trigger MLflow's own forward/signature
 inference and serving checks. The `pt2` format remains selectable for models/examples satisfying
 MLflow's tracing contract; it is not imposed on every CV model.
+`tracking.pip_requirements` records a fixed list of requirements with the model.
+By default, MLflow infers them by loading the model in a subprocess.
 
 Reload structured-output models using `mlflow.pytorch.load_model`; the native
 PyTorch model retains its dictionaries, lists, tuples, or provider output

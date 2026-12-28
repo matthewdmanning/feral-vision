@@ -9,6 +9,29 @@ Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
 registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
 alone they fail with `No such file or directory: 'dvc'`.
 
+The full suite runs only in GitHub checks. Agents must not run it in a session,
+including through `tools/validate_ci.sh`. For reference, the user's command to
+run it in parallel, as the quality workflow does, is:
+
+```bash
+OMP_NUM_THREADS=1 uv run --frozen pytest -q -m "not as_needed and not future" -n auto --dist worksteal
+```
+
+Tests that need an MLflow store use the `mlflow_database_uri` fixture. It copies
+one prepared database instead of running the schema migrations in every test.
+
+Mark a test `as_needed` when it takes several seconds. No GitHub Actions
+workflow runs these tests. Only the user runs them; agents must not. The user's
+command is:
+
+```bash
+uv run --frozen pytest -q -m as_needed
+```
+
+Mark a test `future` when it covers a feature that is not supported yet. No
+workflow or command runs these tests. Distillation is a future feature: do not
+write tests for it, and label its code with a `FUTURE` comment.
+
 ## Terraform test boundary
 
 Terraform test files exist solely in [`feral-vision/terraform/tests/`](../../feral-vision/terraform/tests/).
@@ -53,9 +76,18 @@ For Google Cloud code, do not hand-write mocks of cloud resources. Use the
 official client mocks, the Cloud Storage testbench, or opt-in live tests. See
 [Google Cloud test sources](../external_refs/2026-12-14-google-cloud-test-sources.md).
 
+For `googleapiclient` code, pass `HttpMockSequence` to `create_service`. For
+`google.cloud.storage` code, use the real client and answer its HTTP requests
+with [`responses`](https://github.com/getsentry/responses).
+
 For training-module and source-adapter contract tests, mock model/data retrieval
 through upstream APIs. Verify this module's calls, handoffs, and output contracts
 without downloading external models or datasets or re-testing upstream retrieval.
+
+For models, test the contract only: the type, size, and dimensions of the input
+and the output. Mock the real model class. Do not test the values,
+accuracy, or internals of official libraries. Production models need a GPU, so
+run them only when the user asks.
 
 Always use 2D data when writing tests or examples of models. Never use 1D or
 flat inputs. Dataset fixtures must follow the canonical `images/` and

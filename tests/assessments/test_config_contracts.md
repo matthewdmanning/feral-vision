@@ -4,7 +4,7 @@
 
 ### test_recipe_composes_without_missing_values
 
-Purpose: Verify every executable and testing Run Recipe resolves all required concerns and values.
+Purpose: Verify every executable Run Recipe resolves all required concerns and values.
 
 Load-bearing: True
 
@@ -23,16 +23,6 @@ Occurrence probability: 3
 #### recipe_path
 
 #### batch_size
-
-### test_test_recipe_is_cpu_safe
-
-Purpose: Verify testing recipes select CPU execution and no background workers.
-
-Load-bearing: True
-
-Occurrence probability: 4
-
-#### recipe_path
 
 ### test_recipe_rejects_unknown_structured_override
 

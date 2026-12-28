@@ -21,7 +21,7 @@ def _loss_cfg(**overrides: float) -> DictConfig:
     defaults = {
         "dice_weight": 1.0,
         "bce_weight": 1.0,
-        "distill_weight": 0.0,
+        "distill_weight": 0.0,  # FUTURE: distillation stays off.
         "distill_temperature": 1.0,
     }
     return OmegaConf.create({**defaults, **overrides})

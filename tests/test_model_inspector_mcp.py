@@ -387,6 +387,7 @@ server["mcp"].run()
         )
 
 
+@pytest.mark.as_needed
 def test_model_inspector_gathers_and_saves_all_providers_offline(
     tmp_path: Path,
 ) -> None:

@@ -196,11 +196,11 @@ Annotation objects are optional. For COCO boxes/masks, TorchVision's
 ``CocoDetection`` plus ``wrap_dataset_for_transforms_v2`` produces native target
 dictionaries and jointly transformed images. See :doc:`dataset`.
 
-Custom data sources can supply distillation distributions or structured human
+Custom data sources can supply distillation distributions (future) or structured human
 annotations as targets. The external-criterion path moves nested target tensors
 to the model device and preserves their structure and non-tensor metadata for
 the configured loss. The loss determines their interpretation; it must accept
-the selected target contract. Soft-target distillation can use native PyTorch
+the selected target contract. Soft-target distillation (future) can use native PyTorch
 criteria such as ``KLDivLoss`` with student log-probabilities and teacher
 probabilities.
 See :doc:`precision` for FP16/BF16 training practices, hardware choices, and
@@ -316,6 +316,10 @@ serving wrapper separately supports a tensor interface. Supplying an example
 can cause MLflow to execute its own signature inference or serving validation.
 Examples and signatures must match that native MLflow contract; they do not
 impose tensor-only outputs on native model publication.
+
+By default, MLflow loads the model in a subprocess to infer its Python
+requirements. To skip that step, set ``tracking.pip_requirements`` to the
+complete list, for example ``'tracking.pip_requirements=[torch==2.12.1]'``.
 
 Dataset boundary in the detection deployment
 --------------------------------------------

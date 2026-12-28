@@ -355,6 +355,7 @@ class TrackingConfig:
     serialization_format: str = "pickle"
     input_example: Any = None
     signature: Any = None
+    pip_requirements: list[str] | None = None  # None lets MLflow infer them
 
 
 # --- Augmentation -----------------------------------------------------------

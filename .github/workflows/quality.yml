@@ -31,6 +31,7 @@ jobs:
   quality:
     name: Quality (${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -60,11 +61,20 @@ jobs:
           fi
           uv run ruff check "${PYTHON_FILES[@]}" --output-format=github
           uv run ruff format --check "${PYTHON_FILES[@]}"
+      - name: Restore the mypy cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .mypy_cache
+          key: mypy-${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-${{ github.sha }}
+          restore-keys: mypy-${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-
       - name: Static type analysis
         run: uv run mypy src
       - name: Tests
+        env:
+          # Each worker runs PyTorch, so keep every worker to one thread.
+          OMP_NUM_THREADS: "1"
         run: >-
-          uv run python -m pytest -m "not gpu and not slow" -q --tb=short
+          uv run python -m pytest -m "not gpu and not slow and not as_needed and not future" -n auto --dist worksteal -q --tb=short
           ${{ inputs.coverage && '--cov=src --cov-report=xml' || '' }}
       - name: Upload coverage report
         if: inputs.coverage

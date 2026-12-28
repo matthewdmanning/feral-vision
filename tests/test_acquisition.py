@@ -166,6 +166,16 @@ def test_checksum_mismatch_leaves_no_workspace(archives, converter, tmp_path):
 
 
 def test_missing_listed_image_is_reported(archives, converter, tmp_path):
+    labels = _zip(
+        tmp_path / "extra.zip", {"list.csv": f"{_LABELS}12,absent.jpg\n".encode()}
+    )
+    archives["labels"] = {"uri": str(labels), "md5": _md5(labels)}
+
+    with pytest.raises(FileNotFoundError, match="1 listed images .* absent.jpg"):
+        _acquire(archives, converter, tmp_path / "workspace")
+
+
+def test_missing_label_list_is_reported(archives, converter, tmp_path):
     converter.keywords["label_list"] = "missing.csv"
 
     with pytest.raises(FileNotFoundError, match="Label list not found"):
@@ -280,7 +290,7 @@ def test_label_list_rejects_paths(tmp_path, row):
     (tmp_path / "labels" / "list.csv").write_text(row + "\n")
     sources = {"images": tmp_path / "images", "labels": tmp_path / "labels"}
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="plain file name|valid directory name"):
         class_directories(
             sources,
             tmp_path / "payload",
@@ -318,7 +328,8 @@ def test_acquisition_config_pins_every_source(name):
     assert cfg.sources
     for source in cfg.sources.values():
         source_scheme(source.uri)
-        assert len(source.md5) == 32 and source.md5 == source.md5.lower()
+        assert len(source.md5) == 32
+        assert source.md5 == source.md5.lower()
     assert cfg.converter._partial_ is True
 
 

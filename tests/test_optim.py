@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -26,8 +27,9 @@ def _variant_names(group: str) -> tuple[str, ...]:
     return tuple(path.stem for path in sorted((_CONF_ROOT / group).glob("*.yaml")))
 
 
+@lru_cache
 def _compose_training_cfg(override: str) -> DictConfig:
-    """Compose the canonical Run Recipe with one training-component override."""
+    """Compose the canonical Run Recipe with one override; callers only read it."""
     with initialize(version_base=None, config_path="../feral-vision/conf"):
         return compose(config_name="runs/detection", overrides=[override])
 
@@ -45,18 +47,6 @@ def _registered_and_isolated_hydra() -> None:
 def optimizer_cfg(request: pytest.FixtureRequest) -> DictConfig:
     """Provide each selectable optimizer configuration from the real config tree."""
     return _compose_training_cfg(f"train/optim={request.param}").train.optim
-
-
-@pytest.fixture(params=_variant_names("train/scheduler"))
-def scheduler_cfg(request: pytest.FixtureRequest) -> DictConfig:
-    """Provide each selectable scheduler configuration from the real config tree."""
-    return _compose_training_cfg(f"train/scheduler={request.param}").train.scheduler
-
-
-@pytest.fixture(params=_variant_names("train/loss_fn"))
-def loss_cfg(request: pytest.FixtureRequest) -> DictConfig:
-    """Provide each selectable loss configuration from the real config tree."""
-    return _compose_training_cfg(f"train/loss_fn={request.param}").train.loss_fn
 
 
 def test_build_optimizer_binds_real_variant_and_updates_image_model(
@@ -77,13 +67,16 @@ def test_build_optimizer_binds_real_variant_and_updates_image_model(
     )
 
 
-def test_build_scheduler_binds_every_real_variant(
-    image_model: torch.nn.Module, scheduler_cfg: DictConfig
+@pytest.mark.parametrize("variant", _variant_names("train/scheduler"))
+def test_build_scheduler_returns_the_configured_type(
+    image_model: torch.nn.Module, variant: str
 ) -> None:
-    optimizer_cfg = _compose_training_cfg("train/optim=adam").train.optim
-    optimizer = build_optimizer(image_model.parameters(), optimizer_cfg)
-    scheduler = build_scheduler(optimizer, scheduler_cfg)
-    assert isinstance(scheduler, get_class(scheduler_cfg._target_))
+    cfg = _compose_training_cfg(f"train/scheduler={variant}").train.scheduler
+    optimizer = torch.optim.SGD(image_model.parameters(), lr=0.2)
+
+    scheduler = build_scheduler(optimizer, cfg)
+
+    assert isinstance(scheduler, get_class(cfg._target_))
     assert scheduler.optimizer is optimizer
 
 
@@ -93,6 +86,22 @@ def test_build_scheduler_none_disables_scheduling(image_model: torch.nn.Module) 
     assert build_scheduler(optimizer, None) is None
 
 
-def test_build_loss_fn_instantiates_every_real_variant(loss_cfg: DictConfig) -> None:
-    loss_fn = build_loss_fn(loss_cfg)
-    assert isinstance(loss_fn, get_class(loss_cfg._target_))
+_CLASS_INDEX_LOSSES = {"cross_entropy", "nll"}
+
+
+@pytest.mark.parametrize("variant", _variant_names("train/loss_fn"))
+def test_loss_variants_accept_segmentation_batches_and_return_a_scalar(
+    variant: str,
+) -> None:
+    """Outputs are (B, C, H, W); targets are class masks or match the outputs."""
+    outputs = torch.zeros(2, 3, 8, 8)
+    if variant in _CLASS_INDEX_LOSSES:
+        targets = torch.zeros(2, 8, 8, dtype=torch.long)
+    else:
+        targets = torch.zeros(2, 3, 8, 8)
+    cfg = _compose_training_cfg(f"train/loss_fn={variant}").train.loss_fn
+
+    loss = build_loss_fn(cfg)(outputs, targets)
+
+    assert loss.shape == ()
+    assert loss.dtype == torch.float32

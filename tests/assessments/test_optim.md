@@ -14,9 +14,9 @@ Occurrence probability: 4
 
 #### optimizer_cfg
 
-### test_build_scheduler_binds_every_real_variant
+### test_build_scheduler_returns_the_configured_type
 
-Purpose: Verify every selected scheduler variant binds the constructed optimizer.
+Purpose: Verify every selectable scheduler configuration builds its configured type on the given optimizer.
 
 Load-bearing: True
 
@@ -24,7 +24,7 @@ Occurrence probability: 3
 
 #### image_model
 
-#### scheduler_cfg
+#### variant
 
 ### test_build_scheduler_none_disables_scheduling
 
@@ -36,12 +36,12 @@ Occurrence probability: 2
 
 #### image_model
 
-### test_build_loss_fn_instantiates_every_real_variant
+### test_loss_variants_accept_segmentation_batches_and_return_a_scalar
 
-Purpose: Verify every selectable loss configuration instantiates its declared loss class.
+Purpose: Verify every selectable loss accepts batched 2D outputs and targets and returns a float32 scalar.
 
 Load-bearing: True
 
 Occurrence probability: 3
 
-#### loss_cfg
+#### variant
