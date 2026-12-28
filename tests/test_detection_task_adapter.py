@@ -12,12 +12,13 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 from torch.utils.data import DataLoader
-from ultralytics.cfg import get_cfg
 from ultralytics.nn.tasks import DetectionModel
+from ultralytics.utils import YAML
 from ultralytics.utils.loss import v8DetectionLoss
 
 # project
 from sightkit_learn.data.annotations import BBoxAnnotation
+from sightkit_learn.models.sources.UltralyticsAdapter import UltralyticsAdapter
 from sightkit_learn.training.detection import collate_detection, detection_loss
 from sightkit_learn.training.task_adapters.detection import DetectionTaskAdapter
 from sightkit_learn.training.trainer import Trainer
@@ -37,18 +38,31 @@ def _annotation(class_ids: list[int], boxes: list[list[float]]) -> BBoxAnnotatio
     )
 
 
-@pytest.fixture
-def native_detector() -> DetectionModel:
-    """Build a tiny local Ultralytics detector with its real assignment and loss APIs."""
-    cfg = {
-        "nc": 2,
-        "backbone": [[-1, 1, "Conv", [8, 3, 2]], [-1, 1, "Conv", [16, 3, 2]]],
-        "head": [[[1], 1, "Detect", [2]]],
-    }
+@pytest.fixture(params=[80, 2], ids=["rebuilt-head", "matching-head"])
+def native_detector(request, tmp_path) -> DetectionModel:
+    """Fetch a tiny two-class detector through the adapter, as a Run Recipe does."""
+    architecture = tmp_path / "tiny.yaml"
+    YAML.save(
+        architecture,
+        {
+            "nc": request.param,
+            "backbone": [[-1, 1, "Conv", [8, 3, 2]], [-1, 1, "Conv", [16, 3, 2]]],
+            "head": [[[1], 1, "Detect", ["nc"]]],
+        },
+    )
+    cfg = OmegaConf.create(
+        {
+            "architecture": {
+                "source": "ultralytics",
+                "id": str(architecture),
+                "output_size": {"classes": 2},
+            }
+        }
+    )
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(0)
-        model = DetectionModel(cfg=cfg, nc=2, verbose=False)
-    model.args = get_cfg()
+        model = UltralyticsAdapter().fetch(cfg)
+    assert isinstance(model, DetectionModel)
     return model
 
 
