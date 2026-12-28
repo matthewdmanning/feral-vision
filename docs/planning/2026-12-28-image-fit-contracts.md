@@ -163,7 +163,7 @@ def check_changes(root: str | Path) -> bool: ...
 
 - Records live in `<root>/image-changes.jsonl`, one JSON object per line with a `kind`. Lines are only added, never rewritten.
 - The first line is an origin or a program record.
-- `dataset_id` hashes the sorted lines of path and SHA-256. It skips `image-changes.jsonl`, `originals/`, and `dataset-artifact.json`. A published manifest already lists every file's hash, so its ID needs no file reads.
+- `dataset_id` hashes the sorted lines of path and SHA-256. It and `hash_files` skip `image-changes.jsonl`, `originals/`, and `dataset-artifact.json`. A published manifest already lists every file's hash, so its ID needs no file reads.
 - `image_seed` hashes the seed and the path, and returns an unsigned 32-bit number.
 - The original and the edited file together are the exact edit. `steps` adds detail, but nothing depends on it.
 - `check_changes` undoes the edits by hash, newest first. The result must equal the last program record's `output_id`, or the origin if there is none.

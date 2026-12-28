@@ -2,13 +2,13 @@
 
 ## State
 
-- Checked against `main` at `0788e03`, which includes the `runs/detection` crash fix (#114) and the new testing rules (#117). Slice C is built; A, B, and D are not started. Slice E (image change records) was folded into B and D.
+- Checked against `main` at `0788e03`, which includes the `runs/detection` crash fix (#114) and the new testing rules (#117). Slices B and C are built; A and D are not started. Slice E (image change records) was folded into B and D.
 - The [contracts file](2026-12-28-image-fit-contracts.md) is the only source for shared names and types.
 
 | Slice | Status | Starts when | Commit |
 | --- | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | not started | now | none |
-| [B](2026-12-28-image-fit-slice-b.md) | in progress | now | none |
+| [B](2026-12-28-image-fit-slice-b.md) | built | done | on `docs-image-fit-plans` |
 | [C](2026-12-28-image-fit-slice-c.md) | built | done | PR #118, with review fixes in #120 |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
 
