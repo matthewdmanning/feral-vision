@@ -50,7 +50,7 @@ calling convention, forward options, and optional processors. Outputs keep
 their provider's structure. See [Inference](inference.md) for the contract.
 
 Training and inference share Hydra DataLoader construction in `data.loading`.
-Native library datasets and custom human-annotation/distillation sources can
+Native library datasets and custom human-annotation/distillation (future) sources can
 retain their own target structures. `Predictor.predict_dataset` explicitly
 separates model inputs from labels and yields predictions with original targets
 for accuracy scoring; input-only streams retain `predict_batches` semantics.

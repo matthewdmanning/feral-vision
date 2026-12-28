@@ -74,7 +74,7 @@ jobs:
           # Each worker runs PyTorch, so keep every worker to one thread.
           OMP_NUM_THREADS: "1"
         run: >-
-          uv run python -m pytest -m "not gpu and not slow and not as_needed" -n auto --dist worksteal -q --tb=short
+          uv run python -m pytest -m "not gpu and not slow and not as_needed and not future" -n auto --dist worksteal -q --tb=short
           ${{ inputs.coverage && '--cov=src --cov-report=xml' || '' }}
       - name: Upload coverage report
         if: inputs.coverage

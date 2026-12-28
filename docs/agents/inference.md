@@ -81,7 +81,8 @@ Native PyTorch/TorchVision datasets are directly supported. No custom Dataset
 or Annotation class is required. The existing project datasets remain optional
 for the legacy paired payload. See [Data](data.md#runtime-packaging-for-training-and-inference).
 
-Custom sources may provide arbitrary human annotations or distillation targets.
+Custom sources may provide arbitrary human annotations or distillation
+targets (future).
 Their structure is owned by the dataset/collator and configured accuracy metric;
 inference does not require any particular annotation class or format. Soft
 teacher targets remain soft, and metadata stays attached to the selected targets.

@@ -4,6 +4,8 @@ Combines soft Dice and cross-entropy over class logits, with optional
 knowledge-distillation (KL against a teacher's soft targets). All numeric
 defaults come from :mod:`sightkit_learn.constants`; nothing is inlined.
 
+FUTURE: distillation is not supported or tested yet.
+
 Logit tensors follow the ``SegmentationOutput`` contract: shape
 ``(B, num_classes, H, W)``. Targets are long masks ``(B, H, W)`` of class
 indices (one-hot ``(B, C, H, W)`` is also accepted by :func:`dice_loss`).
@@ -34,12 +36,18 @@ def dice_loss(
 ) -> torch.Tensor:
     """Soft (multi-class) Dice loss.
 
-    Args:
-        pred: Class logits ``(B, C, H, W)``.
-        target: Long class-index mask ``(B, H, W)`` or one-hot ``(B, C, H, W)``.
-        smooth: Laplace smoothing added to numerator and denominator.
+    Parameters
+    ----------
+    pred : torch.Tensor
+        Class logits ``(B, C, H, W)``.
+    target : torch.Tensor
+        Long class-index mask ``(B, H, W)`` or one-hot ``(B, C, H, W)``.
+    smooth : float
+        Laplace smoothing added to numerator and denominator.
 
-    Returns:
+    Returns
+    -------
+    torch.Tensor
         Scalar ``1 - mean_dice`` averaged over classes and batch.
     """
     num_classes = pred.shape[1]
@@ -59,12 +67,13 @@ def dice_loss(
     return 1.0 - dice.mean()
 
 
+# FUTURE: distillation is not supported or tested yet.
 def _distillation_loss(
     logits: torch.Tensor,
     teacher_logits: torch.Tensor,
     temperature: float,
 ) -> torch.Tensor:
-    """Standard KD KL term: KL(softmax(teacher/T) || softmax(student/T)) * T^2."""
+    """Compute the standard KD KL term: KL(softmax(teacher/T) || softmax(student/T)) * T^2."""
     student_log_probs = F.log_softmax(logits / temperature, dim=1)
     teacher_probs = F.softmax(teacher_logits / temperature, dim=1)
     kl = F.kl_div(student_log_probs, teacher_probs, reduction="batchmean")
@@ -77,7 +86,7 @@ def segmentation_loss(
     cfg: Any,
     teacher_logits: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    """Weighted Dice + cross-entropy, with optional distillation.
+    """Weighted Dice + cross-entropy, with optional distillation (FUTURE).
 
     Parameters
     ----------
@@ -87,9 +96,9 @@ def segmentation_loss(
         Long class-index mask ``(B, H, W)``.
     cfg : Any
         ``TrainConfig``/``DictConfig`` with ``dice_weight``, ``bce_weight``,
-        ``distill_weight`` and ``distill_temperature``.
+        ``distill_weight`` (FUTURE) and ``distill_temperature`` (FUTURE).
     teacher_logits : torch.Tensor, optional
-        Teacher logits ``(B, C, H, W)``; only required when
+        FUTURE: teacher logits ``(B, C, H, W)``; only required when
         ``cfg.distill_weight > 0``.
 
     Returns
@@ -104,6 +113,7 @@ def segmentation_loss(
     ce = F.cross_entropy(logits, indices)
     loss = cfg.dice_weight * dice + cfg.bce_weight * ce
 
+    # FUTURE: distillation is not supported or tested yet.
     if cfg.distill_weight > 0:
         if teacher_logits is None:
             raise ValueError("teacher_logits is required when cfg.distill_weight > 0")

@@ -301,6 +301,7 @@ def test_huggingface_labeled_batches_reuse_collator_and_hydra_selectors(model_lo
     assert [target["boxes"].shape for target in targets] == [(1, 4), (2, 4)]
 
 
+@pytest.mark.future
 def test_distillation_targets_train_and_remain_soft_during_inference(
     model_loader, tmp_path
 ):

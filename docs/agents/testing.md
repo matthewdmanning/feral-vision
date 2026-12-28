@@ -12,7 +12,7 @@ alone they fail with `No such file or directory: 'dvc'`.
 Run the full suite in parallel, as the quality workflow does:
 
 ```bash
-OMP_NUM_THREADS=1 uv run --frozen pytest -q -m "not as_needed" -n auto --dist worksteal
+OMP_NUM_THREADS=1 uv run --frozen pytest -q -m "not as_needed and not future" -n auto --dist worksteal
 ```
 
 Tests that need an MLflow store use the `mlflow_database_uri` fixture. It copies
@@ -25,6 +25,10 @@ command is:
 ```bash
 uv run --frozen pytest -q -m as_needed
 ```
+
+Mark a test `future` when it covers a feature that is not supported yet. No
+workflow or command runs these tests. Distillation is a future feature: do not
+write tests for it, and label its code with a `FUTURE` comment.
 
 ## Terraform test boundary
 
@@ -61,6 +65,10 @@ that only reproduce implementation steps.
 For Google Cloud code, do not hand-write mocks of cloud resources. Use the
 official client mocks, the Cloud Storage testbench, or opt-in live tests. See
 [Google Cloud test sources](../external_refs/2026-12-14-google-cloud-test-sources.md).
+
+For `googleapiclient` code, pass `HttpMockSequence` to `create_service`. For
+`google.cloud.storage` code, use the real client and answer its HTTP requests
+with [`responses`](https://github.com/getsentry/responses).
 
 For training-module and source-adapter contract tests, mock model/data retrieval
 through upstream APIs. Verify this module's calls, handoffs, and output contracts

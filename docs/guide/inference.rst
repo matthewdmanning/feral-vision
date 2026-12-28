@@ -106,7 +106,7 @@ Project-specific Dataset and Annotation objects are optional.
 Custom sources may supply human annotations, teacher probabilities, embeddings,
 or other structured targets. The dataset/collator and chosen accuracy metric
 define their meaning. Labeled inference preserves that structure, including
-soft distillation targets and annotation metadata, without imposing a standard
+soft distillation targets (future) and annotation metadata, without imposing a standard
 annotation format.
 
 For example, a held-out classification Dataset can use ``ImageFolder``::
