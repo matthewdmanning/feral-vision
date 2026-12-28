@@ -49,12 +49,12 @@ Unit tests should always use fixed seeds
 Integration tests may use random seeds to test robustness
 Create separate test cases for both scenarios
 Test with both single and multi-worker configurations
-Distributed Training:
+Distributed Training (Albumentations 2.0.8):
 
-Albumentations automatically handles worker differentiation
-Each worker gets a unique, reproducible seed based on base_seed + torch.initial_seed()
-No need for manual seed = base_seed + worker_id logic
-Seeds are automatically updated on worker respawn
+Albumentations 2.0.8 does not read the DataLoader worker seed
+Each worker gets a copy of the Compose random state, so all workers start the same
+Reseed each worker in worker_init_fn: call transform.set_random_seed() with torch.utils.data.get_worker_info().seed
+Record the base seed that the worker seeds come from
 DataLoader Configuration:
 
 Be aware that changing num_workers changes augmentation sequences
