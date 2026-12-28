@@ -7,12 +7,12 @@
 
 | Slice | Status | Starts when | Commit |
 | --- | --- | --- | --- |
-| [A](2026-12-28-image-fit-slice-a.md) | built | done | not on GitHub yet |
+| [A](2026-12-28-image-fit-slice-a.md) | built, no PR yet | done | branch `feat-model-input-size-detection` |
 | [B](2026-12-28-image-fit-slice-b.md) | in review | done | PR #123 |
 | [C](2026-12-28-image-fit-slice-c.md) | merged | done | PR #118 |
-| [D](2026-12-28-image-fit-slice-d.md) | part 1 (training seed) built | part 2: A, B, and C pass their gates | not on GitHub yet |
+| [D](2026-12-28-image-fit-slice-d.md) | part 1 (training seed) built, part 2 not started | part 2: A and B are merged | part 1: branch `feat-recorded-training-seed`, no PR yet |
 
-Update this table after each slice.
+Update this table after each slice. The [change list](2026-12-28-image-fit-agent-changes.md) says what each agent changed.
 
 ## How to run it
 
