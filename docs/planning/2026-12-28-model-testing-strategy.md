@@ -1,55 +1,31 @@
 # Model testing strategy
 
-Status: proposal. Nothing here is implemented.
+Status: agreed direction. It needs no new tests.
 
-## Goal
+## Rule
 
-Check one thing: each model we use runs through our code.
+Our production models run on a GPU. Agent sessions and GitHub checks have no GPU,
+so they do not run production models. Trust the official libraries to test their
+own models.
 
-Trust the official libraries. They already test their own models, losses,
-gradients, checkpoints, and loading. Do not repeat those tests.
+## Where each check happens
 
-## The test
-
-Write one parametrized test. For each model, use our own configuration to:
-
-1. build the model;
-2. run one training step on one small batch of 2D images;
-3. run one prediction.
-
-The test passes if all three steps finish without an error. It does not check
-output values, gradients, or accuracy.
-
-## Models
-
-| Model | Why |
+| Where | What runs |
 | --- | --- |
-| `net` | Our local model |
-| `yolo11n` | Detection recipes |
-| `yolo11n_seg` | Segmentation recipes |
-| `yolo11n_cls` | Classification recipes |
-| One small Hugging Face model | Covers that source |
-| One small TorchVision model | Covers that source |
+| GitHub checks | Our own logic, with mocked models |
+| Cloud GPU | The real detection model, through `feral-vision/scripts/runs/check_training_e2e.sh` |
 
-- Use random weights, so nothing downloads. For YOLO, use the official
-  architecture file, such as `yolo11n.yaml`, in place of `yolo11n.pt`.
-- Skip `yolo11m_seg` and `yolo11x_seg`. They run the same code as `yolo11n_seg`.
-- When a recipe adds a new kind of model, add one row.
+## Mocked models
 
-## When it runs
+- Mock the model with `unittest.mock.create_autospec` against the real class.
+- Use mocks to test our own logic: which model, loss, and options the
+  configuration selects, and how the training loop handles the results.
+- A mocked test does not show that the real model runs. Only the GPU check does.
 
-- **Every CI run:** the test above, on a CPU.
-- **User only (`as_needed`):** the same three steps with the real pretrained
-  weights.
+## GPU check
 
-## What to remove
+The check trains the `runs/detection` recipe. It does not cover segmentation or
+classification models.
 
-Remove tests that use a mocked model to check calls into an official library.
-The new test runs that code for real. They are in:
-
-- `tests/test_training_configuration.py`
-- `tests/test_training_execution.py`
-- `tests/test_source_adapters.py`
-
-Keep tests of our own logic, such as configuration choices, error messages,
-batch building, and best-checkpoint selection.
+Run it only when the user asks, because it costs money. It is most useful after a
+change to a model, a loss, the training image, or a library version.
