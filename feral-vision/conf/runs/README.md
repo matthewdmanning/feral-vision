@@ -8,9 +8,9 @@ Run Recipes are complete Hydra entrypoints for the Engine workflow.
   `acquisition/atrw_reid_train` produces. It runs locally through
   `sightkit_learn.training.trainer`. It has not run on the GPU deployment yet.
 
-The GPU deployment trains the recipe that `run_config_name` names in Parameter
-Manager, for example `runs/detection`. It may override runtime locations such as
-the staged dataset root. Preflight fails if the recipe file does not exist.
+The GPU deployment trains the recipe that preflight's `--config-name` selects.
+The name is this folder plus the file name: `detection.yaml` is `runs/detection`. It may override runtime locations such as
+the staged dataset root. Preflight accepts only recipes in this folder.
 
 Component YAML files under `data/`, `model/`, `train/`, `inference/`,
 `tracking/`, and `augmentation/` own their concern-specific values. They are

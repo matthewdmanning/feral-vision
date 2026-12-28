@@ -79,7 +79,7 @@ A run on an earlier `datasets/...` prefix keeps that whole path in the same
 place.
 
 Preflight sets the run deployment's `artifact_prefix` to
-`{output bucket}/runs`. Terraform adds the recipe name from `run_config_name`,
+`{output bucket}/runs`. Terraform adds the recipe name from `--config-name`,
 the run's `dataset_artifact_prefix`, and `{run id}`, and the VM adds one folder
 per attempt. MLflow has no folder of its own: its export sits in
 the attempt folder. Build the run folder with `storage_layout.run_prefix`. For a

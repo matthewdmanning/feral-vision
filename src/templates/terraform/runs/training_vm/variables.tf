@@ -123,6 +123,17 @@ variable "project_id" {
   nullable    = false
 }
 
+variable "run_config_name" {
+  description = "Hydra config name of the Run Recipe to train: runs/<name>, from conf/runs/<name>.yaml. Preflight sets it from --config-name."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^runs/[A-Za-z0-9][A-Za-z0-9._-]*$", var.run_config_name))
+    error_message = "run_config_name must be runs/<name>, where conf/runs/<name>.yaml exists."
+  }
+}
+
 variable "run_id" {
   description = "Unique identifier for this training run. Every run-scoped name derives from it. It is also the run_parameter version that holds this run's settings."
   type        = string
@@ -135,7 +146,7 @@ variable "run_id" {
 }
 
 variable "run_parameter" {
-  description = "Existing global Parameter Manager YAML parameter in project_id. Its version named run_id sets run_config_name, training_image, dataset_artifact_prefix, and source_annotation_generation."
+  description = "Existing global Parameter Manager YAML parameter in project_id. Its version named run_id sets training_image, dataset_artifact_prefix, and source_annotation_generation."
   type        = string
   nullable    = false
 }

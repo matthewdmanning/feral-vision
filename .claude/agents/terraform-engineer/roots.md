@@ -15,7 +15,7 @@ only after the previous instance is gone. Every run goes through this root;
 copies per run and sibling GPU roots are banned.
 
 - **Shape**: machine, GPU, and Local SSD are fixed in `locals.tf`. The training
-  recipe comes from `run_config_name` in Parameter Manager. Add a variable only when a deployment truly varies between runs.
+  recipe comes from preflight's `--config-name`. Add a variable only when a deployment truly varies between runs.
 - **Scope**: the one `google_compute_instance` and its data sources. Shared
   IAM, firewall, registry, bucket, and network resources live outside it.
 - **Network**: the VM attaches to an existing auto-mode VPC and gets an

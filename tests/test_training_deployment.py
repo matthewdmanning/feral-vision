@@ -55,7 +55,7 @@ def test_preflight_command_redacts_bucket_and_keeps_stderr() -> None:
 def test_gpu_deployment_requires_explicit_run_config_name() -> None:
     """The generic GPU deployment accepts any Run Recipe and has no task default."""
     locals_tf = (ROOT / "terraform" / "runs" / "training_vm" / "locals.tf").read_text()
-    assert "run_config_name = local.run_settings.run_config_name" in locals_tf
+    assert "run_settings.run_config_name" not in locals_tf
     assert "detection" not in locals_tf
     container = (ROOT / "scripts" / "runs" / "container_train.sh").read_text()
     assert ': "${CONFIG_NAME:?CONFIG_NAME must name the Hydra Run Recipe}"' in container
@@ -286,13 +286,20 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
 
 
 @pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
-def test_preflight_blocks_a_missing_run_recipe(tree: Path) -> None:
-    """A mistyped recipe must fail before the GPU VM exists."""
-    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
-    check = namespace["_selected_recipe_check"]
-    reporter = namespace["Reporter"]()
+def test_preflight_takes_the_recipe_from_the_hydra_runs_folder(
+    tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Preflight accepts every recipe in conf/runs, no other name, and no default."""
+    path = tree / "terraform" / "preflight" / "preflight.py"
+    parse_args = runpy.run_path(str(path))["parse_args"]
 
-    check(tree, "runs/detection", reporter)
-    assert [result.status for result in reporter.results] == ["PASS"]
-    with pytest.raises(namespace["PreflightFailure"], match="runs/detecton"):
-        check(tree, "runs/detecton", reporter)
+    for recipe in (tree / "conf" / "runs").glob("*.yaml"):
+        name = f"runs/{recipe.stem}"
+        monkeypatch.setattr("sys.argv", [str(path), "--config-name", name])
+        assert parse_args().config_name == name
+
+    for arguments in (["--config-name", "runs/detecton"], []):
+        monkeypatch.setattr("sys.argv", [str(path), *arguments])
+        with pytest.raises(SystemExit):
+            parse_args()
+        assert "--config-name" in capsys.readouterr().err

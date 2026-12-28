@@ -242,7 +242,7 @@ converts and resizes. Run it locally with::
        --config-dir feral-vision/conf --config-name runs/atrw_reid
 
 It has no validation split or re-identification metrics yet. The GPU deployment
-trains the recipe that ``run_config_name`` names, but this recipe has not run
+trains the recipe that preflight's ``--config-name`` selects, but this recipe has not run
 there yet.
 
 MLflow publication

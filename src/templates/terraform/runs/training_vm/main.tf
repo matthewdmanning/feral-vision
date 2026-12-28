@@ -59,7 +59,7 @@ resource "google_compute_instance" "trainer" {
     dataset_host_mount_dir       = var.dataset_host_mount_dir
     dataset_container_mount_dir  = var.dataset_container_mount_dir
     mlflow_tracking_uri          = var.mlflow_tracking_uri
-    run_config_name              = local.run_config_name
+    run_config_name              = var.run_config_name
   })
 
   scheduling {
@@ -107,11 +107,6 @@ resource "google_compute_instance" "trainer" {
     precondition {
       condition     = length(local.vm_name) <= 63
       error_message = "Generated Compute Engine VM name exceeds the 63-character resource-name limit."
-    }
-
-    precondition {
-      condition     = can(regex("^runs/[A-Za-z0-9][A-Za-z0-9._-]*$", local.run_config_name))
-      error_message = "run_parameter run_config_name must be runs/<recipe name>."
     }
 
     precondition {

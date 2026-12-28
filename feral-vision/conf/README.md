@@ -14,7 +14,7 @@ See [Bucket layout](../../docs/agents/bucket-layout.md).
 
 [`runs/detection.yaml`](runs/detection.yaml) is the canonical training
 recipe. Local training and container-image validation compose it. The GPU deployment
-trains the recipe that `run_config_name` names in Parameter Manager and may
+trains the recipe that preflight's `--config-name` selects and may
 override runtime locations such as `data.root`. For the other recipes, such as
 [`runs/atrw_reid.yaml`](runs/atrw_reid.yaml), see
 [the Run Recipes README](runs/README.md).

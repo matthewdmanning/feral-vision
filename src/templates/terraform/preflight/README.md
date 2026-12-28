@@ -47,13 +47,19 @@ From the `feral-vision/` production folder:
 
 ```bash
 uv run --frozen python terraform/preflight/preflight.py \
+  --config-name runs/detection \
   --var-file /path/to/run.tfvars
 ```
+
+`--config-name` is required and has no default. It accepts only the recipes in
+`conf/runs/`: `conf/runs/detection.yaml` is `runs/detection`. Preflight passes
+it to Terraform as `run_config_name`.
 
 Individual Terraform variables may also be supplied directly:
 
 ```bash
 uv run --frozen python terraform/preflight/preflight.py \
+  --config-name runs/detection \
   --var 'run_id=run-20260926-a' \
   --var 'project_id=my-project' \
   --var 'service_account_email=trainer@my-project.iam.gserviceaccount.com' \
@@ -85,8 +91,7 @@ Major checkpoints are:
 2. `REPOSITORY_CHECKS`
 3. `STATIC_TERRAFORM`
 4. `TERRAFORM_PLAN`
-5. `PLAN_CHECKS`: also fails if `run_config_name` has no matching
-   `conf/runs/<recipe>.yaml`.
+5. `PLAN_CHECKS`
 6. `GCP_PREREQUISITES`
 7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
    uses this `run_id`, for any recipe or dataset. Choose a new `run_id`.

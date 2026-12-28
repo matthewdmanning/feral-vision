@@ -21,6 +21,7 @@ policy may select the VM through `instance_tags`.
 | Variable | Meaning |
 | --- | --- |
 | `run_id` | Scopes VM/evidence names; 3–40 characters. Also the `run_parameter` version to read |
+| `run_config_name` | Hydra Run Recipe to train, `runs/<recipe>` from `conf/runs/<recipe>.yaml`. Preflight sets it from `--config-name` |
 | `run_parameter` | Global Parameter Manager YAML parameter that holds the run settings |
 | `project_id` | Project that owns the VM and `run_parameter` |
 | `service_account_email` | Existing reviewed VM identity |
@@ -33,7 +34,6 @@ The version holds these keys:
 
 | Key | Meaning |
 | --- | --- |
-| `run_config_name` | Hydra Run Recipe (`runs/<recipe>`) to execute inside the container |
 | `training_image` | Digest-pinned canonical training image |
 | `dataset_artifact_prefix` | `data/<data config>/<version>` prefix (or an earlier `datasets/...` prefix) holding payload + `dataset-artifact.json` |
 | `source_annotation_generation` | Retained generation of the dataset annotation object |
@@ -58,8 +58,9 @@ The operator who runs `terraform plan` needs `parametermanager.parameterVersions
 on the project. Terraform reads the raw version, so `__REF__` links stay
 unresolved and no secret value reaches state.
 
-Machine/GPU/SSD shape are deliberately not variables. The selected Hydra Run
-Recipe comes from `run_config_name` in Parameter Manager.
+Machine/GPU/SSD shape are deliberately not variables. The Run Recipe is
+Hydra configuration, so it is named on the preflight command and is not stored in
+Parameter Manager.
 
 ## Data-versioning / training seam
 
@@ -111,7 +112,8 @@ Do not use `terraform apply` to discover configuration errors. Run preflight
 with the exact deployment inputs:
 
 ```bash
-uv run --frozen python terraform/preflight/preflight.py --var-file /path/to/run.tfvars
+uv run --frozen python terraform/preflight/preflight.py \
+  --config-name runs/detection --var-file /path/to/run.tfvars
 ```
 
 Preflight verifies the canonical repository shape, Terraform syntax/schema and

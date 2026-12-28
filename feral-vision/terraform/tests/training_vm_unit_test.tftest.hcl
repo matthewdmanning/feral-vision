@@ -38,7 +38,6 @@ override_data {
   target = data.google_parameter_manager_parameter_version.run
   values = {
     parameter_data = yamlencode({
-      run_config_name              = "runs/detection"
       training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
       source_annotation_generation = "1756000000000001"
@@ -50,6 +49,7 @@ variables {
   gcs_uri_prefix        = var.test_gcs_uri_prefix
   bucket_name           = "test-dataset-bucket"
   bucket_project_id     = "test-project"
+  run_config_name       = "runs/detection"
   run_id                = "run-20260921-abc"
   run_parameter         = "fv-run-test"
   project_id            = "test-project"
@@ -200,7 +200,6 @@ run "rejects_a_mutable_training_image_tag" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/detection"
         training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer:latest"
         dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
         source_annotation_generation = "1756000000000001"
@@ -219,7 +218,6 @@ run "rejects_a_bucket_qualified_dataset_prefix" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/detection"
       training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "test-dataset-bucket/datasets/coco/train2017/variant-a"
         source_annotation_generation = "1756000000000001"
@@ -238,7 +236,6 @@ run "accepts_a_dataset_prefix_named_after_its_data_config" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/detection"
       training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "data/coco_animals_augmented/v1"
         source_annotation_generation = "1756000000000001"
@@ -260,7 +257,6 @@ run "rejects_a_data_prefix_without_a_version" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/detection"
       training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "data/coco_animals_augmented"
         source_annotation_generation = "1756000000000001"
@@ -279,7 +275,6 @@ run "rejects_an_unpinned_annotation_generation" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/detection"
       training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
         source_annotation_generation = "latest"
@@ -360,7 +355,6 @@ run "rejects_a_trailing_dataset_slash" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/detection"
       training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "datasets/coco/variant/"
         source_annotation_generation = "1756000000000001"
@@ -407,7 +401,6 @@ run "custom_inputs_reach_the_vm_and_startup" {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/detection"
       training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "datasets/coco/train2017/variant-a"
         source_annotation_generation = 1756000000000999
@@ -439,12 +432,12 @@ run "custom_inputs_reach_the_vm_and_startup" {
 run "accepts_another_run_recipe" {
   command = plan
   module { source = "../runs/training_vm" }
+  variables { run_config_name = "runs/atrw_reid" }
 
   override_data {
     target = data.google_parameter_manager_parameter_version.run
     values = {
       parameter_data = yamlencode({
-        run_config_name              = "runs/atrw_reid"
         training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         dataset_artifact_prefix      = "data/atrw_reid/v1"
         source_annotation_generation = "1756000000000001"
@@ -469,20 +462,8 @@ run "accepts_another_run_recipe" {
 run "rejects_an_invalid_run_config_name" {
   command = plan
   module { source = "../runs/training_vm" }
-
-  override_data {
-    target = data.google_parameter_manager_parameter_version.run
-    values = {
-      parameter_data = yamlencode({
-        run_config_name              = "invalid-recipe"
-        training_image               = "us-east4-docker.pkg.dev/test-project/feral-docker/trainer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        dataset_artifact_prefix      = "data/coco_animals_augmented/v1"
-        source_annotation_generation = "1756000000000001"
-      })
-    }
-  }
-
-  expect_failures = [google_compute_instance.trainer]
+  variables { run_config_name = "invalid-recipe" }
+  expect_failures = [var.run_config_name]
 }
 
 run "accepts_the_maximum_run_duration" {

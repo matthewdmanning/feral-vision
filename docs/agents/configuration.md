@@ -10,8 +10,10 @@ name and uses that Hydra configuration as written. It supplies no overrides.
 single mandatory experiment. Use `src/sightkit_learn/config/` as the contract;
 Hydra composition produces an OmegaConf `DictConfig`.
 
-The GPU deployment trains the recipe that `run_config_name` names in Parameter
-Manager; it has no default recipe. See the
+The GPU deployment trains the recipe that preflight's `--config-name` selects
+from `conf/runs/`, for example `runs/detection`; it has no default recipe. The
+recipe name is configuration, not environment, so Parameter Manager does not
+hold it. See the
 [training guide](../guide/training.rst) for configuration and output handling.
 
 Component YAML files under `data/`, `model/`, `train/`, `inference/`,

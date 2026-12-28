@@ -13,7 +13,7 @@ The starter templates include one complete training Run Recipe:
 - [`runs/detection.yaml`](runs/detection.yaml)
 
 Local training and container-image validation compose that recipe. The GPU
-deployment trains the recipe that `run_config_name` names in Parameter Manager
+deployment trains the recipe that preflight's `--config-name` selects
 and may override runtime locations such as `data.root`.
 
 Component YAML files under `data/`, `model/`, `train/`, `inference/`,
