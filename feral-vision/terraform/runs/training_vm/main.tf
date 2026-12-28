@@ -1,4 +1,4 @@
-# Detection training run.
+# GPU training run.
 #
 # One disposable GPU VM that trains on a Dataset Artifact already published to
 # the dataset-only Cloud Storage bucket. Every run-scoped name derives from
@@ -59,7 +59,7 @@ resource "google_compute_instance" "trainer" {
     dataset_host_mount_dir       = var.dataset_host_mount_dir
     dataset_container_mount_dir  = var.dataset_container_mount_dir
     mlflow_tracking_uri          = var.mlflow_tracking_uri
-    run_config_name              = local.run_config_name
+    run_config_name              = var.run_config_name
   })
 
   scheduling {

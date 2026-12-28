@@ -4,7 +4,7 @@ Read `docs/agents/cloudops.md` sections "Canonical GPU training path" and
 "Deployment and runtime checkpoints", and `feral-vision/terraform/preflight/README.md`.
 
 1. Get the failure output. Ask the operator for the report path or pasted text:
-   `preflight-report.txt`, `preflight-report.json`, `detection.sh` output,
+   `preflight-report.txt`, `preflight-report.json`, `deploy_training_vm.sh` output,
    serial output, or `training-evidence.json`.
 2. Find the **first red checkpoint**. Treat later red checkpoints as symptoms of it.
 3. Find its layer:
@@ -12,15 +12,15 @@ Read `docs/agents/cloudops.md` sections "Canonical GPU training path" and
    | First red checkpoint | Layer | Look at |
    | --- | --- | --- |
    | `LOCAL_TOOLING` | Operator host | Terraform and Python on `PATH` |
-   | `REPOSITORY_CHECKS` | Repository drift | Duplicate Run Recipe, Dockerfile, entrypoint; DVC in startup |
+   | `REPOSITORY_CHECKS` | Repository drift | No Run Recipe; duplicate Dockerfile or entrypoint; DVC in startup |
    | `STATIC_TERRAFORM` | HCL | `fmt`, `validate`, startup template render |
-   | `TERRAFORM_PLAN`, `PLAN_CHECKS` | HCL or inputs | Plan action, resource count, VM shape |
+   | `TERRAFORM_PLAN`, `PLAN_CHECKS` | HCL or inputs | Plan action, resource count, VM shape, missing Run Recipe file |
    | `GCP_PREREQUISITES` | Live project | Quota, VPC mode, service account, image digest, Dataset Artifact |
    | `ARTIFACT_WRITE_PROBE` | IAM | Output bucket write access |
    | `MANIFEST` | Plan handoff | Plan changed after preflight; preflight again |
    | `TERRAFORM_APPLY` | Provider or API | Error text, zone capacity, API enablement |
    | `INSTANCE` | Compute Engine | VM status, zone capacity |
-   | `TRAINING` with `failed_stage` | VM startup or container | Serial output; `runs/detection/templates/` |
+   | `TRAINING` with `failed_stage` | VM startup or container | Serial output; `runs/training_vm/templates/` |
    | `DATASET_LINEAGE` | Dataset Artifact | Manifest hash changed upstream |
 
 4. Name one **root cause** and quote the line that proves it. If no line proves

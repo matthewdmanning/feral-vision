@@ -28,9 +28,14 @@ output "run_id" {
   value       = var.run_id
 }
 
+output "run_config_name" {
+  description = "Hydra Run Recipe selected for this training run."
+  value       = var.run_config_name
+}
+
 output "source_annotation_generation" {
-  description = "Pinned generation of payload/annotations/instances.json."
-  value       = var.source_annotation_generation
+  description = "Pinned generation of the dataset annotation object."
+  value       = local.source_annotation_generation
 }
 
 output "trainer_gpu_type" {
@@ -65,5 +70,5 @@ output "trainer_zone" {
 
 output "training_image" {
   description = "Digest-pinned training image this run applies."
-  value       = var.training_image
+  value       = local.training_image
 }

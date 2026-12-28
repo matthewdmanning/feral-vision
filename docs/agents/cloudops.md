@@ -104,7 +104,7 @@ Terraform's Google provider will use, not the Python clients.
 
 | Code | Access | Reason |
 | --- | --- | --- |
-| `resolve_project_id.py`, `cloud/check_training_image.py`, `cloud/stage_model.py`, `cloud_preflight.py`, `runs/wait_for_training.py` (called by `runs/detection.sh`), `cloud/materialize_detection_variant.sh`, `terraform/preflight/preflight.py`, the Artifact Registry reads in `cloud/build_training_image.sh` | Python API clients, ADC | Issue #90. |
+| `resolve_project_id.py`, `cloud/check_training_image.py`, `cloud/stage_model.py`, `cloud_preflight.py`, `runs/wait_for_training.py` (called by `runs/deploy_training_vm.sh`), `cloud/materialize_detection_variant.sh`, `terraform/preflight/preflight.py`, the Artifact Registry reads in `cloud/build_training_image.sh` | Python API clients, ADC | Issue #90. |
 | Local provider `cloud/load_training_parameters.local.sh` (gitignored) | `render_parameter`, ADC | The project comes from `PROJECT_ID` or `GOOGLE_CLOUD_PROJECT`. The ADC quota project can name a different project. |
 | `cloud/submit_cloud_build.py` (called by `cloud/build_training_image.sh`) | Cloud Build, Cloud Storage, and Cloud Logging Python clients | It packs the files Git does not ignore into a `.tar.gz`, uploads it to the source bucket, creates the build, waits for it, and prints the build log. |
 | VM startup `trainer_startup.sh.tftpl`, on the VM host | Standard-library Python at `/usr/bin/python3` and the metadata server's access token | The Deep Learning VM image lists no Google client library. The host only signs Docker in to Artifact Registry and uploads the evidence file. Ubuntu 22.04 cloud images ship `python3` (3.10); startup checks `/usr/bin/python3` before its first Google call. |
@@ -116,7 +116,7 @@ Terraform's Google provider will use, not the Python clients.
 There is one supported GPU training path:
 
 ~~~text
-feral-vision/conf/runs/detection.yaml
+feral-vision/conf/runs/<recipe>.yaml
         |
 feral-vision/deploy/Dockerfile.gcp
         |
@@ -128,9 +128,9 @@ digest-pinned Artifact Registry image
         |
 feral-vision/terraform/preflight/preflight.py
         |
-feral-vision/terraform/runs/detection/
+feral-vision/terraform/runs/training_vm/
         |
-feral-vision/scripts/runs/detection.sh
+feral-vision/scripts/runs/deploy_training_vm.sh
 ~~~
 
 Do not add a run-specific training Dockerfile, duplicate Run Recipe, alternate
@@ -266,7 +266,7 @@ the saved plan, GCP prerequisites, Dataset Artifact manifest/hash, quotas, and
 run-artifact writeability. A passing run emits `deployment-manifest.json` with
 the SHA-256 of the exact saved plan.
 
-Apply through [`feral-vision/scripts/runs/detection.sh`](../../feral-vision/scripts/runs/detection.sh).
+Apply through [`feral-vision/scripts/runs/deploy_training_vm.sh`](../../feral-vision/scripts/runs/deploy_training_vm.sh).
 The launcher rejects a modified plan, records Terraform outputs, confirms the
 instance reached `RUNNING`, collects serial output, and waits for terminal
 `training-evidence.json`.

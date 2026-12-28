@@ -52,13 +52,14 @@ def test_preflight_command_redacts_bucket_and_keeps_stderr() -> None:
         assert "private-output-bucket" not in report
 
 
-def test_gpu_deployment_pins_the_detection_recipe() -> None:
-    """Other Run Recipes may exist locally; GPU deployment composes only detection."""
-    assert (ROOT / "conf" / "runs" / "detection.yaml").is_file()
-    locals_tf = (ROOT / "terraform" / "runs" / "detection" / "locals.tf").read_text()
-    assert 'run_config_name = "runs/detection"' in locals_tf
+def test_gpu_deployment_requires_explicit_run_config_name() -> None:
+    """The generic GPU deployment accepts any Run Recipe and has no task default."""
+    locals_tf = (ROOT / "terraform" / "runs" / "training_vm" / "locals.tf").read_text()
+    assert "run_settings.run_config_name" not in locals_tf
+    assert "detection" not in locals_tf
     container = (ROOT / "scripts" / "runs" / "container_train.sh").read_text()
-    assert 'export CONFIG_NAME="runs/detection"' in container
+    assert ': "${CONFIG_NAME:?CONFIG_NAME must name the Hydra Run Recipe}"' in container
+    assert "detection" not in container
 
 
 def test_only_one_gpu_training_dockerfile_exists() -> None:
@@ -76,7 +77,7 @@ def test_gpu_runtime_uses_dataset_manifest_and_not_dvc() -> None:
         ROOT
         / "terraform"
         / "runs"
-        / "detection"
+        / "training_vm"
         / "templates"
         / "trainer_startup.sh.tftpl",
         ROOT / "scripts" / "runs" / "container_train.sh",
@@ -137,7 +138,7 @@ def test_vm_authenticates_registry_before_pull_and_checks_host_gpu_runtime() -> 
         ROOT
         / "terraform"
         / "runs"
-        / "detection"
+        / "training_vm"
         / "templates"
         / "trainer_startup.sh.tftpl"
     ).read_text()
@@ -154,7 +155,7 @@ def _startup() -> str:
         ROOT
         / "terraform"
         / "runs"
-        / "detection"
+        / "training_vm"
         / "templates"
         / "trainer_startup.sh.tftpl"
     ).read_text()
@@ -223,7 +224,7 @@ def test_vm_host_helper_uploads_with_a_metadata_token(
 
 def test_preflight_and_launcher_pin_the_handoff() -> None:
     preflight = (ROOT / "terraform" / "preflight" / "preflight.py").read_text()
-    launcher = (ROOT / "scripts" / "runs" / "detection.sh").read_text()
+    launcher = (ROOT / "scripts" / "runs" / "deploy_training_vm.sh").read_text()
 
     assert "deployment-manifest.json" in preflight
     assert "terraform_plan_sha256" in preflight
@@ -264,18 +265,14 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
     module_globals = namespace["_run_id_unused"].__globals__
     module_globals["create_service"] = lambda *_: object()
     module_globals["list_objects"] = fake_list
-    facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs/detection"}
+    facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs"}
 
     answers[:] = [[], [], []]
     namespace["_run_id_unused"](facts, namespace["Reporter"]())
     assert calls == [
-        ("gs://out/runs/detection/data", None, "runs/detection/data/*/*/run-1/**"),
-        (
-            "gs://out/runs/detection/datasets",
-            None,
-            "runs/detection/datasets/*/*/*/run-1/**",
-        ),
-        ("gs://out/runs/detection/run-1", 1, None),
+        ("gs://out/runs", None, "runs/*/data/*/*/run-1/**"),
+        ("gs://out/runs", None, "runs/*/datasets/*/*/*/run-1/**"),
+        ("gs://out/runs", None, "runs/*/run-1/**"),
     ]
 
     for used in (
@@ -286,3 +283,26 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
         answers[:] = used
         with pytest.raises(namespace["PreflightFailure"]):
             namespace["_run_id_unused"](facts, namespace["Reporter"]())
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+def test_preflight_takes_the_recipe_from_the_hydra_runs_folder(
+    tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Preflight accepts every recipe in conf/runs, no other name, and no default."""
+    path = tree / "terraform" / "preflight" / "preflight.py"
+    parse_args = runpy.run_path(str(path))["parse_args"]
+
+    for recipe in (tree / "conf" / "runs").glob("*.yaml"):
+        monkeypatch.setattr("sys.argv", [str(path), "--config-name", recipe.stem])
+        assert parse_args().config_name == recipe.stem
+
+    for arguments in (
+        ["--config-name", "runs/detection"],
+        ["--config-name", "detecton"],
+        [],
+    ):
+        monkeypatch.setattr("sys.argv", [str(path), *arguments])
+        with pytest.raises(SystemExit):
+            parse_args()
+        assert "--config-name" in capsys.readouterr().err

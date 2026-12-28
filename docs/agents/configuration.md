@@ -10,8 +10,10 @@ name and uses that Hydra configuration as written. It supplies no overrides.
 single mandatory experiment. Use `src/sightkit_learn/config/` as the contract;
 Hydra composition produces an OmegaConf `DictConfig`.
 
-The existing detection deployment selects `runs/detection`; that describes its
-current wiring and does not constrain the generic training template. See the
+The GPU deployment trains the recipe that preflight's `--config-name` selects
+from `conf/runs/`, for example `detection`; it has no default recipe. The
+recipe name is configuration, not environment, so Parameter Manager does not
+hold it. See the
 [training guide](../guide/training.rst) for configuration and output handling.
 
 Component YAML files under `data/`, `model/`, `train/`, `inference/`,
@@ -60,7 +62,7 @@ explicitly for the held-out Dataset.
 ## Deployment boundary
 
 Hydra owns training behavior. Terraform and image-build configuration do not
-belong in Hydra. GPU infrastructure is owned by `feral-vision/terraform/runs/detection/` and
+belong in Hydra. GPU infrastructure is owned by `feral-vision/terraform/runs/training_vm/` and
 the training image is owned by `feral-vision/deploy/Dockerfile.gcp` plus
 `feral-vision/deploy/cloudbuild.training-image.yaml`.
 

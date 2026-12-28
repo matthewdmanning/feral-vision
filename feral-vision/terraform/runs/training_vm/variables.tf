@@ -1,5 +1,5 @@
 variable "artifact_prefix" {
-  description = "Writable gs:// prefix for MLflow outputs, checkpoints, Model Artifacts, and training evidence."
+  description = "Writable gs:// prefix for MLflow outputs, checkpoints, Model Artifacts, and training evidence, normally gs://<output bucket>/runs. The recipe name, Dataset Artifact prefix, and run_id are added below it."
   type        = string
   nullable    = false
 
@@ -60,7 +60,7 @@ variable "dataset_host_mount_dir" {
 variable "instance_tags" {
   description = "Network tags applied to the training VM so existing firewall policy can select it."
   type        = list(string)
-  default     = ["cloud-detection-gpu"]
+  default     = ["cloud-training-gpu"]
   nullable    = false
 }
 
@@ -69,7 +69,7 @@ variable "labels" {
   type        = map(string)
   default = {
     managed-by = "terraform"
-    purpose    = "detection-training"
+    purpose    = "gpu-training"
   }
   nullable = false
 }
@@ -123,8 +123,19 @@ variable "project_id" {
   nullable    = false
 }
 
+variable "run_config_name" {
+  description = "Run Recipe to train: the file name in conf/runs/ without .yaml, such as detection. Preflight sets it from --config-name."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._-]*$", var.run_config_name))
+    error_message = "run_config_name must be a file name in conf/runs/ without the folder or .yaml."
+  }
+}
+
 variable "run_id" {
-  description = "Unique identifier for this detection training run. Every run-scoped name derives from it. It is also the run_parameter version that holds this run's settings."
+  description = "Unique identifier for this training run. Every run-scoped name derives from it. It is also the run_parameter version that holds this run's settings."
   type        = string
   nullable    = false
 

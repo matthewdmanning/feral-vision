@@ -57,29 +57,35 @@ and removes `gs://` and an optional trailing slash for the dataset bucket.
 This setting supplies Terraform's `bucket_name` dataset input, overriding
 any bucket name supplied in a variable file or command-line variable.
 `TRAINING_OUTPUT_BUCKET_URI` from the same file supplies the output bucket;
-preflight sets `artifact_prefix` to that URI plus `/runs/detection`, overriding
+preflight sets `artifact_prefix` to that URI plus `/runs`, overriding
 older output settings in variable files or command-line variables. Both bucket
 values are redacted from reports, checkpoint output, and recorded commands.
 The URI must name a bucket without an object path. Terraform uses the local
-`terraform/runs/detection/terraform.tfstate` file under the production folder.
+`terraform/runs/training_vm/terraform.tfstate` file under the production folder.
 Initialization uses `-reconfigure`; it does not migrate remote state.
 The bucket value is redacted from checkpoint output and recorded commands.
 Local state, `.terraform/`, and saved plans are private generated files.
 
 ```bash
 uv run --frozen python terraform/preflight/preflight.py \
+  --config-name detection \
   --var-file /path/to/run.tfvars
 ```
+
+`--config-name` is required and has no default. It accepts only the recipes in
+`conf/runs/`: `conf/runs/detection.yaml` is `detection`. Preflight passes
+it to Terraform as `run_config_name`.
 
 Individual Terraform variables may also be supplied directly:
 
 ```bash
 uv run --frozen python terraform/preflight/preflight.py \
+  --config-name detection \
   --var 'run_id=run-20260926-a' \
   --var 'run_parameter=fv-run-dev' \
   --var 'project_id=my-project' \
   --var 'service_account_email=trainer@my-project.iam.gserviceaccount.com' \
-  --var 'artifact_prefix=gs://my-operations-bucket/runs/detection'
+  --var 'artifact_prefix=gs://my-operations-bucket/runs'
 ```
 
 Use `--skip-write-probe` only when a read-only cloud preflight is explicitly
@@ -107,7 +113,7 @@ Major checkpoints are:
 5. `PLAN_CHECKS`
 6. `GCP_PREREQUISITES`
 7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
-   uses this `run_id`, for any dataset. Choose a new `run_id`.
+   uses this `run_id`, for any recipe or dataset. Choose a new `run_id`.
 8. `ARTIFACT_WRITE_PROBE`
 9. `DEPLOYMENT_MANIFEST`
 10. `SUMMARY`
@@ -121,14 +127,14 @@ check to a warning merely to get an apply through.
 Review the exact saved plan:
 
 ```bash
-terraform -chdir=terraform/runs/detection show \
+terraform -chdir=terraform/runs/training_vm show \
   terraform/preflight/reports/<timestamp>/deployment.tfplan
 ```
 
 Then apply through the canonical launcher:
 
 ```bash
-scripts/runs/detection.sh \
+scripts/runs/deploy_training_vm.sh \
   --manifest terraform/preflight/reports/<timestamp>/deployment-manifest.json
 ```
 

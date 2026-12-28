@@ -74,7 +74,7 @@ docs/external_refs/mlflow_examples.md
 # Local augmentation-preview renders
 aug_preview/
 
-feral-vision/terraform/runs/detection/run.tfvars
+feral-vision/terraform/runs/training_vm/run.tfvars
 # Ephemeral first augmented detection-run evidence
 artifacts/*/
 

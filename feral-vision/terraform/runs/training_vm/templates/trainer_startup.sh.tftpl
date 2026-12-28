@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Detection trainer startup.
+# GPU trainer startup.
 #
 # Stages one immutable Dataset Artifact from the dataset-only bucket onto the
 # attached Local SSD, verifies its published dataset-artifact.json,
@@ -200,7 +200,8 @@ stage="verify_staged_dataset"
 checkpoint "starting"
 test -d "$dataset_host_mount_dir/images"
 test -n "$(ls -A "$dataset_host_mount_dir/images")"
-test -s "$dataset_host_mount_dir/annotations/instances.json"
+test -d "$dataset_host_mount_dir/annotations"
+test -n "$(ls -A "$dataset_host_mount_dir/annotations")"
 test -s "$dataset_manifest_host_path"
 dataset_artifact_sha256="$(sha256sum "$dataset_manifest_host_path" | awk '{print $1}')"
 test -n "$dataset_artifact_sha256"
@@ -212,6 +213,7 @@ checkpoint "starting recipe=$run_config_name"
 docker run --rm \
   --gpus all \
   -v "$local_ssd_mount_dir:/data" \
+  -e CONFIG_NAME="runs/$run_config_name" \
   -e TRAIN_DATA="$dataset_container_mount_dir" \
   -e DATASET_ARTIFACT_MANIFEST="$dataset_manifest_container_path" \
   -e DATASET_ARTIFACT_SHA256="$dataset_artifact_sha256" \

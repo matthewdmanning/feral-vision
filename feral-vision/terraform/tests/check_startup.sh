@@ -28,7 +28,7 @@ inputs = {
     "dataset_host_mount_dir": "/mnt/disks/ssd/dataset",
     "dataset_container_mount_dir": "/data/dataset",
     "mlflow_tracking_uri": "sqlite:////data/mlflow.db",
-    "run_config_name": "runs/detection",
+    "run_config_name": "detection",
 }
 cases = [
     ("default setup", {}, None),
@@ -45,7 +45,7 @@ cases = [
 ]
 environment = os.environ.copy()
 events = subprocess.run(
-    ["terraform", f"-chdir={root / 'tests'}", "test", "-filter=detection_run_unit_test.tftest.hcl", "-json", "-verbose"],
+    ["terraform", f"-chdir={root / 'tests'}", "test", "-filter=training_vm_unit_test.tftest.hcl", "-json", "-verbose"],
     env=environment, text=True, capture_output=True, check=True,
 )
 first = next(
@@ -114,7 +114,7 @@ esac
 with tempfile.TemporaryDirectory(prefix="feral-startup-check-") as work:
     for label, changes, expected in cases:
         values = inputs | changes
-        expression = "jsonencode(templatefile(" + json.dumps(str(root / "runs/detection/templates/trainer_startup.sh.tftpl")) + "," + json.dumps(values) + "))"
+        expression = "jsonencode(templatefile(" + json.dumps(str(root / "runs/training_vm/templates/trainer_startup.sh.tftpl")) + "," + json.dumps(values) + "))"
         rendered = subprocess.run(
             ["terraform", f"-chdir={work}", "console", "-no-color"],
             input=expression + "\n", text=True, capture_output=True, check=True,

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly terraform_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../terraform/runs/detection" && pwd)"
+readonly terraform_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../terraform/runs/training_vm" && pwd)"
 
 usage() {
   cat <<'EOF'
 Usage:
-  scripts/runs/detection.sh --manifest terraform/preflight/reports/<timestamp>/deployment-manifest.json
+  scripts/runs/deploy_training_vm.sh --manifest terraform/preflight/reports/<timestamp>/deployment-manifest.json
 
 Applies only the exact saved Terraform plan that passed deployment preflight,
 then captures VM startup logs and terminal training evidence.

@@ -9,14 +9,14 @@ by the generic training runner.
 Run in a temporary VM
 ---------------------
 
-For the Terraform detection deployment, preflight reads the dataset bucket from
+For the Terraform GPU training deployment, preflight reads the dataset bucket from
 ``TRAINING_DATA_BUCKET_URI`` in the repository-root ``.env.local``. Use a
 ``gs://`` bucket URI without an object path. Preflight removes the URI scheme
 and passes the bucket name to Terraform. State is a local ``terraform.tfstate``
-file in ``feral-vision/terraform/runs/detection/``. Keep state and saved plans
+file in ``feral-vision/terraform/runs/training_vm/``. Keep state and saved plans
 private. The bucket value is redacted in checkpoints.
 Set ``TRAINING_OUTPUT_BUCKET_URI`` in the same file to the separate output
-bucket URI. Preflight places training outputs under its ``runs/detection``
+bucket URI. Preflight places training outputs under its ``runs/<recipe>``
 prefix and redacts both bucket values in reports and checkpoint output.
 
 Start inside a prepared Compute Engine container with ``sightkit_learn`` and
@@ -241,8 +241,9 @@ converts and resizes. Run it locally with::
    uv run python -m sightkit_learn.training.trainer \
        --config-dir feral-vision/conf --config-name runs/atrw_reid
 
-It has no validation split or re-identification metrics yet, and GPU
-deployment still composes only ``runs/detection``.
+It has no validation split or re-identification metrics yet. The GPU deployment
+trains the recipe that preflight's ``--config-name`` selects, but this recipe has not run
+there yet.
 
 MLflow publication
 ------------------
@@ -308,7 +309,7 @@ training image, Dataset Artifact URI, and Dataset Artifact manifest SHA-256.
 
 Apply only through::
 
-   feral-vision/scripts/runs/detection.sh --manifest feral-vision/terraform/preflight/reports/<timestamp>/deployment-manifest.json
+   feral-vision/scripts/runs/deploy_training_vm.sh --manifest feral-vision/terraform/preflight/reports/<timestamp>/deployment-manifest.json
 
 The launcher rejects a changed plan, collects startup logs, waits for terminal
 ``training-evidence.json``, and verifies that the Dataset Artifact manifest hash
