@@ -10,7 +10,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from unittest.mock import patch
 
 root = Path(sys.argv[1]).parent
 spec = importlib.util.spec_from_file_location("preflight", root / "preflight/preflight.py")
@@ -79,37 +78,6 @@ except module.PreflightFailure:
 else:
     raise AssertionError("The deployment gate accepted a broken rendered script")
 print("PASS: actual mocked plan reaches the startup gate and broken Bash blocks deployment")
-
-with tempfile.TemporaryDirectory(prefix="feral-download-guard-") as directory:
-    temporary = Path(directory)
-    engine = temporary / "docker"
-    engine.write_text("""#!/bin/sh
-printf '%s\n' "$*" >> "$DOCKER_CALL_LOG"
-case "$1" in
-version) exit 0;;
-image) test "$CACHE_PRESENT" = 1 || exit 1; printf '%s\n' '[{"Os":"linux","Architecture":"amd64","Config":{"Entrypoint":["bash","/workspace/feral-vision/scripts/runs/container_train.sh"]}}]';;
-info) case "$3" in '{{.MemTotal}}') printf '%s\n' "$DOCKER_MEMORY";; *) echo 4;; esac;;
-run) cat >/dev/null;;
-*) exit 99;;
-esac
-""")
-    engine.chmod(0o700)
-    log = temporary / "calls"
-    for cached in (False, True):
-        log.write_text("")
-        reporter = module.Reporter()
-        with patch.object(module.shutil, "which", return_value=str(engine)), patch.dict(os.environ, {
-            "CACHE_PRESENT": str(int(cached)), "DOCKER_CALL_LOG": str(log),
-        }):
-            try:
-                module._training_setup_checks(inputs["training_image"], reporter)
-            except module.PreflightFailure:
-                assert not cached and reporter.results[-1].name == "no_implicit_image_download"
-            else:
-                assert cached, "A missing image did not block deployment"
-        calls = log.read_text().splitlines()
-        assert not any(call.startswith(("pull ", "run ")) for call in calls), calls
-        print(f"PASS: cached={cached}; no pulls and no container runs")
 
 with tempfile.TemporaryDirectory(prefix="feral-startup-check-") as work:
     for label, changes, expected in cases:

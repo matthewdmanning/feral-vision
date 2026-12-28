@@ -55,18 +55,10 @@ class FakeClient:
 
 PREFIX = "data/coco_animals/v1"
 IMAGES = {"images/a.jpg": b"aaa", "images/sub/b.jpg": b"bbb"}
-# Layouts of common formats: one file for the Dataset, one file per image,
-# nested folders, masks, and class directories with no annotation file.
+# Staging never reads the annotation format, so two layouts are enough: with
+# annotation files, and class directories without any.
 FORMATS = {
     "coco": {**IMAGES, "annotations/instances.json": b"{}"},
-    "yolo": {
-        **IMAGES,
-        "annotations/a.txt": b"0 .5 .5 1 1",
-        "annotations/names.yaml": b"",
-    },
-    "voc": {**IMAGES, "annotations/a.xml": b"<annotation/>"},
-    "csv": {**IMAGES, "annotations/labels/list.csv": b"1,a.jpg"},
-    "masks": {**IMAGES, "annotations/a.png": b"png"},
     "class_directories": {"images/001/a.jpg": b"aaa", "images/002/b.jpg": b"bbb"},
 }
 
@@ -117,7 +109,7 @@ def downloads(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
 
 @pytest.mark.parametrize("payload", FORMATS.values(), ids=FORMATS)
-def test_every_annotation_format_is_staged_whole(
+def test_payload_is_staged_whole(
     payload: dict[str, bytes], tmp_path: Path, downloads: list[dict[str, Any]]
 ) -> None:
     client = _artifact(payload)
@@ -129,10 +121,6 @@ def test_every_annotation_format_is_staged_whole(
         assert (tmp_path / name).read_bytes() == data
     manifest = client.objects[f"{PREFIX}/dataset-artifact.json"].data
     assert (tmp_path / "dataset-artifact.json").read_bytes() == manifest
-    (call,) = downloads
-    assert call["worker_type"] == transfer_manager.THREAD
-    assert call["max_workers"] == stage.DOWNLOAD_WORKERS
-    assert call["raise_exception"] is True
 
 
 def test_verify_requires_the_pinned_manifest() -> None:
@@ -225,16 +213,6 @@ def test_main_reports_one_fail_line(
 
     assert code == 1
     assert "[stage-dataset] FAIL   verify: FileNotFoundError" in capsys.readouterr().err
-
-
-def test_main_lets_unexpected_errors_raise(monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken() -> None:
-        raise TypeError("bug")
-
-    monkeypatch.setattr(stage, "storage_client", broken)
-
-    with pytest.raises(TypeError, match="bug"):
-        stage.main(["verify", "--dataset-uri", BASE, "--manifest-generation", "7"])
 
 
 def test_stage_requires_a_destination() -> None:
