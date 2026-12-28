@@ -416,6 +416,7 @@ def test_ultralytics_architecture_inspection_reports_weight_options_without_inve
     assert props.cv_task == [CVTask.DETECTION]
     assert metadata["names"] is None
     assert metadata["nc"] == 80
+    assert metadata["architecture_file"] == "ultralytics/cfg/models/11/yolo11.yaml"
     assert metadata["available_weights"] == sorted(
         f"yolo11{scale}.pt" for scale in "nsmlx"
     )

@@ -229,6 +229,15 @@ class UltralyticsAdapter(SourceAdapter):
             raise ValueError(
                 f"no published architecture metadata for {model_id!r}; supply an architecture YAML identifier"
             )
+        # A packaged YAML is stored relative to the package, so the registry
+        # holds no machine-specific path.
+        architecture_file = None
+        if architecture_path is not None:
+            architecture_file = (
+                (Path(ROOT.name) / architecture_path.relative_to(ROOT)).as_posix()
+                if architecture_path.is_relative_to(ROOT)
+                else str(architecture_path)
+            )
         checkpoints = {stem + ".pt"}
         if path.suffix in {".yaml", ".yml"}:
             base, separator, suffix = stem.partition("-")
@@ -263,7 +272,7 @@ class UltralyticsAdapter(SourceAdapter):
             "task": task,
             "nc": architecture.get("nc"),
             "names": None,
-            "architecture_file": str(architecture_path) if architecture_path else None,
+            "architecture_file": architecture_file,
             "architecture_location": f"ultralytics.{class_name}",
             "documentation": inspect.getdoc(getattr(ultralytics, class_name).__init__),
             "available_weights": sorted(checkpoints & GITHUB_ASSETS_NAMES),
