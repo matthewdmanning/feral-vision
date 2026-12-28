@@ -60,7 +60,7 @@ uv run --frozen python terraform/preflight/preflight.py \
   --var 'training_image=us-east4-docker.pkg.dev/my-project/repo/trainer@sha256:<digest>' \
   --var 'dataset_artifact_prefix=datasets/coco/train2017/variant-a' \
   --var 'source_annotation_generation=1756000000000001' \
-  --var 'artifact_prefix=gs://my-operations-bucket/runs/detection'
+  --var 'artifact_prefix=gs://my-operations-bucket/runs'
 ```
 
 Use `--skip-write-probe` only when a read-only cloud preflight is explicitly
@@ -85,10 +85,11 @@ Major checkpoints are:
 2. `REPOSITORY_CHECKS`
 3. `STATIC_TERRAFORM`
 4. `TERRAFORM_PLAN`
-5. `PLAN_CHECKS`
+5. `PLAN_CHECKS`: also fails if `run_config_name` has no matching
+   `conf/runs/<recipe>.yaml`.
 6. `GCP_PREREQUISITES`
 7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
-   uses this `run_id`, for any dataset. Choose a new `run_id`.
+   uses this `run_id`, for any recipe or dataset. Choose a new `run_id`.
 8. `ARTIFACT_WRITE_PROBE`
 9. `DEPLOYMENT_MANIFEST`
 10. `SUMMARY`

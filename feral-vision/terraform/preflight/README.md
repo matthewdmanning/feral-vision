@@ -57,7 +57,7 @@ and removes `gs://` and an optional trailing slash for the dataset bucket.
 This setting supplies Terraform's `bucket_name` dataset input, overriding
 any bucket name supplied in a variable file or command-line variable.
 `TRAINING_OUTPUT_BUCKET_URI` from the same file supplies the output bucket;
-preflight sets `artifact_prefix` to that URI plus `/runs/detection`, overriding
+preflight sets `artifact_prefix` to that URI plus `/runs`, overriding
 older output settings in variable files or command-line variables. Both bucket
 values are redacted from reports, checkpoint output, and recorded commands.
 The URI must name a bucket without an object path. Terraform uses the local
@@ -79,7 +79,7 @@ uv run --frozen python terraform/preflight/preflight.py \
   --var 'run_parameter=fv-run-dev' \
   --var 'project_id=my-project' \
   --var 'service_account_email=trainer@my-project.iam.gserviceaccount.com' \
-  --var 'artifact_prefix=gs://my-operations-bucket/runs/detection'
+  --var 'artifact_prefix=gs://my-operations-bucket/runs'
 ```
 
 Use `--skip-write-probe` only when a read-only cloud preflight is explicitly
@@ -104,10 +104,11 @@ Major checkpoints are:
 2. `REPOSITORY_CHECKS`
 3. `STATIC_TERRAFORM`
 4. `TERRAFORM_PLAN`
-5. `PLAN_CHECKS`
+5. `PLAN_CHECKS`: also fails if `run_config_name` has no matching
+   `conf/runs/<recipe>.yaml`.
 6. `GCP_PREREQUISITES`
 7. `RUN_ID_UNUSED`: fails if any run folder under `artifact_prefix` already
-   uses this `run_id`, for any dataset. Choose a new `run_id`.
+   uses this `run_id`, for any recipe or dataset. Choose a new `run_id`.
 8. `ARTIFACT_WRITE_PROBE`
 9. `DEPLOYMENT_MANIFEST`
 10. `SUMMARY`

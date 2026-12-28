@@ -309,6 +309,29 @@ def _repository_checks(repository_root: Path, reporter: Reporter) -> None:
     )
 
 
+def _selected_recipe_check(
+    repository_root: Path, run_config_name: str, reporter: Reporter
+) -> None:
+    """Block a deployment whose selected Run Recipe has no config file.
+
+    Parameters
+    ----------
+    repository_root : Path
+        Production folder that holds ``conf/``.
+    run_config_name : str
+        Hydra config name from the saved plan, such as ``runs/detection``.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+    """
+    recipe = repository_root / "conf" / f"{run_config_name}.yaml"
+    reporter.assertion(
+        "PLAN_CHECKS",
+        "selected_run_recipe_exists",
+        recipe.is_file(),
+        f"run_config_name={run_config_name} must name conf/{run_config_name}.yaml",
+    )
+
+
 def _root_resources(module: dict[str, Any]) -> list[dict[str, Any]]:
     resources = list(module.get("resources", []))
     for child in module.get("child_modules", []):
@@ -579,6 +602,7 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
         "dataset_uri": _output(plan, "dataset_artifact_uri"),
         "annotation_generation": str(_output(plan, "source_annotation_generation")),
         "run_artifact_uri": _output(plan, "run_artifact_uri"),
+        "run_config_name": run_config_name,
         "artifact_prefix": plan.get("variables", {})
         .get("artifact_prefix", {})
         .get("value"),
@@ -823,9 +847,9 @@ def _run_id_unused(facts: dict[str, Any], reporter: Reporter) -> None:
     The bucket layout fixes where a run folder sits, so each check matches
     the run ID only at that exact depth:
 
-    - ``<artifact_prefix>/data/<data config>/<version>/<run_id>``
-    - ``<artifact_prefix>/datasets/<source>/<split>/<artifact>/<run_id>``
-    - ``<artifact_prefix>/<run_id>``, written before the dataset was in the path
+    - ``<artifact_prefix>/<recipe>/data/<data config>/<version>/<run_id>``
+    - ``<artifact_prefix>/<recipe>/datasets/<source>/<split>/<artifact>/<run_id>``
+    - ``<artifact_prefix>/<recipe>/<run_id>``, written before the dataset was in the path
 
     In ``matchGlob``, ``*`` stops at ``/``, so a folder deeper in the tree
     with the same name as the run ID does not match.
@@ -844,14 +868,12 @@ def _run_id_unused(facts: dict[str, Any], reporter: Reporter) -> None:
         "run_folders_with_this_id",
         lambda: (
             list_objects(
-                storage, f"{base}/data", match_glob=f"{base_name}/data/*/*/{run_id}/**"
+                storage, base, match_glob=f"{base_name}/*/data/*/*/{run_id}/**"
             )
             + list_objects(
-                storage,
-                f"{base}/datasets",
-                match_glob=f"{base_name}/datasets/*/*/*/{run_id}/**",
+                storage, base, match_glob=f"{base_name}/*/datasets/*/*/*/{run_id}/**"
             )
-            + list_objects(storage, f"{base}/{run_id}", max_results=1)
+            + list_objects(storage, base, match_glob=f"{base_name}/*/{run_id}/**")
         ),
     )
     reporter.assertion(
@@ -1070,6 +1092,7 @@ def main() -> int:
         plan_json_path.write_text(shown.stdout)
         plan = json.loads(shown.stdout)
         facts = _plan_checks(plan, reporter)
+        _selected_recipe_check(repository_root, facts["run_config_name"], reporter)
         metadata.update(facts)
 
         _cloud_checks(facts, reporter, report_dir)

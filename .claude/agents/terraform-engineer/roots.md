@@ -48,7 +48,7 @@ copies per run and sibling GPU roots are banned.
 - **Bucket inputs**: preflight reads `TRAINING_DATA_BUCKET_URI` from the
   repository-root `.env.local`, strips the URI scheme and a trailing slash, and passes
   it as `bucket_name`. `TRAINING_OUTPUT_BUCKET_URI` sets `artifact_prefix` to
-  its `/runs/detection` prefix. Both override variable-file and command-line
+  its `/runs` prefix; Terraform adds the recipe name. Both override variable-file and command-line
   values and are redacted from reports. Refer to them by key name only.
 
 ### Dataset Artifact boundary

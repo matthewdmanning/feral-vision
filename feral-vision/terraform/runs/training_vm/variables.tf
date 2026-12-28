@@ -1,5 +1,5 @@
 variable "artifact_prefix" {
-  description = "Writable gs:// prefix for MLflow outputs, checkpoints, Model Artifacts, and training evidence."
+  description = "Writable gs:// prefix for MLflow outputs, checkpoints, Model Artifacts, and training evidence, normally gs://<output bucket>/runs. The recipe name, Dataset Artifact prefix, and run_id are added below it."
   type        = string
   nullable    = false
 
