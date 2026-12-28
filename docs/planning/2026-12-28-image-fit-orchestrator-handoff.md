@@ -2,7 +2,7 @@
 
 ## State
 
-- Checked against `main` at `041f61d`, which includes the `runs/detection` crash fix (#114). Slice C is built; A, B, and D are not started. Slice E (image change records) was folded into B and D.
+- Checked against `main` at `0788e03`, which includes the `runs/detection` crash fix (#114) and the new testing rules (#117). Slice C is built; A, B, and D are not started. Slice E (image change records) was folded into B and D.
 - The [contracts file](2026-12-28-image-fit-contracts.md) is the only source for shared names and types.
 
 | Slice | Status | Starts when | Commit |
@@ -35,7 +35,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 
 | Slice | Accept when |
 | --- | --- |
-| all | Its verification list passes, plus the pytest suite without `as_needed` tests, and `ruff format --check`, with no new `ruff check` errors |
+| all | Its verification list passes, plus the test files that cover the change, `mypy src`, and `ruff format --check`, with no new `ruff check` errors. The full suite must pass in GitHub checks, which skip draft PRs |
 | all | Names, types, and defaults match the contracts exactly |
 | A | Unknown facts are `None`, and every model config still composes |
 | B | `image_facts.py` and `image_changes.py` import nothing about models or Hydra, and every saved image change has a record |
@@ -50,7 +50,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 
 ## Decisions already made
 
-- Agents start no training runs. The user does the real training at the end, after all slices. Until then, tests with tiny models are enough.
+- Agents start no training runs. The user does the real training at the end, after all slices. Until then, contract tests with mocked models are enough.
 - `resize` is the default. Detection uses `pad`.
 - `pad` does not support segmentation masks.
 - Classification gets one crop per box. Other tasks get one window around all boxes.

@@ -26,16 +26,15 @@
 - Tests use small 2D images and download nothing.
 - Record every image change, as [contract 5](#contract-5-image-change-records-b-provides-d-uses) says. Until B is merged, add no random image step, and save no changed images.
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
-- Finish with the pytest suite, without `as_needed` tests, and `ruff format --check`.
+- Run only the test files that cover your change, plus `mypy src` and `ruff format --check`. The full suite runs only in GitHub checks; agents must not run it.
 - Never run tests marked `as_needed`. They are for the user only, as [testing][testing] says.
 - Start no training runs, on CPU or GPU. The user does that at the end. Tests are enough for this work.
-- Test training code with a tiny model and one loss and backward step, on images of 32 px or less.
-- Get a provider model through its adapter, from a tiny local architecture file. Do not set by hand what the adapter should set.
+- For models, test only the type, size, and dimensions of the input and output, with a mock of the real model class. Do not test loss values or gradients. See the [model testing strategy](2026-12-28-model-testing-strategy.md).
+- Extend an existing test before adding one. Remove a test that a contract test already covers.
 - Use the `mlflow_database_uri` fixture for an MLflow store, and pass `pip_requirements` when a test logs a model.
 - Use official mocks, and prefer the tests that official libraries use, as [testing][testing] says. Real image operations on small images are allowed.
 - Share costly setup in a session fixture, and give each test its own copy. Cache a composed config only when tests just read it.
-- Run the suite in parallel with the command in [testing][testing].
-- Add no new `ruff check` errors. `main` already had 148 at `041f61d`.
+- Add no new `ruff check` errors. `main` already had 112 at `0788e03`.
 
 ## Contracts between slices
 
@@ -182,6 +181,6 @@ def check_changes(root: str | Path) -> bool: ...
 
 B owns `data/augmentations.py`, `docs/agents/data.md`, and `docs/api/data.rst`. D owns `training/tracking.py`. No other slice changes them.
 
-[rules]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/project_instructions.md
-[coding]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/coding-standards.md
+[rules]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/project_instructions.md
+[coding]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/coding-standards.md
 [testing]: ../agents/testing.md

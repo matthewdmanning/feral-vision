@@ -65,16 +65,16 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 - Run the report on a small YOLO Dataset with each fit. Check the exit codes.
 - A random transform in a custom loader fails the check. The `atrw_reid` recipe passes.
 - An unrecorded edit makes the report fail. A recorded one passes.
-- With a tiny model and the `mlflow_database_uri` fixture, a run stores its program record and the Dataset's records.
+- With the `mlflow_database_uri` fixture and no model, `log_image_changes` stores the program record and the Dataset's records in an active run.
 - `FitImage` gives the same pixels twice for each fit, which its program record relies on.
-- **Whole feature:** a test runs the report, then one loss step with a tiny model, on mixed-size images with each fit.
+- **Whole feature:** a test runs the report, then loads one batch, on mixed-size images with each fit. It checks the batch's type and shape.
 
-[d-skill]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md
-[d-hand]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L29
-[d-s2]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L96
-[d-s3]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L137
-[d-s4]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L165
-[d-track]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/tracking.py#L68
-[d-main]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/trainer.py#L459
-[d-test]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/tests/test_config_contracts.py
+[d-skill]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/.agents/skills/training-run/SKILL.md
+[d-hand]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/.agents/skills/training-run/SKILL.md?plain=1#L29
+[d-s2]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/.agents/skills/training-run/SKILL.md?plain=1#L96
+[d-s3]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/.agents/skills/training-run/SKILL.md?plain=1#L137
+[d-s4]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/.agents/skills/training-run/SKILL.md?plain=1#L165
+[d-track]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/training/tracking.py#L68
+[d-main]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/training/trainer.py#L463
+[d-test]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/tests/test_config_contracts.py
 [x-coco]: https://cocodataset.org/#detection-eval

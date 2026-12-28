@@ -36,21 +36,22 @@ The model inspector already records `in_channels`, `input_size`, and `min_input_
 
 ## Verification
 
-- Fixed and flexible results for TorchVision ViT and ResNet, and for their Hugging Face versions.
+- The size probe, with a mocked model: accepting both sizes gives flexible, rejecting the second gives fixed, and rejecting the first gives unknown.
+- The probe passes an input of the right shape and type, on the meta device.
 - Divisor 32 for YOLO detection. Update the exact values in `test_ultralytics_details_come_from_architecture_yaml`.
 - `check_image_size`: one case per rule, and a pass when `details` is `None`.
 - Every model config still composes, and has `in_channels` and `input_size`.
 
-[a-schema]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/config/schema.py#L72
-[a-arch]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/models/architecture.py#L57
-[a-hf]: https://github.com/matthewdmanning/feral-vision/tree/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/models/sources
-[a-hub]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/models/sources/TorchHubAdapter.py#L67
-[a-ul]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/models/sources/UltralyticsAdapter.py#L204
-[a-mcp]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/mcp/server/main.py#L258
-[a-conf]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/configuration.md?plain=1#L28
-[a-guide]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/guide/quickstart.rst?plain=1#L110
-[a-test]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/tests/test_architecture.py#L63
-[a-reg]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/models/offline_registry.py#L68
+[a-schema]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/config/schema.py#L74
+[a-arch]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/models/architecture.py#L57
+[a-hf]: https://github.com/matthewdmanning/feral-vision/tree/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/models/sources
+[a-hub]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/models/sources/TorchHubAdapter.py#L67
+[a-ul]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/models/sources/UltralyticsAdapter.py#L204
+[a-mcp]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/mcp/server/main.py#L258
+[a-conf]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/configuration.md?plain=1#L28
+[a-guide]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/guide/quickstart.rst?plain=1#L110
+[a-test]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/tests/test_architecture.py#L63
+[a-reg]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/models/offline_registry.py#L68
 [x-meta]: https://docs.pytorch.org/docs/stable/meta.html
 [x-hfproc]: https://huggingface.co/docs/transformers/main_classes/image_processor
 [x-ulcfg]: https://docs.ultralytics.com/usage/cfg/

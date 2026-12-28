@@ -73,13 +73,13 @@ Build the two parts as separate commits. Part 1 stays fast because it reads only
 
 **Already tested:** with Albumentations 2.0.8, seeds from the image path repeat exactly, and adding an image leaves the others unchanged. `ReplayCompose` output can hold NumPy arrays, which `json.dumps` rejects, so do not store it as is.
 
-[b-data]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/data.md
-[b-ann]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/annotations.py#L70
-[b-acq]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/acquisition.py
-[b-stage]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/augmentations.py#L516
-[b-variant]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/augmentations.py#L560
-[b-test]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/tests/test_augmentations.py
+[b-data]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/data.md
+[b-ann]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/data/annotations.py#L70
+[b-acq]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/data/acquisition.py
+[b-stage]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/data/augmentations.py#L516
+[b-variant]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/data/augmentations.py#L560
+[b-test]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/tests/test_augmentations.py
 [b-design]: ../external_refs/2026-12-12-data-versioning-augmentation-eval.md
 [b-replay]: ../external_refs/2026-12-12-replay-sensitivity-results.md
-[b-fix]: https://github.com/matthewdmanning/feral-vision/tree/041f61d367cb5145c83f823394612e461fcf3cd7/tests/fixtures
+[b-fix]: https://github.com/matthewdmanning/feral-vision/tree/0788e030394285ef053a6fc64101852c24235f8d/tests/fixtures
 [x-pil]: https://pillow.readthedocs.io/en/stable/reference/Image.html#PIL.Image.open

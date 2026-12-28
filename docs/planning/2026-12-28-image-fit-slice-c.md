@@ -50,21 +50,20 @@ Detection uses `pad`. It keeps animal shapes true, and matches how [Ultralytics 
 - `runs/detection` composes with `data.fit` set to `pad`. Other recipes keep `resize`.
 - Mixed-size and mixed-channel YOLO images form one batch at `image_size`.
 - Classification crops give one sample per box with the right label.
-- Classification crops give a tiny plain PyTorch model finite loss and gradients.
-- Mixed-size images give a tiny Ultralytics detector finite loss and gradients, with each fit.
+- Classification crops form a float32 batch with pixels from 0 to 1, and int64 labels.
 
-[action]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/ACTION_ITEMS.md
-[c-load]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/trainer.py#L403
-[c-ds]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/dataset.py#L14
-[c-io]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/io_utils.py#L109
-[c-col]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/detection.py#L25
-[c-schema]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/config/schema.py#L25
-[c-tf]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/transforms.py
-[c-atrw]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/feral-vision/conf/train/atrw_reid.yaml
-[c-train]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/training.md
-[c-tasks]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/training.md#hydra-selects-common-task-execution
-[c-test1]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/tests/test_dataset_loading.py
-[c-test2]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/tests/test_training_configuration.py
+[action]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/ACTION_ITEMS.md
+[c-load]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/training/trainer.py#L407
+[c-ds]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/data/dataset.py#L14
+[c-io]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/io_utils.py#L109
+[c-col]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/training/detection.py#L25
+[c-schema]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/config/schema.py#L25
+[c-tf]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/data/transforms.py
+[c-atrw]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/feral-vision/conf/train/atrw_reid.yaml
+[c-train]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/training.md
+[c-tasks]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/training.md#hydra-selects-common-task-execution
+[c-test1]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/tests/test_dataset_loading.py
+[c-test2]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/tests/test_training_configuration.py
 [x-tv]: https://docs.pytorch.org/vision/stable/transforms.html
 [x-letterbox]: https://github.com/ultralytics/ultralytics/blob/v8.4.188/docs/en/guides/preprocessing-annotated-data.md
 [x-tvcustom]: https://docs.pytorch.org/vision/stable/auto_examples/transforms/plot_custom_transforms.html
