@@ -34,11 +34,11 @@ def _service(api: str, version: str, responses: list[tuple[dict, Any]]) -> Any:
 def _git_repository(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
     root.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True, timeout=60)
     (root / ".gitignore").write_text("ignored/\n")
     (root / "tracked.txt").write_text("tracked")
     (root / "gone.txt").write_text("gone")
-    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True, timeout=60)
     (root / "gone.txt").unlink()
     (root / "new.txt").write_text("untracked")
     (root / "ignored").mkdir()
@@ -62,7 +62,7 @@ def test_source_files_leave_out_what_gcloudignore_excludes(tmp_path: Path) -> No
     (root / "docs").mkdir()
     (root / "docs" / "keep.md").write_text("keep")
     (root / "docs" / "tracked.md").write_text("tracked")
-    subprocess.run(["git", "add", "docs/tracked.md"], cwd=root, check=True)
+    subprocess.run(["git", "add", "docs/tracked.md"], cwd=root, check=True, timeout=60)
 
     assert cloud_build.source_files(root) == [
         ".gcloudignore",
@@ -81,7 +81,8 @@ def test_source_archive_holds_relative_paths(tmp_path: Path) -> None:
     with tarfile.open(archive) as tar:
         assert sorted(tar.getnames()) == files
         member = tar.extractfile("tracked.txt")
-        assert member is not None and member.read() == b"tracked"
+        assert member is not None
+        assert member.read() == b"tracked"
 
 
 def test_source_object_name_is_unique_per_call() -> None:
