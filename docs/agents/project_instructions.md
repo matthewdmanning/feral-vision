@@ -67,6 +67,9 @@ one.
   to MLflow.
 - **MLflow Model Registry** owns Registered Models; its offline journal is only
   a retry buffer.
+- **Albumentations** is the only augmentation library. Do not augment images
+  or annotations with another library, such as TorchVision transforms,
+  Kornia, or imgaug.
 - **Scripts and source code** own workflow control.
 
 ## Cloud change discipline
