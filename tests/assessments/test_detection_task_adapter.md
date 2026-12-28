@@ -22,9 +22,9 @@ Occurrence probability: 2
 
 #### default
 
-### test_loss_reuses_native_assignment_and_replaces_box_component_with_giou
+### test_loss_sends_normalized_batches_and_returns_named_scalars
 
-Purpose: Verify detection loss preserves native assignment and combines native classification with GIoU.
+Purpose: Verify the types and shapes sent to the native model and criterion, and that losses return as named scalars.
 
 Load-bearing: True
 

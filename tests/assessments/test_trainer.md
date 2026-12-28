@@ -115,25 +115,3 @@ Occurrence probability: 3
 #### tmp_path
 
 #### trainer_fixture_dataset
-
-### test_fit_trains_bbox_net_toward_real_annotation_boxes
-
-Purpose: Verify the training loop performs finite optimizer updates against targets loaded from real YOLO annotations using configured optimizer and loss variants; it does not prove convergence.
-
-Load-bearing: True
-
-Occurrence probability: 3
-
-#### tmp_path
-
-#### bbox_net_factory
-
-#### box_format
-
-#### batch_size
-
-#### optim_target
-
-#### loss_fn_target
-
-#### rows
