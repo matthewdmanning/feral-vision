@@ -1,0 +1,116 @@
+"""Contracts for reading image and box facts of a Dataset."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from sightkit_learn.data.image_facts import read_image_records, summarize_images
+
+
+def _save(root: Path, name: str, size: tuple[int, int], mode: str = "RGB") -> None:
+    """Write one blank image; ``size`` is (height, width)."""
+    path = root / "images" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new(mode, size[::-1]).save(path)
+
+
+def _label(root: Path, name: str, text: str) -> None:
+    path = root / "annotations" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+@pytest.mark.parametrize(
+    ("mode", "channels"),
+    [("L", 1), ("I;16", 1), ("P", 3), ("RGB", 3), ("RGBA", 4)],
+)
+def test_records_hold_the_stored_size_and_channels(tmp_path, mode, channels):
+    _save(tmp_path, "a.png", (12, 20), mode)
+
+    [record] = read_image_records(tmp_path)
+
+    assert record.path == Path("a.png")
+    assert (record.height, record.width) == (12, 20)
+    assert record.channels == channels
+    assert record.boxes.shape == (0, 4)
+    assert record.boxes.dtype == np.float32
+
+
+def test_records_are_sorted_and_skip_other_files(tmp_path):
+    for name in ("b.png", "class_2/a.jpg", "class_1/c.webp"):
+        _save(tmp_path, name, (8, 8))
+    (tmp_path / "images" / "notes.csv").write_text("not an image")
+
+    paths = [record.path.as_posix() for record in read_image_records(tmp_path)]
+
+    assert paths == ["b.png", "class_1/c.webp", "class_2/a.jpg"]
+
+
+def test_yolo_and_coco_boxes_give_equal_records(tmp_path):
+    yolo, coco = tmp_path / "yolo", tmp_path / "coco"
+    for root in (yolo, coco):
+        _save(root, "sub/a.png", (40, 80))
+        _save(root, "b.png", (30, 30))
+    _label(yolo, "sub/a.txt", "0 0.25 0.5 0.25 0.5\n1 0.75 0.5 0.25 0.5\n")
+    boxes = [[10, 10, 20, 20], [50, 10, 20, 20]]
+    instances = {
+        "images": [
+            {"id": 1, "file_name": "sub/a.png"},
+            {"id": 2, "file_name": "b.png"},
+        ],
+        "annotations": [
+            *({"image_id": 1, "bbox": box, "iscrowd": 0} for box in boxes),
+            {"image_id": 2, "bbox": [0, 0, 30, 30], "iscrowd": 1},
+        ],
+    }
+    _label(coco, "instances.json", json.dumps(instances))
+
+    for ours, theirs in zip(
+        read_image_records(yolo), read_image_records(coco), strict=True
+    ):
+        assert ours.path == theirs.path
+        np.testing.assert_allclose(ours.boxes, theirs.boxes)
+    [plain, boxed] = read_image_records(coco)
+    assert plain.boxes.shape == (0, 4)
+    np.testing.assert_allclose(boxed.boxes, [[10, 10, 30, 30], [50, 10, 70, 30]])
+
+
+def test_summary_describes_sizes_channels_and_boxes(tmp_path):
+    _save(tmp_path, "a.png", (40, 80))
+    _save(tmp_path, "b.png", (20, 20), "L")
+    _save(tmp_path, "c.png", (60, 40))
+    # Two boxes that overlap by half cover 3/8 of the image, not 1/2.
+    _label(tmp_path, "a.txt", "0 0.25 0.5 0.5 0.5\n0 0.5 0.5 0.5 0.5\n")
+
+    summary = json.loads(json.dumps(summarize_images(read_image_records(tmp_path))))
+
+    assert summary == {
+        "images": 3,
+        "height": {"min": 20, "median": 40.0, "max": 60},
+        "width": {"min": 20, "median": 40.0, "max": 80},
+        "channels": {"1": 1, "3": 2},
+        "images_with_boxes": 1,
+        "boxes_per_image": {"min": 2, "median": 2.0, "max": 2},
+        "box_short_side": 20.0,
+        "box_coverage": 0.375,
+    }
+
+
+def test_summary_without_images_has_no_measurements(tmp_path):
+    (tmp_path / "images").mkdir()
+
+    summary = summarize_images(read_image_records(tmp_path))
+
+    assert summary["images"] == 0
+    assert summary["height"] is None
+    assert summary["box_coverage"] is None
+
+
+def test_missing_images_folder_is_reported(tmp_path):
+    with pytest.raises(FileNotFoundError, match="no images/ folder"):
+        read_image_records(tmp_path)
