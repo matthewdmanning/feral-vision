@@ -16,8 +16,8 @@ training_image: GCS_REGION-docker.pkg.dev/YOUR_PROJECT_ID/feral-docker/feral-vis
 # where conf/data/<data config name>.yaml exists. No gs://, no trailing slash.
 # Earlier Artifacts under datasets/ are still accepted. See docs/agents/bucket-layout.md.
 dataset_artifact_prefix: data/DATA_CONFIG_NAME/VERSION
-# Generation of payload/annotations/instances.json. Quote it: digits only.
-source_annotation_generation: "0000000000000000"
+# Generation of the published dataset-artifact.json. Quote it: digits only.
+dataset_manifest_generation: "0000000000000000"
 
 # --- Shared training settings. Read by scripts/cloud/load_training_parameters.sh. ---
 # Each must be a non-empty string.

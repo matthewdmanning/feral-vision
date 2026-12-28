@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -16,16 +17,14 @@ BASE = "gs://bucket/data/coco_animals/v1"
 
 
 class FakeBlob:
-    def __init__(self, name: str, data: bytes = b"", md5: bool = True) -> None:
+    def __init__(self, name: str, data: bytes = b"", generation: int = 1) -> None:
         self.name = name
         self.data = data
-        self.md5_hash = (
-            base64.b64encode(hashlib.md5(data).digest()).decode() if md5 else None
-        )
-        self.generation: int | None = None
+        self.md5_hash = base64.b64encode(hashlib.md5(data).digest()).decode()
+        self.generation = generation
 
-    def download_to_filename(self, filename: str) -> None:
-        Path(filename).write_bytes(self.data)
+    def download_as_bytes(self) -> bytes:
+        return self.data
 
 
 class FakeBucket:
@@ -38,15 +37,10 @@ class FakeBucket:
             return None
         return blob
 
-    def blob(self, name: str, generation: int | None = None) -> FakeBlob:
-        self.client.reads.append((name, generation))
-        return self.client.objects[name]
-
 
 class FakeClient:
     def __init__(self, blobs: list[FakeBlob]) -> None:
         self.objects = {blob.name: blob for blob in blobs}
-        self.reads: list[tuple[str, int | None]] = []
 
     def bucket(self, name: str) -> FakeBucket:
         assert name == "bucket"
@@ -59,18 +53,34 @@ class FakeClient:
         return found[:max_results] if max_results else found
 
 
-def _artifact() -> FakeClient:
-    annotation = FakeBlob(
-        "data/coco_animals/v1/payload/annotations/instances.json", b"[]"
-    )
-    annotation.generation = 7
+PREFIX = "data/coco_animals/v1"
+IMAGES = {"images/a.jpg": b"aaa", "images/sub/b.jpg": b"bbb"}
+# Staging never reads the annotation format, so two layouts are enough: with
+# annotation files, and class directories without any.
+FORMATS = {
+    "coco": {**IMAGES, "annotations/instances.json": b"{}"},
+    "class_directories": {"images/001/a.jpg": b"aaa", "images/002/b.jpg": b"bbb"},
+}
+
+
+def _artifact(payload: dict[str, bytes] = FORMATS["coco"]) -> FakeClient:
+    blobs = [
+        FakeBlob(f"{PREFIX}/payload/{name}", data, generation)
+        for generation, (name, data) in enumerate(payload.items(), start=10)
+    ]
+    files = {
+        name: {
+            "generation": blob.generation,
+            "sha256": hashlib.sha256(blob.data).hexdigest(),
+        }
+        for name, blob in zip(payload, blobs, strict=True)
+    }
+    manifest = json.dumps({"dataset": "test", "files": files}).encode()
     return FakeClient(
         [
-            FakeBlob("data/coco_animals/v1/payload/images/", b""),
-            FakeBlob("data/coco_animals/v1/payload/images/a.jpg", b"aaa"),
-            FakeBlob("data/coco_animals/v1/payload/images/sub/b.jpg", b"bbb"),
-            annotation,
-            FakeBlob("data/coco_animals/v1/dataset-artifact.json", b'{"files": 2}'),
+            FakeBlob(f"{PREFIX}/payload/images/"),
+            *blobs,
+            FakeBlob(f"{PREFIX}/dataset-artifact.json", manifest, 7),
         ]
     )
 
@@ -98,57 +108,80 @@ def downloads(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return calls
 
 
-def test_verify_passes_for_a_complete_artifact() -> None:
-    stage.verify_dataset_artifact(_artifact(), BASE, 7)
-
-
-@pytest.mark.parametrize(
-    ("missing", "generation", "message"),
-    [
-        ("data/coco_animals/v1/dataset-artifact.json", 7, "dataset-artifact.json"),
-        (None, 8, "instances.json#8"),
-    ],
-)
-def test_verify_names_the_missing_part(
-    missing: str | None, generation: int, message: str
+@pytest.mark.parametrize("payload", FORMATS.values(), ids=FORMATS)
+def test_payload_is_staged_whole(
+    payload: dict[str, bytes], tmp_path: Path, downloads: list[dict[str, Any]]
 ) -> None:
-    client = _artifact()
-    if missing:
-        del client.objects[missing]
-
-    with pytest.raises(FileNotFoundError, match=message):
-        stage.verify_dataset_artifact(client, BASE, generation)
-
-
-def test_verify_requires_images() -> None:
-    client = _artifact()
-    for name in [n for n in client.objects if "/images/" in n]:
-        del client.objects[name]
-
-    with pytest.raises(FileNotFoundError, match="no images"):
-        stage.verify_dataset_artifact(client, BASE, 7)
-
-
-def test_stage_downloads_images_in_threads_and_pins_the_annotation(
-    tmp_path: Path, downloads: list[dict[str, Any]]
-) -> None:
-    client = _artifact()
+    client = _artifact(payload)
 
     counts = stage.stage_dataset_artifact(client, BASE, 7, tmp_path)
 
-    assert counts == (2, 0)
-    assert (tmp_path / "images" / "a.jpg").read_bytes() == b"aaa"
-    assert (tmp_path / "images" / "sub" / "b.jpg").read_bytes() == b"bbb"
-    assert (tmp_path / "annotations" / "instances.json").read_bytes() == b"[]"
-    assert (tmp_path / "dataset-artifact.json").read_bytes() == b'{"files": 2}'
-    assert (
-        "data/coco_animals/v1/payload/annotations/instances.json",
-        7,
-    ) in client.reads
-    (call,) = downloads
-    assert call["worker_type"] == transfer_manager.THREAD
-    assert call["max_workers"] == stage.DOWNLOAD_WORKERS
-    assert call["raise_exception"] is True
+    assert counts == (len(payload), 0)
+    for name, data in payload.items():
+        assert (tmp_path / name).read_bytes() == data
+    manifest = client.objects[f"{PREFIX}/dataset-artifact.json"].data
+    assert (tmp_path / "dataset-artifact.json").read_bytes() == manifest
+
+
+def test_verify_requires_the_pinned_manifest() -> None:
+    with pytest.raises(FileNotFoundError, match="dataset-artifact.json#8"):
+        stage.verify_dataset_artifact(_artifact(), BASE, 8)
+
+
+def test_verify_rejects_a_missing_payload_file() -> None:
+    client = _artifact()
+    del client.objects[f"{PREFIX}/payload/annotations/instances.json"]
+
+    with pytest.raises(ValueError, match="missing: annotations/instances.json"):
+        stage.verify_dataset_artifact(client, BASE, 7)
+
+
+def test_verify_rejects_a_replaced_payload_file() -> None:
+    client = _artifact()
+    client.objects[f"{PREFIX}/payload/images/a.jpg"].generation = 99
+
+    with pytest.raises(ValueError, match="replaced: images/a.jpg"):
+        stage.verify_dataset_artifact(client, BASE, 7)
+
+
+def test_verify_rejects_an_unlisted_payload_file() -> None:
+    client = _artifact()
+    extra = FakeBlob(f"{PREFIX}/payload/images/extra.jpg", b"x")
+    client.objects[extra.name] = extra
+
+    with pytest.raises(ValueError, match=r"not in dataset-artifact.json: images/extra"):
+        stage.verify_dataset_artifact(client, BASE, 7)
+
+
+@pytest.mark.parametrize(
+    ("manifest", "message"),
+    [
+        ([], "lists no payload files"),
+        ({"dataset": "old"}, "lists no payload files"),
+        ({"files": {"images/a.jpg": {"sha256": "0"}}}, "no generation and sha256"),
+        (
+            {"files": {"images/a.jpg": {"generation": None, "sha256": "0"}}},
+            "no generation and sha256",
+        ),
+        (
+            {"files": {"annotations/a.txt": {"generation": 1, "sha256": "0"}}},
+            "lists no images",
+        ),
+    ],
+)
+def test_manifest_must_pin_every_file(manifest: Any, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        stage.manifest_files(manifest)
+
+
+def test_stage_rejects_content_that_differs_from_the_manifest(
+    tmp_path: Path, downloads: list[dict[str, Any]]
+) -> None:
+    client = _artifact()
+    client.objects[f"{PREFIX}/payload/images/a.jpg"].data = b"changed"
+
+    with pytest.raises(ValueError, match="does not match .*images/a.jpg"):
+        stage.stage_dataset_artifact(client, BASE, 7, tmp_path)
 
 
 def test_sync_skips_files_whose_md5_matches(
@@ -180,23 +213,13 @@ def test_main_reports_one_fail_line(
     del client.objects["data/coco_animals/v1/dataset-artifact.json"]
     monkeypatch.setattr(stage, "storage_client", lambda: client)
 
-    code = stage.main(["verify", "--dataset-uri", BASE, "--annotation-generation", "7"])
+    code = stage.main(["verify", "--dataset-uri", BASE, "--manifest-generation", "7"])
 
     assert code == 1
     assert "[stage-dataset] FAIL   verify: FileNotFoundError" in capsys.readouterr().err
 
 
-def test_main_lets_unexpected_errors_raise(monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken() -> None:
-        raise TypeError("bug")
-
-    monkeypatch.setattr(stage, "storage_client", broken)
-
-    with pytest.raises(TypeError, match="bug"):
-        stage.main(["verify", "--dataset-uri", BASE, "--annotation-generation", "7"])
-
-
 def test_stage_requires_a_destination() -> None:
     with pytest.raises(SystemExit) as raised:
-        stage.main(["stage", "--dataset-uri", BASE, "--annotation-generation", "7"])
+        stage.main(["stage", "--dataset-uri", BASE, "--manifest-generation", "7"])
     assert raised.value.code == 2

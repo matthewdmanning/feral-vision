@@ -3,15 +3,19 @@
 The training VM runs this inside the training container, before training::
 
     python -m sightkit_learn.data.stage_dataset_artifact verify \
-        --dataset-uri gs://BUCKET/data/CONFIG/VERSION --annotation-generation N
+        --dataset-uri gs://BUCKET/data/CONFIG/VERSION --manifest-generation N
     python -m sightkit_learn.data.stage_dataset_artifact stage \
-        --dataset-uri gs://BUCKET/data/CONFIG/VERSION --annotation-generation N \
+        --dataset-uri gs://BUCKET/data/CONFIG/VERSION --manifest-generation N \
         --destination /data/dataset
 
-``stage`` writes ``images/``, ``annotations/instances.json``, and
-``dataset-artifact.json`` under ``--destination``. Images download in parallel
-threads; files whose MD5 already matches are skipped. The annotation file is
-read at the reviewed generation, so a replaced object cannot change the input.
+``stage`` writes every payload file and ``dataset-artifact.json`` under
+``--destination``, keeping relative paths. The annotation format does not
+matter: COCO JSON, per-image YOLO or VOC files, CSV lists, masks, and class
+directories with no annotation file all stage the same way.
+
+The manifest is read at its reviewed generation. It lists the generation and
+SHA-256 of every payload file, so it pins the whole Dataset. Files download in
+parallel threads; files whose MD5 already matches are skipped.
 """
 
 from __future__ import annotations
@@ -19,10 +23,12 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sightkit_learn.google_cloud import split_gcs_uri, storage_client
 
@@ -30,8 +36,7 @@ if TYPE_CHECKING:
     from google.cloud.storage import Client
 
 MANIFEST = "dataset-artifact.json"
-IMAGES = "payload/images"
-ANNOTATION = "payload/annotations/instances.json"
+PAYLOAD = "payload"
 # Threads suit many small image files. In a timed test, 300 images took
 # 3.2 s with 32 threads, 4.2 s with 8, and 19.9 s one at a time.
 DOWNLOAD_WORKERS = 32
@@ -52,30 +57,110 @@ def _md5_base64(path: Path) -> str:
     return base64.b64encode(digest.digest()).decode("ascii")
 
 
-def verify_dataset_artifact(
-    client: Client, dataset_uri: str, annotation_generation: int
+def _sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def manifest_files(manifest: Any) -> dict[str, dict[str, Any]]:
+    """Return the payload files that a ``dataset-artifact.json`` lists.
+
+    Parameters
+    ----------
+    manifest : Any
+        Parsed manifest.
+
+    Returns
+    -------
+    dict
+        ``{"generation": int, "sha256": str}`` by path below ``payload/``.
+
+    Raises
+    ------
+    ValueError
+        If the manifest lists no files, lists a file without its generation
+        and SHA-256, or lists nothing under ``images/``.
+    """
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(files, dict) or not files:
+        raise ValueError(f"{MANIFEST} lists no payload files")
+    for name, record in files.items():
+        if not isinstance(record, dict) or not (
+            record.get("generation") and record.get("sha256")
+        ):
+            raise ValueError(f"{MANIFEST} has no generation and sha256 for {name}")
+    if not any(name.startswith("images/") for name in files):
+        raise ValueError(f"{MANIFEST} lists no images")
+    return files
+
+
+def check_payload(
+    files: Mapping[str, Mapping[str, Any]], published: Mapping[str, int]
 ) -> None:
-    """Check that the images, the manifest, and the pinned annotation exist.
+    """Check that the stored payload is exactly what the manifest lists.
+
+    Parameters
+    ----------
+    files : Mapping
+        Result of :func:`manifest_files`.
+    published : Mapping
+        Current object generation by path below ``payload/``.
+
+    Raises
+    ------
+    ValueError
+        Naming one missing, replaced, or unlisted file.
+    """
+    for name, record in files.items():
+        if name not in published:
+            raise ValueError(f"payload file is missing: {name}")
+        if int(record["generation"]) != published[name]:
+            raise ValueError(
+                f"payload file was replaced: {name} has generation "
+                f"{published[name]}, {MANIFEST} lists {record['generation']}"
+            )
+    unlisted = sorted(set(published) - set(files))
+    if unlisted:
+        raise ValueError(f"payload file is not in {MANIFEST}: {unlisted[0]}")
+
+
+def verify_dataset_artifact(
+    client: Client, dataset_uri: str, manifest_generation: int
+) -> tuple[bytes, dict[str, dict[str, Any]]]:
+    """Check the pinned manifest and that the stored payload matches it.
+
+    Returns
+    -------
+    tuple[bytes, dict]
+        The manifest's exact bytes and the files it lists.
 
     Raises
     ------
     FileNotFoundError
-        Naming the first missing part.
+        If the manifest does not exist at ``manifest_generation``.
+    ValueError
+        If the manifest is malformed or the payload differs from it.
     """
     bucket_name, base = _base(dataset_uri)
-    bucket = client.bucket(bucket_name)
-    images = f"{base}/{IMAGES}/"
-    if not any(
-        True for _ in client.list_blobs(bucket_name, prefix=images, max_results=1)
-    ):
-        raise FileNotFoundError(f"no images under gs://{bucket_name}/{images}")
-    if bucket.get_blob(f"{base}/{MANIFEST}") is None:
-        raise FileNotFoundError(f"missing gs://{bucket_name}/{base}/{MANIFEST}")
-    annotation = f"{base}/{ANNOTATION}"
-    if bucket.get_blob(annotation, generation=annotation_generation) is None:
+    manifest = client.bucket(bucket_name).get_blob(
+        f"{base}/{MANIFEST}", generation=manifest_generation
+    )
+    if manifest is None:
         raise FileNotFoundError(
-            f"missing gs://{bucket_name}/{annotation}#{annotation_generation}"
+            f"missing gs://{bucket_name}/{base}/{MANIFEST}#{manifest_generation}"
         )
+    content = manifest.download_as_bytes()
+    files = manifest_files(json.loads(content))
+    prefix = f"{base}/{PAYLOAD}/"
+    check_payload(
+        files,
+        {
+            blob.name.removeprefix(prefix): blob.generation
+            for blob in client.list_blobs(bucket_name, prefix=prefix)
+            if not blob.name.endswith("/")  # Folder placeholders hold no file.
+        },
+    )
+    return content, files
 
 
 def sync_prefix(
@@ -135,27 +220,33 @@ def sync_prefix(
 def stage_dataset_artifact(
     client: Client,
     dataset_uri: str,
-    annotation_generation: int,
+    manifest_generation: int,
     destination: Path,
 ) -> tuple[int, int]:
-    """Copy the images, the pinned annotation, and the manifest to ``destination``.
+    """Copy the whole payload and its pinned manifest to ``destination``.
 
     Returns
     -------
     tuple[int, int]
-        Images downloaded and images skipped as already current.
+        Files downloaded and files skipped as already current.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the manifest does not exist at ``manifest_generation``.
+    ValueError
+        If the stored payload or a staged file differs from the manifest.
     """
+    content, files = verify_dataset_artifact(client, dataset_uri, manifest_generation)
     bucket_name, base = _base(dataset_uri)
-    bucket = client.bucket(bucket_name)
-    counts = sync_prefix(
-        client, f"gs://{bucket_name}/{base}/{IMAGES}", destination / "images"
-    )
-    annotation_path = destination / "annotations" / "instances.json"
-    annotation_path.parent.mkdir(parents=True, exist_ok=True)
-    bucket.blob(
-        f"{base}/{ANNOTATION}", generation=annotation_generation
-    ).download_to_filename(str(annotation_path))
-    bucket.blob(f"{base}/{MANIFEST}").download_to_filename(str(destination / MANIFEST))
+    counts = sync_prefix(client, f"gs://{bucket_name}/{base}/{PAYLOAD}", destination)
+    (destination / MANIFEST).write_bytes(content)
+    names = list(files)
+    with ThreadPoolExecutor() as pool:
+        digests = pool.map(_sha256, (destination / name for name in names))
+        for name, digest in zip(names, digests, strict=True):
+            if digest != files[name]["sha256"]:
+                raise ValueError(f"staged file does not match {MANIFEST}: {name}")
     return counts
 
 
@@ -168,7 +259,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("verify", "stage"))
     parser.add_argument("--dataset-uri", required=True)
-    parser.add_argument("--annotation-generation", required=True, type=int)
+    parser.add_argument("--manifest-generation", required=True, type=int)
     parser.add_argument("--destination", type=Path)
     args = parser.parse_args(argv)
     if args.command == "stage" and args.destination is None:
@@ -176,22 +267,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     from google.api_core.exceptions import GoogleAPIError
     from google.auth.exceptions import GoogleAuthError
 
-    # Expected failures: a bad URI or object name, a missing object, a local
-    # disk error, and Cloud Storage or credential errors. Anything else is a
-    # bug and keeps its traceback.
+    # Expected failures: a bad URI or object name, a missing object, a payload
+    # that differs from the manifest, a local disk error, and Cloud Storage or
+    # credential errors. Anything else is a bug and keeps its traceback.
     expected = (ValueError, OSError, GoogleAPIError, GoogleAuthError)
     try:
         client = storage_client()
         if args.command == "verify":
-            verify_dataset_artifact(
-                client, args.dataset_uri, args.annotation_generation
-            )
+            verify_dataset_artifact(client, args.dataset_uri, args.manifest_generation)
             _report("PASS", f"verified {args.dataset_uri}")
         else:
             downloaded, skipped = stage_dataset_artifact(
-                client, args.dataset_uri, args.annotation_generation, args.destination
+                client, args.dataset_uri, args.manifest_generation, args.destination
             )
-            _report("PASS", f"staged images downloaded={downloaded} skipped={skipped}")
+            _report("PASS", f"staged files downloaded={downloaded} skipped={skipped}")
     except expected as error:
         _report("FAIL", f"{args.command}: {type(error).__name__}: {error}")
         return 1

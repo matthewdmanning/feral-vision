@@ -20,7 +20,7 @@ readonly registry_host="$${training_image%%/*}"
 readonly host_python=/usr/bin/python3
 readonly container_python=/workspace/.venv/bin/python
 readonly dataset_base_uri="${dataset_base_uri}"
-readonly annotation_generation="${source_annotation_generation}"
+readonly manifest_generation="${dataset_manifest_generation}"
 readonly run_artifact_uri="${run_artifact_uri}"
 readonly local_ssd_mount_dir="${local_ssd_mount_dir}"
 readonly dataset_host_mount_dir="${dataset_host_mount_dir}"
@@ -150,6 +150,8 @@ if ! mountpoint -q "$local_ssd_mount_dir"; then
   fi
   mount -o discard,defaults "$local_ssd_device" "$local_ssd_mount_dir"
 fi
+# container_train.sh needs annotations/, which stays empty when class
+# directories carry the labels.
 mkdir -p "$dataset_host_mount_dir/images" "$dataset_host_mount_dir/annotations"
 checkpoint "passed device=$local_ssd_device mount=$local_ssd_mount_dir"
 
@@ -181,17 +183,17 @@ checkpoint "passed"
 stage="verify_dataset_artifact"
 checkpoint "starting uri=$dataset_base_uri"
 in_container "$container_python" -m sightkit_learn.data.stage_dataset_artifact verify \
-  --dataset-uri "$dataset_base_uri" --annotation-generation "$annotation_generation"
+  --dataset-uri "$dataset_base_uri" --manifest-generation "$manifest_generation"
 checkpoint "passed"
 
 # --- Stage the Dataset payload on the Local SSD ----------------------------
 stage="stage_dataset_payload"
 checkpoint "starting"
-# Images download in parallel and skip files whose MD5 already matches. The
-# annotation is generation-pinned so a live object replacement cannot change
-# the training input after the plan has been reviewed.
+# Every payload file is staged, whatever the annotation format. The manifest is
+# generation-pinned and lists each file's SHA-256, so a replaced object cannot
+# change the training input after the plan has been reviewed.
 in_container "$container_python" -m sightkit_learn.data.stage_dataset_artifact stage \
-  --dataset-uri "$dataset_base_uri" --annotation-generation "$annotation_generation" \
+  --dataset-uri "$dataset_base_uri" --manifest-generation "$manifest_generation" \
   --destination "$dataset_container_mount_dir"
 checkpoint "passed"
 
@@ -200,8 +202,6 @@ stage="verify_staged_dataset"
 checkpoint "starting"
 test -d "$dataset_host_mount_dir/images"
 test -n "$(ls -A "$dataset_host_mount_dir/images")"
-test -d "$dataset_host_mount_dir/annotations"
-test -n "$(ls -A "$dataset_host_mount_dir/annotations")"
 test -s "$dataset_manifest_host_path"
 dataset_artifact_sha256="$(sha256sum "$dataset_manifest_host_path" | awk '{print $1}')"
 test -n "$dataset_artifact_sha256"

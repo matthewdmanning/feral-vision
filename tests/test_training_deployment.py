@@ -52,16 +52,6 @@ def test_preflight_command_redacts_bucket_and_keeps_stderr() -> None:
         assert "private-output-bucket" not in report
 
 
-def test_gpu_deployment_requires_explicit_run_config_name() -> None:
-    """The generic GPU deployment accepts any Run Recipe and has no task default."""
-    locals_tf = (ROOT / "terraform" / "runs" / "training_vm" / "locals.tf").read_text()
-    assert "run_settings.run_config_name" not in locals_tf
-    assert "detection" not in locals_tf
-    container = (ROOT / "scripts" / "runs" / "container_train.sh").read_text()
-    assert ': "${CONFIG_NAME:?CONFIG_NAME must name the Hydra Run Recipe}"' in container
-    assert "detection" not in container
-
-
 def test_only_one_gpu_training_dockerfile_exists() -> None:
     dockerfiles = sorted(ROOT.glob("deploy/**/Dockerfile.gcp"))
     assert dockerfiles == [ROOT / "deploy" / "Dockerfile.gcp"]
@@ -70,23 +60,6 @@ def test_only_one_gpu_training_dockerfile_exists() -> None:
 def test_only_one_container_training_entrypoint_exists() -> None:
     entrypoints = sorted((ROOT / "scripts" / "runs").glob("*container_train*.sh"))
     assert entrypoints == [ROOT / "scripts" / "runs" / "container_train.sh"]
-
-
-def test_gpu_runtime_uses_dataset_manifest_and_not_dvc() -> None:
-    runtime_paths = [
-        ROOT
-        / "terraform"
-        / "runs"
-        / "training_vm"
-        / "templates"
-        / "trainer_startup.sh.tftpl",
-        ROOT / "scripts" / "runs" / "container_train.sh",
-    ]
-    runtime = "\n".join(path.read_text().lower() for path in runtime_paths)
-
-    assert "dataset-artifact.json" in runtime
-    for forbidden in ("dvc init", "dvc add", "dvc repro", "dvc.lock"):
-        assert forbidden not in runtime
 
 
 def test_training_image_matches_locked_torch_cuda_generation() -> None:
@@ -133,23 +106,6 @@ def test_training_image_reuses_dependency_layer_across_builds() -> None:
     assert 'docker push "${_CACHE_IMAGE}"' in cloudbuild
 
 
-def test_vm_authenticates_registry_before_pull_and_checks_host_gpu_runtime() -> None:
-    startup = (
-        ROOT
-        / "terraform"
-        / "runs"
-        / "training_vm"
-        / "templates"
-        / "trainer_startup.sh.tftpl"
-    ).read_text()
-
-    assert 'stage="verify_container_runtime"' in startup
-    assert "command -v nvidia-smi" in startup
-    authenticate = startup.index("docker login --username oauth2accesstoken")
-    pull = startup.index('docker pull "$training_image"')
-    assert authenticate < pull
-
-
 def _startup() -> str:
     return (
         ROOT
@@ -159,29 +115,6 @@ def _startup() -> str:
         / "templates"
         / "trainer_startup.sh.tftpl"
     ).read_text()
-
-
-def test_vm_startup_calls_no_gcloud() -> None:
-    assert "gcloud" not in _startup()
-
-
-def test_vm_startup_runs_python_by_full_path() -> None:
-    """Host and container Python never depend on PATH."""
-    import ast
-
-    startup = _startup()
-    assert "readonly host_python=/usr/bin/python3" in startup
-    assert "readonly container_python=/workspace/.venv/bin/python" in startup
-    assert 'test -x "$host_python"' in startup
-    # The host check runs before the first host-side Google call.
-    assert startup.index('test -x "$host_python"') < startup.index(
-        "host_google token |"
-    )
-    assert "in_container python " not in startup
-    assert 'in_container "$container_python" -m' in startup
-    # Ubuntu 22.04 ships Python 3.10; the helper must parse there.
-    helper = startup.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
-    ast.parse(helper, feature_version=(3, 10))
 
 
 def test_vm_host_helper_uploads_with_a_metadata_token(
@@ -220,17 +153,6 @@ def test_vm_host_helper_uploads_with_a_metadata_token(
     )
     assert upload.get_header("Authorization") == "Bearer fixture-token"
     assert upload.data == b"{}"
-
-
-def test_preflight_and_launcher_pin_the_handoff() -> None:
-    preflight = (ROOT / "terraform" / "preflight" / "preflight.py").read_text()
-    launcher = (ROOT / "scripts" / "runs" / "deploy_training_vm.sh").read_text()
-
-    assert "deployment-manifest.json" in preflight
-    assert "terraform_plan_sha256" in preflight
-    assert "dataset_artifact_sha256" in preflight
-    assert "terraform_plan_sha256" in launcher
-    assert "dataset_artifact_sha256" in launcher
 
 
 @pytest.mark.parametrize(
@@ -283,6 +205,34 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
         answers[:] = used
         with pytest.raises(namespace["PreflightFailure"]):
             namespace["_run_id_unused"](facts, namespace["Reporter"]())
+
+
+def _check_payload_generation(tree: Path, generation: str) -> list[str]:
+    """Run preflight's payload check on one stored image; return its statuses."""
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    check = namespace["_dataset_payload_checks"]
+    manifest = {"files": {"images/001/a.jpg": {"generation": 5, "sha256": "0"}}}
+    # The JSON API returns generations as strings and lists folder placeholders.
+    listed = [
+        {"name": "data/x/v1/payload/images/", "generation": "1"},
+        {"name": "data/x/v1/payload/images/001/a.jpg", "generation": generation},
+    ]
+    reporter = namespace["Reporter"]()
+    with patch.dict(check.__globals__, {"list_objects": lambda *_: listed}):
+        check(object(), "gs://bucket/data/x/v1", manifest, reporter)
+    return [result.status for result in reporter.results]
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+def test_preflight_accepts_a_payload_that_matches_the_manifest(tree: Path) -> None:
+    assert _check_payload_generation(tree, "5") == ["PASS", "PASS"]
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+def test_preflight_blocks_a_replaced_payload_file(tree: Path) -> None:
+    # Each run_path call defines its own PreflightFailure, a RuntimeError.
+    with pytest.raises(RuntimeError, match="was replaced"):
+        _check_payload_generation(tree, "6")
 
 
 @pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])

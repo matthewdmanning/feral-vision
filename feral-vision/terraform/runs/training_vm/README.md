@@ -36,7 +36,15 @@ The version holds these keys:
 | --- | --- |
 | `training_image` | Digest-pinned canonical training image |
 | `dataset_artifact_prefix` | `data/<data config>/<version>` prefix (or an earlier `datasets/...` prefix) holding payload + `dataset-artifact.json` |
-| `source_annotation_generation` | Retained generation of the dataset annotation object |
+| `dataset_manifest_generation` | Generation of the published `dataset-artifact.json`. Quote it: digits only |
+
+Read `dataset_manifest_generation` from the published manifest, with the
+placeholders replaced:
+
+```bash
+uv run --frozen python -c 'import sys; from sightkit_learn.google_cloud import create_service, get_object; print(get_object(create_service("storage", "v1"), sys.argv[1])["generation"])' \
+  gs://DATASET_BUCKET/DATASET_ARTIFACT_PREFIX/dataset-artifact.json
+```
 
 To start a new run, add a version, then plan with the new `run_id`:
 
@@ -67,10 +75,11 @@ Parameter Manager.
 Dataset versioning happens upstream. The GPU run does not initialize or run DVC.
 The published Dataset Artifact is the input boundary:
 
-1. preflight reads and parses `dataset-artifact.json` and records its SHA-256;
-2. the VM stages images, the generation-pinned annotations object, and the exact
-   published `dataset-artifact.json` onto Local SSD;
-3. startup confirms the staged files exist and hashes the manifest;
+1. preflight reads and parses `dataset-artifact.json` and records its SHA-256,
+   and fails unless the payload is exactly the files and generations it lists;
+2. the VM stages every payload file and the generation-pinned
+   `dataset-artifact.json` onto Local SSD, and checks each file's SHA-256;
+3. startup confirms that images exist and hashes the manifest;
 4. MLflow lineage and `training-evidence.json` record the manifest SHA-256;
 5. the exact manifest is copied to the run evidence prefix;
 6. the container uploads every training output (checkpoint, MLflow store and
@@ -79,6 +88,12 @@ The published Dataset Artifact is the input boundary:
 
 A `.dvc` tracker or `dvc.lock` is not created, required, or uploaded by this GPU
 workflow. Upstream dataset publication owns those concerns where applicable.
+
+No annotation format is assumed. COCO JSON, per-image YOLO or VOC files, CSV
+lists, masks, and class directories without annotation files all stage the
+same way. The Run Recipe selects a reader that understands the format. A
+manifest without each file's `generation` and `sha256` is refused: publish that
+Dataset again under a new version.
 
 ## Build the training image
 
@@ -118,7 +133,7 @@ uv run --frozen python terraform/preflight/preflight.py \
 
 Preflight verifies the canonical repository shape, Terraform syntax/schema and
 saved plan, single-VM plan shape, GCP prerequisites, Dataset Artifact
-manifest, pinned annotations generation, relevant quotas, and run-artifact
+manifest and payload, relevant quotas, and run-artifact
 writeability. See [`../../preflight/README.md`](../../preflight/README.md).
 
 Review the generated `deployment.tfplan`, then apply only through the generated

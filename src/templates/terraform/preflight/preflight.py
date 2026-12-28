@@ -28,6 +28,7 @@ import google.auth
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 
+from sightkit_learn.data.stage_dataset_artifact import check_payload, manifest_files
 from sightkit_learn.google_cloud import (
     CLOUD_PLATFORM,
     create_service,
@@ -35,7 +36,6 @@ from sightkit_learn.google_cloud import (
     docker_image_name,
     download_object,
     execute,
-    get_object,
     list_objects,
     split_gcs_uri,
     upload_file,
@@ -567,7 +567,9 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
         "boot_image": boot_image,
         "training_image": training_image,
         "dataset_uri": _output(plan, "dataset_artifact_uri"),
-        "annotation_generation": str(_output(plan, "source_annotation_generation")),
+        "dataset_manifest_generation": str(
+            _output(plan, "dataset_manifest_generation")
+        ),
         "run_artifact_uri": _output(plan, "run_artifact_uri"),
         "run_config_name": run_config_name,
         "artifact_prefix": plan.get("variables", {})
@@ -592,6 +594,50 @@ def _standard_quota(
     if available is None:
         return None
     return metric, available
+
+
+def _dataset_payload_checks(
+    storage: Any, dataset_uri: str, manifest: Any, reporter: Reporter
+) -> None:
+    """Block a deployment whose stored payload differs from its manifest.
+
+    Parameters
+    ----------
+    storage : Any
+        Cloud Storage JSON API client.
+    dataset_uri : str
+        Dataset Artifact URI, without a trailing slash.
+    manifest : Any
+        Parsed ``dataset-artifact.json``.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+    """
+    checkpoint = "GCP_PREREQUISITES"
+    payload = reporter.api(
+        checkpoint,
+        "dataset_payload_listed",
+        lambda: list_objects(storage, f"{dataset_uri}/payload"),
+        lambda found: f"objects={len(found)}",
+    )
+    payload_prefix = f"{split_gcs_uri(dataset_uri)[1]}/payload/"
+    try:
+        files = manifest_files(manifest)
+        check_payload(
+            files,
+            {
+                item["name"].removeprefix(payload_prefix): int(item["generation"])
+                for item in payload
+                if not item["name"].endswith("/")
+            },
+        )
+    except ValueError as exc:
+        reporter.assertion(checkpoint, "dataset_payload_matches", False, str(exc))
+    reporter.record(
+        checkpoint,
+        "dataset_payload_matches",
+        "PASS",
+        f"{len(files)} files match dataset-artifact.json",
+    )
 
 
 def _cloud_checks(
@@ -690,7 +736,9 @@ def _cloud_checks(
     )
 
     dataset_uri = str(facts["dataset_uri"]).rstrip("/")
-    manifest_uri = f"{dataset_uri}/dataset-artifact.json"
+    manifest_uri = (
+        f"{dataset_uri}/dataset-artifact.json#{facts['dataset_manifest_generation']}"
+    )
     manifest_path = report_dir / "dataset-artifact.preflight.json"
     reporter.api(
         checkpoint,
@@ -714,27 +762,7 @@ def _cloud_checks(
     facts["dataset_artifact_sha256"] = manifest_sha256
     reporter.record(checkpoint, "dataset_manifest_sha256", "PASS", manifest_sha256)
 
-    first_images = reporter.api(
-        checkpoint,
-        "dataset_images_prefix_listed",
-        lambda: list_objects(storage, f"{dataset_uri}/payload/images", max_results=1),
-    )
-    reporter.assertion(
-        checkpoint,
-        "dataset_images_prefix_exists",
-        bool(first_images),
-        "payload/images holds objects" if first_images else "payload/images is empty",
-    )
-    annotation_uri = (
-        f"{dataset_uri}/payload/annotations/instances.json"
-        f"#{facts['annotation_generation']}"
-    )
-    reporter.api(
-        checkpoint,
-        "pinned_annotation_generation_exists",
-        lambda: get_object(storage, annotation_uri),
-        lambda found: f"generation={found.get('generation')}",
-    )
+    _dataset_payload_checks(storage, dataset_uri, manifest, reporter)
 
     region_info = get(
         "regional_quota_snapshot",

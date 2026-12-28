@@ -67,8 +67,8 @@ on the operator's computer, or through a Remote Control session there.
 5. `feral-vision/scripts/cloud/cloud.env.local` copied from
    `cloud.env.example` and filled in.
 6. An existing VM service account, Parameter Manager parameter, and a
-   published Dataset Artifact under `datasets/...` with
-   `payload/annotations/instances.json`.
+   published Dataset Artifact whose `dataset-artifact.json` lists each payload
+   file's `generation` and `sha256`. Any annotation format is accepted.
 7. Enabled APIs in the project: Compute Engine, Artifact Registry, Cloud
    Build, Cloud Storage, and Parameter Manager (`parametermanager.googleapis.com`).
 8. Per the repository's `gcloud` skill, run `gcloud help <command>` for each
@@ -206,15 +206,15 @@ PAYLOAD="${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/payload"
 while IFS=$'\t' read -r kind key path; do [ "$kind" = dataset ] || continue; rel="${path#"$STAGED_ROOT"}"; if gcloud storage ls "$PAYLOAD${rel:-/}" --format="value(url)" > /dev/null; then echo "OK: $key -> $PAYLOAD${rel:-/}"; else echo "MISSING: $key -> $PAYLOAD${rel:-/}"; fi; done < config-inputs.tsv
 ```
 
-Any `MISSING` line blocks the run. Also verify the files that VM startup and
-preflight require regardless of config.
+Any `MISSING` line blocks the run. Then read the generation of the published
+manifest, which VM startup and preflight require regardless of config.
 
 ```bash
-gcloud storage objects describe "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/payload/annotations/instances.json" --format="value(generation)"
+gcloud storage objects describe "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/dataset-artifact.json" --format="value(generation)"
 ```
 
-Record the printed number as `source_annotation_generation`. It must match
-the generation listed for that file in `dataset-artifact.json`:
+Record the printed number as `dataset_manifest_generation`. Review the manifest.
+It must list every payload file; preflight fails if the stored payload differs:
 
 ```bash
 gcloud storage cat "${TRAINING_DATA_BUCKET_URI%/}/DATASET_ARTIFACT_PREFIX/dataset-artifact.json"
@@ -230,7 +230,7 @@ Write `run-settings.yaml` (do not commit it):
 ```yaml
 training_image: REGION-docker.pkg.dev/PROJECT/REPOSITORY/IMAGE@sha256:DIGEST
 dataset_artifact_prefix: datasets/SOURCE/SPLIT/ARTIFACT
-source_annotation_generation: "GENERATION"
+dataset_manifest_generation: "GENERATION"
 ```
 
 Choose a new `run_id` and publish it. It must match
@@ -354,8 +354,9 @@ Running arbitrary configs through Terraform would need a change to
 From [`ACTION_ITEMS.md`](../../ACTION_ITEMS.md):
 
 - **Annotation format.** Variant materialization emits per-image YOLO `.txt`
-  labels. Preflight and startup require `annotations/instances.json`. The same
-  small Artifact must pass preflight, staging, loading, and one batch.
+  labels. Preflight and startup accept any annotation format, but the Run Recipe
+  must select a reader for it. The same small Artifact must pass preflight,
+  staging, loading, and one batch.
 - **Docker and GPU checks.** Results of `tools/docker_container_tests.sh` and the
   `sm_75` check on a T4 host are not yet recorded.
 - **Bucket configuration.** `TRAINING_DATA_BUCKET_URI` has not been verified
@@ -381,8 +382,8 @@ locally on 2026-12-14 with the VM's two overrides
 **Blocker: the recipe cannot load the staged payload.**
 `train.dataloader` is null, so `build_dataloader` falls back to
 `AnnotationDataset(DatasetSource(data.root))`. That reader matches one
-annotation file per image stem. VM startup stages only
-`annotations/instances.json` (COCO JSON). A local reproduction with one image
+annotation file per image stem, so it cannot read a COCO JSON Dataset. VM
+startup stages the payload as published. A local reproduction with one image
 and one `instances.json` raised:
 
 ```text
@@ -403,8 +404,8 @@ cannot read. Existing options:
 
 1. **Convert to binary YOLO labels.** `feral-vision/scripts/coco_detection.py`
    (`convert_coco_cat_vs_not_cat_detections`) maps COCO animals to cat (0)
-   and not-cat (1). The current recipe and fallback loader then work, but
-   preflight and VM startup still require `annotations/instances.json`.
+   and not-cat (1). The current recipe and fallback loader then work. Preflight
+   and VM startup accept these labels once the Dataset is published with them.
 2. **Native COCO loader.** Set `train.dataloader` to `CocoDetection` with
    `collate_vision`, plus a `train.loss_mode` whose loss accepts target
    dictionaries. This changes the recipe's loss path and the class mapping.

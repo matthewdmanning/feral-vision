@@ -29,7 +29,7 @@ Open work, most blocking first. Remove an item when it is done.
   bucket does not establish that the configured training data bucket is missing.
 - **Finish `run.tfvars`.** Set `training_image` to the verified image digest.
   Confirm the service account, selected `dataset_artifact_prefix`, pinned
-  `source_annotation_generation`, and separate operational `artifact_prefix`.
+  `dataset_manifest_generation`, and separate operational `artifact_prefix`.
   Resolve the Dataset/annotation blockers below first. The file is gitignored.
 - **Run preflight.** Run manually after reviewing the deployment inputs; never
   in CI. It performs live prerequisite checks and an operational write probe,
@@ -69,8 +69,8 @@ Repository-wide `dvc status --json` now succeeds. See
   and image order. Register each produced Dataset independently and reuse
   already verified inputs rather than rerunning completed production steps.
 - **Reconcile training annotations before the first GPU run.** Variant
-  materialization emits per-image YOLO `.txt` labels, while preflight and VM
-  startup require `annotations/instances.json` with a pinned generation. The
+  materialization emits per-image YOLO `.txt` labels. Preflight and VM startup
+  accept any annotation format. The default
   training loader pairs per-image annotations and has no COCO JSON loader.
   Acceptance: the same small published Artifact passes preflight, staging,
   loading, and one training batch with the intended class contract.

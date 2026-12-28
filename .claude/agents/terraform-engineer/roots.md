@@ -54,7 +54,7 @@ copies per run and sibling GPU roots are banned.
 ### Dataset Artifact boundary
 
 Terraform selects an already-published Dataset Artifact. Startup requires the
-published `dataset-artifact.json` and the generation-pinned annotation object.
+generation-pinned `dataset-artifact.json` and the payload files it lists.
 Dataset versioning and DVC publication stay upstream, off the training VM.
 
 ## Dataset bucket root: `feral-vision/terraform/buckets/dataset/`

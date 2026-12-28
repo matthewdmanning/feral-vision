@@ -89,8 +89,9 @@ the exact `dataset-artifact.json` onto its local SSD and records that manifest's
 SHA-256 in MLflow lineage and terminal training evidence. See the
 [Dataset Artifact boundary](cloudops.md#dataset-artifact-boundary). Do not write
 run evidence back over a reviewed training input in place. A missing or
-malformed `dataset-artifact.json`, or a missing pinned annotation generation,
-fails deployment preflight.
+malformed `dataset-artifact.json`, or a payload that differs from the files and
+generations it lists, fails deployment preflight. The annotation format is not
+checked: the Run Recipe must select a reader for it.
 
 ## Acquiring a new data source
 
@@ -145,8 +146,7 @@ Git ignore changes in Git. Ignore rules allow these metadata files under
 - `publish_dataset_artifact` checks directories and basic metadata, not
   annotation semantics, non-empty payloads, or full provenance.
 - `feral-vision/scripts/cloud/materialize_detection_variant.sh` imports an absent Variant
-  publisher. Its YOLO output conflicts with preflight/startup's pinned COCO
-  `instances.json` requirement. Resolve the seam before claiming GPU readiness.
+  publisher, so it cannot publish.
 
 The publication Dockerfile is
 [`feral-vision/deploy/dataset-publisher/Dockerfile`](../../feral-vision/deploy/dataset-publisher/Dockerfile).
