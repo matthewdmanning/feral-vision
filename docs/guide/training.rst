@@ -245,6 +245,58 @@ It has no validation split or re-identification metrics yet. The GPU deployment
 trains the recipe that preflight's ``--config-name`` selects, but this recipe has not run
 there yet.
 
+.. _image-fit:
+
+Image size and fit
+------------------
+
+A batch needs images of one size. When a recipe does not set
+``train.dataloader``, the built-in loader makes every image
+``data.image_size`` pixels square. Select how with ``data.fit``:
+
+.. list-table:: Image fits
+   :header-rows: 1
+   :widths: 20 45 35
+
+   * - ``data.fit``
+     - Result
+     - Use it when
+   * - ``resize`` (default)
+     - Stretches the whole image to the square.
+     - Images are close to square, or labels are masks.
+   * - ``pad``
+     - Scales the whole image to fit, then centers it on a gray square.
+     - Shapes must stay true. ``runs/detection`` uses it.
+   * - ``crop_to_box``
+     - Cuts out the boxes, then resizes the cut to the square.
+     - Animals are small in the image.
+
+Boxes and masks move with the image. ``pad`` raises an error for masks, because
+a filled mask pixel would count as a class.
+
+``crop_to_box`` adds a border of ``data.crop_margin`` times the box size on each
+side (0.1 by default) and grows the window to a square inside the image. If the
+boxes are wider than the image is tall, the window cannot be square and the cut
+is stretched. For ``classification``, each box becomes one sample with its own
+class. Other tasks get one window around all boxes. An image without boxes is
+resized whole, and gives no classification sample.
+
+For example, train ``runs/detection`` on box crops::
+
+   uv run python -m sightkit_learn.training.trainer \
+       --config-dir feral-vision/conf --config-name runs/detection \
+       data.fit=crop_to_box data.crop_margin=0.2
+
+The loader reads images as gray when ``model.details.in_channels`` is 1, and as
+RGB when it is 3. Without that value, each image keeps the channels in its file,
+and images with different channel counts cannot form one batch.
+
+Use the same fit for inference as for training. A model trained on padded or
+cropped images gives worse predictions on images prepared another way. Inference
+does not read ``data.fit``: configure the matching transform in
+``inference.dataloader``. ``sightkit_learn.data.transforms.FitImage`` is the
+transform that training uses.
+
 MLflow publication
 ------------------
 

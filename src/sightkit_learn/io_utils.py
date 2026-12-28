@@ -1,10 +1,12 @@
+"""Scan a Dataset folder and load its image / annotation pairs."""
+
 from __future__ import annotations
 
 import math
 from pathlib import Path
 
 import torch
-from torchvision.io import read_image
+from torchvision.io import ImageReadMode, read_image
 
 from sightkit_learn.data.annotations import (
     Annotation,
@@ -61,21 +63,25 @@ def _build_index(root: Path) -> list[tuple[Path, list[Path]]]:
     return samples
 
 
-def _read_image_tensor(path: Path) -> torch.Tensor:
-    """Use this function to load an image as a ``(C, H, W)`` tensor using TorchVision's unchanged decoding.
+def _read_image_tensor(
+    path: Path, mode: ImageReadMode = ImageReadMode.UNCHANGED
+) -> torch.Tensor:
+    """Use this function to load an image as a ``(C, H, W)`` tensor using TorchVision's decoding.
 
     Parameters
     ----------
     path : Path
         Path to the image file.
+    mode : ImageReadMode, optional
+        Channels to decode to. The default keeps the channels in the file.
 
     Returns
     -------
     torch.Tensor
-        Image tensor of shape ``(C, H, W)`` retaining the decoded channel
-        count and supported source bit depth, such as uint8 or uint16 PNG.
+        Image tensor of shape ``(C, H, W)`` with the channel count of
+        ``mode``, retaining the supported source bit depth, such as uint8 or uint16 PNG.
     """
-    return read_image(str(path))
+    return read_image(str(path), mode=mode)
 
 
 def _load_annotation(path: Path) -> Annotation:
@@ -118,10 +124,16 @@ class DatasetSource:
     root : str or Path
         Root directory containing ``images/`` and ``annotations/``
         subdirectories.
+    mode : ImageReadMode, optional
+        Channels to decode every image to, such as ``GRAY`` or ``RGB``. The
+        default keeps the channels in each file.
     """
 
-    def __init__(self, root: str | Path) -> None:
+    def __init__(
+        self, root: str | Path, mode: ImageReadMode = ImageReadMode.UNCHANGED
+    ) -> None:
         self._index = _build_index(Path(root))
+        self._mode = mode
 
     def __len__(self) -> int:
         """Return the total number of image / annotation pairs."""
@@ -141,8 +153,24 @@ class DatasetSource:
             ``(image, annotations)`` where the image is a ``(C, H, W)`` tensor
             with the decoder's channel count and dtype.
         """
-        img_path, ann_paths = self._index[index]
-        return _read_image_tensor(img_path), [_load_annotation(p) for p in ann_paths]
+        img_path, _ = self._index[index]
+        return _read_image_tensor(img_path, self._mode), self.load_annotations(index)
+
+    def load_annotations(self, index: int) -> list[Annotation]:
+        """Load the annotations of one sample without reading its image.
+
+        Parameters
+        ----------
+        index : int
+            Sample index.
+
+        Returns
+        -------
+        list[Annotation]
+            Loaded annotations, one per annotation file.
+        """
+        _, ann_paths = self._index[index]
+        return [_load_annotation(p) for p in ann_paths]
 
     def partition(self, worker_id: int, num_workers: int) -> DatasetSource:
         """Return a view covering only this worker's contiguous slice of the index.
@@ -163,4 +191,5 @@ class DatasetSource:
         start = worker_id * per_worker
         sliced: DatasetSource = object.__new__(DatasetSource)
         sliced._index = self._index[start : start + per_worker]
+        sliced._mode = self._mode
         return sliced

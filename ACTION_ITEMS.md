@@ -4,10 +4,6 @@ Open work, most blocking first. Remove an item when it is done.
 
 ## Blocks the first GPU run
 
-- **Give `detection` images of one size.** Training stacks images without
-  resizing them, and the `detection` recipe never applies `data.image_size`.
-  Images of mixed sizes stop the first batch. Pad and resize images and boxes to
-  640x640, either when the Dataset is prepared or in the loader.
 - **Publish a YOLO-label Dataset for `detection`.** Candidate: COCO 2017 with the
   [Ultralytics box labels](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco2017labels.zip).
   `train2017` has 4,114 images with cats and 23,989 with any animal. Map class
