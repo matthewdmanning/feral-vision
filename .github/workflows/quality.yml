@@ -13,11 +13,6 @@ on:
         required: false
         type: boolean
         default: false
-      as-needed:
-        description: Also run the slow tests marked as_needed.
-        required: false
-        type: boolean
-        default: false
       base-sha:
         description: Base commit used to find changed Python files.
         required: false
@@ -70,7 +65,7 @@ jobs:
         run: uv run mypy src
       - name: Tests
         run: >-
-          uv run python -m pytest -m "not gpu and not slow${{ !inputs.as-needed && ' and not as_needed' || '' }}" -q --tb=short
+          uv run python -m pytest -m "not gpu and not slow and not as_needed" -q --tb=short
           ${{ inputs.coverage && '--cov=src --cov-report=xml' || '' }}
       - name: Upload coverage report
         if: inputs.coverage

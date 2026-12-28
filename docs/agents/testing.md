@@ -9,9 +9,9 @@ Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
 registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
 alone they fail with `No such file or directory: 'dvc'`.
 
-Mark a test `as_needed` when it takes several seconds. Pull-request checks skip
-these tests; the manual Dev and Prod workflows run them. Before publishing a
-change to the code they cover, run them locally:
+Mark a test `as_needed` when it takes several seconds. No GitHub Actions
+workflow runs these tests. Before publishing a change to the code they cover,
+run them locally:
 
 ```bash
 uv run --frozen pytest -q -m as_needed
