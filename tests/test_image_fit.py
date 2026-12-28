@@ -19,7 +19,10 @@ from torchvision.io import ImageReadMode
 from torchvision.transforms.v2 import functional as F
 from ultralytics.data.augment import LetterBox
 
-from sightkit_learn.config.requirements import required_image_channels
+from sightkit_learn.config.requirements import (
+    required_image_channels,
+    used_annotation_types,
+)
 from sightkit_learn.config.schema import (
     ArchitectureDetails,
     DataConfig,
@@ -449,6 +452,40 @@ def test_a_configured_loader_may_use_other_channel_counts(loader_config):
     cfg.train.dataloader = {"_target_": "torch.utils.data.DataLoader"}
 
     assert required_image_channels(cfg) == 4
+
+
+@pytest.mark.parametrize("fit", ["resize", "pad", "crop_to_box"])
+def test_detection_never_opens_a_mask_beside_the_boxes(loader_config, yolo_root, fit):
+    for image in (yolo_root / "images").iterdir():
+        (yolo_root / "annotations" / image.name).write_bytes(b"not an image")
+
+    [batch] = build_dataloader(loader_config(fit))
+
+    assert batch.images.shape == (4, 3, 32, 32)
+    assert batch.boxes.shape == (4, 4)
+
+
+@pytest.mark.parametrize(
+    ("task", "fit", "expected"),
+    [
+        ("detection", "pad", (BBoxAnnotation,)),
+        ("detection", "crop_to_box", (BBoxAnnotation,)),
+        ("classification", "crop_to_box", (BBoxAnnotation,)),
+        ("classification", "resize", None),
+        ("segmentation", "resize", (MaskAnnotation,)),
+        ("segmentation", "crop_to_box", (MaskAnnotation, BBoxAnnotation)),
+        ("pose", "resize", None),
+    ],
+)
+def test_each_task_reads_only_the_annotations_it_uses(
+    loader_config, task, fit, expected
+):
+    assert used_annotation_types(loader_config(fit, task=task)) == expected
+
+
+def test_source_reports_an_image_without_a_used_annotation(yolo_root):
+    with pytest.raises(FileNotFoundError, match="of type MaskAnnotation"):
+        DatasetSource(yolo_root, annotation_types=(MaskAnnotation,))
 
 
 def test_classification_crops_form_labeled_batches(loader_config):

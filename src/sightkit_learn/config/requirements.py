@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from sightkit_learn.config.schema import ImageFit
+from sightkit_learn.data.annotations import Annotation, BBoxAnnotation, MaskAnnotation
+from sightkit_learn.tasks import TRAINING_TASKS
+
 # Channel counts that the built-in loader can decode every image to.
 BUILT_IN_LOADER_CHANNELS = (1, 3)
 
@@ -49,3 +53,27 @@ def required_image_channels(cfg: Any) -> int:
             " only 1 (gray) or 3 (RGB). Configure train.dataloader for other images."
         )
     return channels
+
+
+def used_annotation_types(cfg: Any) -> tuple[type[Annotation], ...] | None:
+    """Return the annotation types that the built-in loader reads for a recipe.
+
+    Parameters
+    ----------
+    cfg : Any
+        Composed recipe with ``train`` and ``data``.
+
+    Returns
+    -------
+    tuple[type[Annotation], ...] or None
+        Boxes for detection and for classification crops, masks for semantic
+        segmentation, and boxes too when they choose the crop. ``None`` means
+        that the task has no rule, so every annotation is read.
+    """
+    task = TRAINING_TASKS[cfg.train.task]
+    crops = ImageFit(cfg.data.fit) is ImageFit.crop_to_box
+    if task == "detection" or (task == "classification" and crops):
+        return (BBoxAnnotation,)
+    if task == "semantic_segmentation":
+        return (MaskAnnotation, BBoxAnnotation) if crops else (MaskAnnotation,)
+    return None

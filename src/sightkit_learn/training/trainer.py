@@ -408,7 +408,8 @@ def build_dataloader(cfg: Any):
     """Instantiate a prepared DataLoader through Hydra, retaining the legacy source fallback.
 
     The fallback applies ``data.fit`` at ``data.image_size`` and reads every image
-    with ``model.details.in_channels`` channels. A configured ``train.dataloader``
+    with ``model.details.in_channels`` channels. It opens only the annotation files
+    that the task uses. A configured ``train.dataloader``
     owns its reader and transforms, so it ignores these settings.
 
     Parameters
@@ -454,7 +455,10 @@ def build_dataloader(cfg: Any):
     from torchvision.io import ImageReadMode
     from torchvision.transforms import v2
 
-    from sightkit_learn.config.requirements import required_image_channels
+    from sightkit_learn.config.requirements import (
+        required_image_channels,
+        used_annotation_types,
+    )
     from sightkit_learn.config.schema import ImageFit
     from sightkit_learn.data.dataset import AnnotationDataset, BoxCropDataset
     from sightkit_learn.data.transforms import AnnotationTransform, FitImage
@@ -462,7 +466,9 @@ def build_dataloader(cfg: Any):
 
     read_modes = {1: ImageReadMode.GRAY, 3: ImageReadMode.RGB}
     source = DatasetSource(
-        to_absolute_path(cfg.data.root), mode=read_modes[required_image_channels(cfg)]
+        to_absolute_path(cfg.data.root),
+        mode=read_modes[required_image_channels(cfg)],
+        annotation_types=used_annotation_types(cfg),
     )
     fit = FitImage(cfg.data.image_size, cfg.data.fit, cfg.data.crop_margin)
     dataset: AnnotationDataset | BoxCropDataset

@@ -217,7 +217,9 @@ The built-in loader applies `data.fit` at `data.image_size` with
 
 The loader converts every image to gray when `model.details.in_channels` is 1 and
 to RGB when it is 3. It raises `ValueError` for a missing or other value; see
-[Image channels](data.md#image-channels). Inference does not apply `data.fit`: its
+[Image channels](data.md#image-channels). It opens only the annotation files that
+the task uses; see
+[Annotation files per image](data.md#annotation-files-per-image). Inference does not apply `data.fit`: its
 configured transforms must use the same fit as training.
 
 ## Training execution contracts

@@ -45,6 +45,24 @@ One Dataset can hold gray and color files; what counts is the decoded image.
 both preflight scripts. Preflight does not open image files, so it cannot check
 the output of a configured `train.dataloader`.
 
+## Annotation files per image
+
+**Requirement:** a Dataset for the built-in loader has at most one annotation
+file of each type that its task uses, for each image. Files are filtered before
+they are loaded, so an unused type is never opened:
+
+| `train.task` | Files read |
+| --- | --- |
+| `detection` | Boxes (`.txt`) |
+| `classification` with `data.fit=crop_to_box` | Boxes |
+| `semantic_segmentation` | Masks (`.png`, `.jpg`, `.jpeg`, `.bmp`); also boxes with `crop_to_box` |
+| Any other | All |
+
+`config.requirements.used_annotation_types` holds this rule. Preflight reads the
+file names in `dataset-artifact.json`. It blocks two files of one used type for
+an image, and warns when an image has other extra files. A recipe with its own
+`train.dataloader` chooses its files itself, so preflight only warns.
+
 ## Runtime packaging for training and inference
 
 Dataset readers and transforms establish the native sample contract. For COCO

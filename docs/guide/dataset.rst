@@ -168,6 +168,7 @@ The legacy ``DatasetSource`` reader scans immediate children of ``images/`` and
 ``annotations/`` and matches filenames by stem. YOLO ``.txt`` rows contain class
 index and normalized ``x_center y_center width height``. Masks use ``.png``,
 ``.jpg``, ``.jpeg``, or ``.bmp``. ``names.yaml`` is excluded from matching.
+Pass ``DatasetSource(annotation_types=...)`` to load only some annotation types.
 That reader has no classification JSON or COCO JSON support. Other dataset
 readers are selectable through Hydra: native ``torchvision.datasets.ImageFolder``
 and ``CocoDetection`` require neither custom Annotation objects nor conversion

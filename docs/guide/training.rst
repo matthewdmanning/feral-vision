@@ -294,6 +294,10 @@ when it is 3, so a Dataset can mix gray and color files. Training and preflight
 stop when the value is missing, or when the loader cannot read it. A configured
 ``train.dataloader`` must deliver that channel count itself.
 
+The loader opens only the annotation files that the task uses. For example,
+``detection`` reads the ``.txt`` boxes of an image and ignores a mask with the same
+name. Preflight blocks an image that has two files of the type in use.
+
 Use the same fit for inference as for training. A model trained on padded or
 cropped images gives worse predictions on images prepared another way. Inference
 does not read ``data.fit``: configure the matching transform in

@@ -27,6 +27,8 @@ The harness fails before apply for repository or deployment drift including:
 - unreadable or malformed `dataset-artifact.json`;
 - a dataset payload with missing, replaced, or unlisted files compared with the
   pinned `dataset-artifact.json`, or with no images;
+- an image with two annotation files of the same type, when the built-in loader
+  would read both;
 - insufficient observable CPU/GPU/external-IP/Local-SSD quota;
 - inability to write durable run evidence;
 - a selected image digest that does not exist in Artifact Registry.
@@ -122,8 +124,10 @@ Major checkpoints are:
 10. `DEPLOYMENT_MANIFEST`
 11. `SUMMARY`
 
-A `FAIL` is blocking. A `WARN` records reduced certainty only where Google Cloud
-does not expose a dependable blocking signal. Do not downgrade a failed
+A `FAIL` is blocking. A `WARN` records reduced certainty where Google Cloud
+does not expose a dependable blocking signal. It also reports images that have
+several annotation files when the loader ignores the extra ones or the recipe's
+own loader must choose: confirm that the recipe trains on the intended files. Do not downgrade a failed
 check to a warning merely to get an apply through.
 
 ## Apply discipline
