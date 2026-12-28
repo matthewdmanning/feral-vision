@@ -13,11 +13,16 @@ from hydra import compose, initialize_config_dir
 from hydra.core.global_hydra import GlobalHydra
 from hydra.errors import ConfigCompositionException
 from omegaconf import OmegaConf
+from PIL import Image
 from torchvision import tv_tensors
 from torchvision.io import ImageReadMode
 from torchvision.transforms.v2 import functional as F
 from ultralytics.data.augment import LetterBox
 
+from sightkit_learn.config.requirements import (
+    required_image_channels,
+    used_annotation_types,
+)
 from sightkit_learn.config.schema import (
     ArchitectureDetails,
     DataConfig,
@@ -367,6 +372,21 @@ def test_source_mode_sets_channels_and_survives_partition(yolo_root, mode, chann
         assert {view.load(i)[0].shape[0] for i in range(len(view))} == {channels}
 
 
+@pytest.mark.parametrize("suffix", ["png", "jpg", "webp", "gif"])
+@pytest.mark.parametrize(
+    ("mode", "channels"), [(ImageReadMode.GRAY, 1), (ImageReadMode.RGB, 3)]
+)
+def test_source_mode_applies_to_every_image_format(tmp_path, suffix, mode, channels):
+    (tmp_path / "images").mkdir()
+    (tmp_path / "annotations").mkdir()
+    Image.new("RGB", (8, 6), (200, 30, 90)).save(tmp_path / "images" / f"a.{suffix}")
+    (tmp_path / "annotations" / "a.txt").write_text("")
+
+    image, _ = DatasetSource(tmp_path, mode=mode).load(0)
+
+    assert image.shape == (channels, 6, 8)
+
+
 def test_source_loads_annotations_without_the_image(yolo_root):
     source = DatasetSource(yolo_root)
     (yolo_root / "images" / "a_wide_rgb.png").unlink()
@@ -411,14 +431,61 @@ def test_mixed_images_form_one_detection_batch(loader_config, fit, in_channels):
     assert ((batch.boxes >= 0) & (batch.boxes <= 1)).all()
 
 
-@pytest.mark.parametrize("details", [True, False])
-def test_unknown_channels_are_left_unchanged(loader_config, details):
-    cfg = loader_config(in_channels=None, details=details)
-    cfg.train.batch_size = 1
+@pytest.mark.parametrize(
+    ("in_channels", "details", "message"),
+    [
+        (None, False, "is not set"),
+        (None, True, "is not set"),
+        (0, True, "must be positive"),
+        (4, True, "reads only 1"),
+    ],
+)
+def test_loader_requires_a_channel_count_it_can_read(
+    loader_config, in_channels, details, message
+):
+    with pytest.raises(ValueError, match=message):
+        build_dataloader(loader_config(in_channels=in_channels, details=details))
 
-    channels = sorted(batch.images.shape[1] for batch in build_dataloader(cfg))
 
-    assert channels == [1, 3, 3, 4]
+def test_a_configured_loader_may_use_other_channel_counts(loader_config):
+    cfg = loader_config(in_channels=4)
+    cfg.train.dataloader = {"_target_": "torch.utils.data.DataLoader"}
+
+    assert required_image_channels(cfg) == 4
+
+
+@pytest.mark.parametrize("fit", ["resize", "pad", "crop_to_box"])
+def test_detection_never_opens_a_mask_beside_the_boxes(loader_config, yolo_root, fit):
+    for image in (yolo_root / "images").iterdir():
+        (yolo_root / "annotations" / image.name).write_bytes(b"not an image")
+
+    [batch] = build_dataloader(loader_config(fit))
+
+    assert batch.images.shape == (4, 3, 32, 32)
+    assert batch.boxes.shape == (4, 4)
+
+
+@pytest.mark.parametrize(
+    ("task", "fit", "expected"),
+    [
+        ("detection", "pad", (BBoxAnnotation,)),
+        ("detection", "crop_to_box", (BBoxAnnotation,)),
+        ("classification", "crop_to_box", (BBoxAnnotation,)),
+        ("classification", "resize", None),
+        ("segmentation", "resize", (MaskAnnotation,)),
+        ("segmentation", "crop_to_box", (MaskAnnotation, BBoxAnnotation)),
+        ("pose", "resize", None),
+    ],
+)
+def test_each_task_reads_only_the_annotations_it_uses(
+    loader_config, task, fit, expected
+):
+    assert used_annotation_types(loader_config(fit, task=task)) == expected
+
+
+def test_source_reports_an_image_without_a_used_annotation(yolo_root):
+    with pytest.raises(FileNotFoundError, match="of type MaskAnnotation"):
+        DatasetSource(yolo_root, annotation_types=(MaskAnnotation,))
 
 
 def test_classification_crops_form_labeled_batches(loader_config):

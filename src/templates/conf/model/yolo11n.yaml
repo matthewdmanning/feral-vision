@@ -8,4 +8,7 @@ architecture:
   id: yolo11n.pt
   location: ultralytics.YOLO
 
+details:
+  in_channels: 3
+
 weights: null

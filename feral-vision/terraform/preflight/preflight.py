@@ -28,7 +28,14 @@ import google.auth
 from dotenv import dotenv_values
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
+from hydra import compose, initialize_config_dir
 
+from sightkit_learn.config.requirements import (
+    required_image_channels,
+    used_annotation_types,
+)
+from sightkit_learn.config.store import register_configs
+from sightkit_learn.data.annotations import ANNOTATION_TYPES, group_annotation_files
 from sightkit_learn.data.stage_dataset_artifact import check_payload, manifest_files
 from sightkit_learn.google_cloud import (
     CLOUD_PLATFORM,
@@ -307,6 +314,38 @@ def _repository_checks(repository_root: Path, reporter: Reporter) -> None:
         "dataset-artifact.json" in runtime,
         "dataset-artifact.json must be staged and verified before training",
     )
+
+
+def _recipe_checks(repository_root: Path, recipe: str, reporter: Reporter) -> Any:
+    """Block a recipe that does not declare the channel count of its images.
+
+    Parameters
+    ----------
+    repository_root : Path
+        Production folder that holds ``conf/``.
+    recipe : str
+        Run Recipe name: its file name in ``conf/runs/`` without ``.yaml``.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+
+    Returns
+    -------
+    Any
+        The composed recipe.
+    """
+    register_configs()
+    with initialize_config_dir(
+        version_base=None, config_dir=str(repository_root / "conf")
+    ):
+        cfg = compose(config_name=f"runs/{recipe}")
+    try:
+        channels = required_image_channels(cfg)
+    except ValueError as exc:
+        passed, detail = False, str(exc)
+    else:
+        passed, detail = True, f"every training image must have {channels} channel(s)"
+    reporter.assertion("RECIPE_CHECKS", "image_channels_declared", passed, detail)
+    return cfg
 
 
 def _root_resources(module: dict[str, Any]) -> list[dict[str, Any]]:
@@ -648,8 +687,64 @@ def _dataset_payload_checks(
     )
 
 
+def _annotation_checks(cfg: Any, files: Iterable[str], reporter: Reporter) -> None:
+    """Check images that have more than one annotation file.
+
+    Blocks when the built-in loader would read two files of one type for an
+    image, because it cannot choose. Warns when it ignores the extra files, or
+    when the recipe has its own ``train.dataloader``, which must choose.
+
+    Parameters
+    ----------
+    cfg : Any
+        Composed recipe.
+    files : Iterable[str]
+        Payload files that ``dataset-artifact.json`` lists.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+    """
+    checkpoint, name = "GCP_PREREQUISITES", "one_annotation_per_image"
+    groups = group_annotation_files(
+        path
+        for path in map(PurePosixPath, sorted(files))
+        if path.parent == PurePosixPath("annotations")
+    )
+    several = {stem: paths for stem, paths in groups.items() if len(paths) > 1}
+    if not several:
+        reporter.record(
+            checkpoint, name, "PASS", "no image has several annotation files"
+        )
+        return
+
+    example = ", ".join(path.name for path in next(iter(several.values())))
+    found = f"{len(several)} image(s) have several annotation files, such as {example}"
+    if cfg.train.dataloader is not None:
+        reporter.warning(checkpoint, name, f"{found}; train.dataloader must choose")
+        return
+
+    used = used_annotation_types(cfg)
+    for paths in several.values():
+        kinds = [ANNOTATION_TYPES.get(path.suffix.lower()) for path in paths]
+        read = [kind for kind in kinds if used is None or kind in used]
+        names = ", ".join(path.name for path in paths)
+        if len(read) != len(set(read)):
+            reporter.assertion(
+                checkpoint,
+                name,
+                False,
+                f"the loader cannot choose between files of one type: {names}",
+            )
+    kept = (
+        "all of them"
+        if used is None
+        else "only " + " and ".join(kind.__name__ for kind in used)
+    )
+    reporter.warning(checkpoint, name, f"{found}; the loader reads {kept}")
+
+
 def _cloud_checks(
     facts: dict[str, Any],
+    cfg: Any,
     reporter: Reporter,
     report_dir: Path,
 ) -> None:
@@ -771,6 +866,7 @@ def _cloud_checks(
     reporter.record(checkpoint, "dataset_manifest_sha256", "PASS", manifest_sha256)
 
     _dataset_payload_checks(storage, dataset_uri, manifest, reporter)
+    _annotation_checks(cfg, manifest["files"], reporter)
 
     region_info = get(
         "regional_quota_snapshot",
@@ -1040,6 +1136,7 @@ def main() -> int:
         )
 
         _repository_checks(repository_root, reporter)
+        cfg = _recipe_checks(repository_root, args.config_name, reporter)
 
         terraform_dir = args.terraform_dir.resolve()
         reporter.assertion(
@@ -1105,7 +1202,7 @@ def main() -> int:
         facts = _plan_checks(plan, reporter)
         metadata.update(facts)
 
-        _cloud_checks(facts, reporter, report_dir)
+        _cloud_checks(facts, cfg, reporter, report_dir)
         metadata.update(facts)
         _run_id_unused(facts, reporter)
 

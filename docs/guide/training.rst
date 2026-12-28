@@ -288,9 +288,15 @@ For example, train ``runs/detection`` on box crops::
        --config-dir feral-vision/conf --config-name runs/detection \
        data.fit=crop_to_box data.crop_margin=0.2
 
-The loader reads images as gray when ``model.details.in_channels`` is 1, and as
-RGB when it is 3. Without that value, each image keeps the channels in its file,
-and images with different channel counts cannot form one batch.
+Every model config must set ``model.details.in_channels``, the channel count of
+its training images. The loader converts images to gray when it is 1, and to RGB
+when it is 3, so a Dataset can mix gray and color files. Training and preflight
+stop when the value is missing, or when the loader cannot read it. A configured
+``train.dataloader`` must deliver that channel count itself.
+
+The loader opens only the annotation files that the task uses. For example,
+``detection`` reads the ``.txt`` boxes of an image and ignores a mask with the same
+name. Preflight blocks an image that has two files of the type in use.
 
 Use the same fit for inference as for training. A model trained on padded or
 cropped images gives worse predictions on images prepared another way. Inference

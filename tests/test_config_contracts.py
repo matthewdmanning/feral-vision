@@ -6,13 +6,15 @@ from importlib import import_module
 from pathlib import Path
 
 import pytest
-from hydra import compose, initialize
+from hydra import compose, initialize, initialize_config_dir
 from hydra.core.global_hydra import GlobalHydra
 from hydra.errors import ConfigCompositionException
 from omegaconf import DictConfig, OmegaConf
 
+from sightkit_learn.config.requirements import required_image_channels
 from sightkit_learn.config.schema import LocationType
 from sightkit_learn.config.store import register_configs
+from sightkit_learn.models.architecture import meta_build, module_details
 from sightkit_learn.models.register_model import get_adapter
 
 # ---------------------------------------------------------------------------
@@ -160,3 +162,33 @@ def test_model_variant_has_a_resolvable_source_location_and_schema(
     if architecture.source != "local":
         adapter = get_adapter(architecture.source)
         assert adapter.location_type == location_type.value
+
+
+@pytest.mark.parametrize(
+    "model_path",
+    [
+        path
+        for root in (_CONF_ROOT, _REPOSITORY_ROOT / "src" / "templates" / "conf")
+        for path in sorted((root / "model").glob("*.yaml"))
+    ],
+    ids=lambda path: path.relative_to(_REPOSITORY_ROOT).as_posix(),
+)
+def test_model_variant_declares_the_input_channels_of_its_model(
+    model_path: Path,
+) -> None:
+    """The declared channel count is the one that the source's own model takes."""
+    with initialize_config_dir(
+        version_base=None, config_dir=str(model_path.parents[1])
+    ):
+        cfg = compose(
+            config_name="runs/detection", overrides=[f"model={model_path.stem}"]
+        )
+
+    if cfg.model.architecture.source == "local":
+        model_class = _resolve_dotted_name(cfg.model.architecture.location)
+        facts = module_details(meta_build(model_class))
+    else:
+        _, metadata = get_adapter(cfg.model.architecture.source).inspect(cfg.model)
+        facts = metadata["details"]
+
+    assert required_image_channels(cfg) == facts["in_channels"]

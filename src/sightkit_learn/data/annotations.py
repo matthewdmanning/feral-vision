@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import abc
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Literal
+from pathlib import Path, PurePath
+from typing import Literal, TypeVar
 
 import numpy as np
 
@@ -181,3 +182,36 @@ class PoseAnnotation(Annotation):
             Always.
         """
         raise NotImplementedError("PoseAnnotation loading not yet implemented")
+
+
+# Annotation type of each file suffix that the built-in reader can load.
+ANNOTATION_TYPES: dict[str, type[MaskAnnotation] | type[BBoxAnnotation]] = {
+    ".jpg": MaskAnnotation,
+    ".jpeg": MaskAnnotation,
+    ".png": MaskAnnotation,
+    ".bmp": MaskAnnotation,
+    ".txt": BBoxAnnotation,
+}
+
+_PathT = TypeVar("_PathT", bound=PurePath)
+
+
+def group_annotation_files(paths: Iterable[_PathT]) -> dict[str, list[_PathT]]:
+    """Group annotation files by the stem of the image that they describe.
+
+    Parameters
+    ----------
+    paths : Iterable[PurePath]
+        Files directly inside ``annotations/``.
+
+    Returns
+    -------
+    dict[str, list[PurePath]]
+        Files of each image stem, in input order. Class-name files called
+        ``names`` are left out.
+    """
+    groups: dict[str, list[_PathT]] = {}
+    for path in paths:
+        if path.stem != "names":
+            groups.setdefault(path.stem, []).append(path)
+    return groups
