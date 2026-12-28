@@ -12,6 +12,20 @@ An exception to this rule requires identifying a concrete case where the catch
 is demonstrably useful and establishing that catching the error is the best
 way to handle that case. Keeping execution running is not sufficient by itself.
 
+## Random seeds
+
+Set a seed for every random choice, and record it with the result. This covers
+training, data preparation, evaluation, scripts, and tests.
+
+- **Set** the seed as an integer in the Hydra config. A schema default counts.
+  In a test, a literal seed in the code is both set and recorded.
+- **Pass** it to every generator that the step uses: Python, NumPy, PyTorch, and
+  any generator that a library keeps for itself. Albumentations ignores the
+  global seeds, so seed its pipeline directly.
+- **Record** the seed that was used: in the run's resolved config in MLflow, in
+  the Dataset's [program record](data.md#image-change-records), or in a file
+  beside any other output. Record `null` for a step that makes no random choice.
+
 ## File Format
 
 Dated project documents use `YYYY-MM-DD-{activity_name}`. The `activity_name`
