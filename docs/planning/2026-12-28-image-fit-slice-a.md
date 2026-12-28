@@ -28,7 +28,7 @@ The model inspector already records `in_channels`, `input_size`, and `min_input_
    - Prefer `crop_size`, then `size`. Leave it unknown when only a longest-edge range is given.
 4. Ultralytics: use 224 for classification, and the library's `imgsz` (640) for detect, segment, and pose.
    - Read `size_divisor` from `.stride` on a nano-scale build of the YAML. Omit it when it is 1.
-5. Add `details` to each `conf/model/*.yaml` by hand from `inspect_model` output.
+5. Complete `details` in each `conf/model/*.yaml` by hand from `inspect_model` output. `in_channels` is already there (#120).
    - `save_model` would drop comments and `${train.num_classes}`.
 6. Update the docs above and `_CONFIG_HEADER` in [`offline_registry.py`][a-reg].
 
@@ -40,7 +40,7 @@ The model inspector already records `in_channels`, `input_size`, and `min_input_
 - The probe passes an input of the right shape and type, on the meta device.
 - Divisor 32 for YOLO detection. Update the exact values in `test_ultralytics_details_come_from_architecture_yaml`.
 - `check_image_size`: one case per rule, and a pass when `details` is `None`.
-- Every model config still composes, and has `in_channels` and `input_size`.
+- Every model config still composes, and has `input_size`. A test for `in_channels` already exists (#120).
 
 [a-schema]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/config/schema.py#L74
 [a-arch]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/models/architecture.py#L57

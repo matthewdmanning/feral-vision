@@ -33,7 +33,8 @@ Detection uses `pad`. It keeps animal shapes true, and matches how [Ultralytics 
 6. Give `DatasetSource` an `ImageReadMode` argument, default `UNCHANGED`, and a method that loads annotations only.
 7. In the built-in loader branch of `build_dataloader`:
    - apply `data.fit`, following the task rule in contract 3;
-   - read gray for `in_channels` 1 and RGB for 3; otherwise leave channels unchanged.
+   - read gray for `in_channels` 1 and RGB for 3; #120 later made any other value an error;
+   - #120 also filters annotation files by task, before they are opened.
 8. Set `fit: pad` in `conf/data/coco_animals_augmented.yaml`, next to `image_size`, and in its copy under `src/templates/`. Only `runs/detection` uses this file.
 9. Leave `atrw_reid.yaml` as it is. Its images are already cropped and have no boxes.
 10. Update the training and dataset guides, `docs/agents/{training,data}.md`, and `conf/data/README.md`.

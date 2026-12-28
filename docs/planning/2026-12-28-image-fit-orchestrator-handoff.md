@@ -8,8 +8,8 @@
 | Slice | Status | Starts when | Commit |
 | --- | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | not started | now | none |
-| [B](2026-12-28-image-fit-slice-b.md) | not started | now | none |
-| [C](2026-12-28-image-fit-slice-c.md) | built | done | PR #118 |
+| [B](2026-12-28-image-fit-slice-b.md) | in progress | now | none |
+| [C](2026-12-28-image-fit-slice-c.md) | built | done | PR #118, with review fixes in #120 |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
 
 Update this table after each slice.
@@ -39,7 +39,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 | all | Names, types, and defaults match the contracts exactly |
 | A | Unknown facts are `None`, and every model config still composes |
 | B | `image_facts.py` and `image_changes.py` import nothing about models or Hydra, and every saved image change has a record |
-| C | It works when `details` is `None`, and existing loader tests pass unchanged |
+| C | Existing loader tests pass unchanged |
 | D | Every recipe in `conf/runs/` passes the check, the skill holds the guidance table, and a run logs its image changes |
 
 ## When something goes wrong

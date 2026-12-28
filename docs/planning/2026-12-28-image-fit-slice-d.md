@@ -18,7 +18,7 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 
 1. Add `check_image_fit(cfg)` (contract 4). It raises when:
    - `check_image_size` fails;
-   - the built-in loader is used and `in_channels` is known but not 1 or 3;
+   - `required_image_channels` fails (#120). Call it here; do not repeat its rule;
    - `pad` or `crop_to_box` is set, but a custom `train.dataloader` has no `FitImage`;
    - `pad` is set for a segmentation task;
    - a custom `train.dataloader` has an image transform that is not known to be deterministic.

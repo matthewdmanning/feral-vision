@@ -56,7 +56,8 @@ def check_image_size(details: Any, image_size: int) -> None: ...
 
 - `None` always means unknown, never "no limit". `details` itself can be `None`.
 - `check_image_size` raises `ValueError` naming the broken rule. It ignores unknown fields.
-- C reads only `in_channels`, which exists today. So C does not wait for A.
+- `in_channels` is required, by #120. Every model config sets it, and `config.requirements.required_image_channels(cfg)` raises when it is missing, or when the built-in loader cannot read it. The other fields stay optional.
+- C reads only `in_channels`. So C does not wait for A.
 
 ### Contract 2: Dataset facts (B provides; D uses)
 
