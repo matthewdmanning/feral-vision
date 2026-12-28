@@ -168,10 +168,11 @@ users do not have to edit the training source. Use `_convert_: all` when a
 constructor needs ordinary Python lists/dicts. `train.collate_fn` optionally
 selects a collator through Hydra (`_partial_: true` for a function awaiting
 samples); a collator explicitly supplied inside the DataLoader specification
-takes precedence. Otherwise native vision targets
-remain per-image lists, HF ragged instance/mask labels remain lists, and native
-Ultralytics tasks use `YOLODataset.collate_fn`. Fixed tensor targets use PyTorch
-collation. Processor padding and target preparation remain upstream.
+takes precedence. The loader shuffles with a generator seeded with `train.seed`,
+unless the specification sets its own `generator`. Without a selected collator,
+native vision targets remain per-image lists, HF ragged instance/mask labels
+remain lists, and native Ultralytics tasks use `YOLODataset.collate_fn`. Fixed
+tensor targets use PyTorch collation. Processor padding and target preparation remain upstream.
 
 Prepared loader construction is shared with inference through
 `data.loading.instantiate_dataloader`. The existing native-vision and HF
@@ -250,6 +251,7 @@ steps, and checkpoint selection.
 | `batching.py` | Compatibility re-exports; shared native-vision and HF collation is implemented in `src/sightkit_learn/data/batching.py`. |
 | `detection.py` | Independent `collate_detection` and `detection_loss` functions; preserves existing native assignment and classification plus GIoU scaling. |
 | `losses.py` | Existing Dice, cross-entropy combination, and supplied-teacher-logit distillation (future) computation. |
+| `seeding.py` | Global seeds for a run, and the generator of its DataLoader. |
 | `optim.py` | Existing Hydra construction helpers; training still receives ordinary PyTorch optimizer/scheduler objects. |
 | `tracking.py` | Run setup, metadata/lineage, async epoch metrics, and selected-model publication. |
 | `task_adapters/` | Small compatibility exports for existing callers; contains no independent detection loss or batching implementation. |

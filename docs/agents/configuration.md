@@ -46,6 +46,14 @@ box size. `runs/detection` sets `pad`. Recipes with `train.dataloader` own their
 transforms and ignore these settings. See
 [Built-in loader](training.md#built-in-loader).
 
+`train.seed` is the only seed of a training run: an integer, 0 by default, and
+never `null`. It seeds Python, NumPy, and PyTorch before the model is built, and
+separately the image order and worker seeds of the training loader. A custom
+sampler in `train.dataloader` does not get the loader's generator, so give it
+its own. The resolved config in the MLflow run records the seed. Equal seeds do not
+promise equal results on another GPU or PyTorch version. See the
+[training guide](../guide/training.rst).
+
 Common training tasks, loss execution, prepared DataLoaders/collators, monitors,
 and model-publication settings are declared in `config/schema.py` and selected
 through Hydra. Standard task support must not require editing Python or writing

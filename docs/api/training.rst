@@ -10,6 +10,9 @@ Training
 .. automodule:: sightkit_learn.training.optim
    :members:
 
+.. automodule:: sightkit_learn.training.seeding
+   :members:
+
 .. automodule:: sightkit_learn.training.execution
    :members:
 

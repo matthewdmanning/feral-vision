@@ -6,6 +6,7 @@ defaults:
   - loss_fn: cross_entropy
   - _self_
 
+seed: 0
 epochs: 50
 batch_size: 32
 num_workers: 0
