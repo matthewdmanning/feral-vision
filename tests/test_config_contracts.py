@@ -111,8 +111,9 @@ def test_only_the_detection_recipe_pads(conf_root: Path) -> None:
             for path in (conf_root / "runs").glob("*.yaml")
         }
 
-    assert fits.pop("detection") is ImageFit.pad
-    assert set(fits.values()) <= {ImageFit.resize}
+    padded = {name for name, fit in fits.items() if fit is ImageFit.pad}
+    assert padded == {"detection"}
+    assert set(fits.values()) <= {ImageFit.pad, ImageFit.resize}
 
 
 def test_common_task_and_publication_options_are_hydra_overrides():
