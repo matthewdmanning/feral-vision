@@ -25,9 +25,14 @@
 - Read [project instructions][rules], [coding standards][coding], and [testing][testing] first.
 - Tests use small 2D images and download nothing.
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
-- Finish with the pytest suite, without `as_needed` tests, in parallel parts and `ruff format --check`.
+- Finish with the pytest suite, without `as_needed` tests, and `ruff format --check`.
 - Never run tests marked `as_needed`. They are for the user only, as [testing][testing] says.
-- Run the CPU-epoch checks as commands. Do not add them as slow tests.
+- Do no real training, on CPU or GPU. Tests are enough for this work.
+- Test training code with a tiny model and one loss and backward step, on images of 32 px or less.
+- Get a provider model through its adapter, from a tiny local architecture file. Do not set by hand what the adapter should set.
+- Use the `mlflow_database_uri` fixture for an MLflow store, and pass `pip_requirements` when a test logs a model.
+- Share costly setup in a session fixture, and give each test its own copy. Cache a composed config only when tests just read it.
+- Run the suite in parallel with the command in [testing][testing].
 - Add no new `ruff check` errors. `main` already had 148 at `041f61d`.
 
 ## Contracts between slices
@@ -117,4 +122,4 @@ B shares no file with another slice except one line in `docs/api/data.rst`.
 
 [rules]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/project_instructions.md
 [coding]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/coding-standards.md
-[testing]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/testing.md
+[testing]: ../agents/testing.md

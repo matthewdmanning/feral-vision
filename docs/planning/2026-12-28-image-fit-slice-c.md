@@ -50,8 +50,8 @@ Detection uses `pad`. It keeps animal shapes true, and matches how [Ultralytics 
 - `runs/detection` composes with `data.fit` set to `pad`. Other recipes keep `resize`.
 - Mixed-size and mixed-channel YOLO images form one batch at `image_size`.
 - Classification crops give one sample per box with the right label.
-- One CPU epoch of a small local classifier with `crop_to_box`.
-- One CPU epoch of `runs/detection` on mixed-size images with each fit. Override `model.architecture.id=yolo11n.yaml`, so nothing downloads.
+- Classification crops give a tiny plain PyTorch model finite loss and gradients.
+- Mixed-size images give a tiny Ultralytics detector finite loss and gradients, with each fit.
 
 [action]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/ACTION_ITEMS.md
 [c-load]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/trainer.py#L403

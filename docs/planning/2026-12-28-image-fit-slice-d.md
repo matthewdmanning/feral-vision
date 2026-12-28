@@ -56,7 +56,7 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 - Each bad setting raises its own error.
 - A contract test runs `check_image_fit` on every recipe in `conf/runs/`.
 - Run the report on a small YOLO Dataset with each fit. Check the exit codes.
-- **Whole feature:** report, then one CPU epoch, on mixed-size images with each fit.
+- **Whole feature:** a test runs the report, then one loss step with a tiny model, on mixed-size images with each fit.
 
 [d-skill]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md
 [d-hand]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L29

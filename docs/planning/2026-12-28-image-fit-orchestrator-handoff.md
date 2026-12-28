@@ -2,14 +2,14 @@
 
 ## State
 
-- Checked against `main` at `041f61d`, which includes the `runs/detection` crash fix (#114). No slice code exists yet.
+- Checked against `main` at `041f61d`, which includes the `runs/detection` crash fix (#114). Slice C is built; A, B, and D are not started.
 - The [contracts file](2026-12-28-image-fit-contracts.md) is the only source for shared names and types.
 
 | Slice | Status | Starts when | Commit |
 | --- | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | not started | now | none |
 | [B](2026-12-28-image-fit-slice-b.md) | not started | now | none |
-| [C](2026-12-28-image-fit-slice-c.md) | not started | now | none |
+| [C](2026-12-28-image-fit-slice-c.md) | built | done | `3944db8`, plus a pixel-type fix |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
 
 Update this table after each slice.
@@ -50,6 +50,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 
 ## Decisions already made
 
+- No real training during development. Tests with tiny models are enough.
 - `resize` is the default. Detection uses `pad`.
 - `pad` does not support segmentation masks.
 - Classification gets one crop per box. Other tasks get one window around all boxes.
