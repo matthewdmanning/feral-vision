@@ -37,7 +37,7 @@
 - Use the `mlflow_database_uri` fixture for an MLflow store, and pass `pip_requirements` when a test logs a model.
 - Use official mocks, and prefer the tests that official libraries use, as [testing][testing] says. Real image operations on small images are allowed.
 - Share costly setup in a session fixture, and give each test its own copy. Cache a composed config only when tests just read it.
-- Add no new `ruff check` errors. `main` already had 112 at `0788e03`.
+- Add no new `ruff check` errors. `main` has 105 at `97210ac`.
 
 ## Contracts between slices
 
@@ -130,7 +130,8 @@ No slice adds versioning code. These tools already record every change:
 
 - Augmentation may change images when its operations are in the Hydra config.
 - `run_augment_stage` and `materialize_detection_variant` seed each image from the configured seed and the image's path. The same config and Dataset give the same images.
-- Publishing an augmented Dataset needs `publish_dataset_variant_artifact`, which does not exist yet. That work is in `ACTION_ITEMS.md`, not in a slice.
+- `materialize_detection_variant.sh` publishes an augmented Dataset with `publish_dataset_artifact` (#131).
+- Seed each image with `seed_augmentation_pipeline` (#128). `Compose(seed)` alone gives every transform the same draws.
 
 ### Contract 6: training seed (D provides; training uses)
 

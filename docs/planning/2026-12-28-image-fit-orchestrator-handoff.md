@@ -2,15 +2,15 @@
 
 ## State
 
-- Checked against `main` at `0788e03`, which includes the `runs/detection` crash fix (#114) and the new testing rules (#117). Slice C is merged (#118). Slice B is in review (#123).
+- Checked against `main` at `97210ac`. Slices B and C are merged (#123, #118). A and D part 1 are draft PRs (#127, #128).
 - The [contracts file](2026-12-28-image-fit-contracts.md) is the only source for shared names and types.
 
 | Slice | Status | Starts when | Commit |
 | --- | --- | --- | --- |
-| [A](2026-12-28-image-fit-slice-a.md) | built, no PR yet | done | branch `feat-model-input-size-detection` |
-| [B](2026-12-28-image-fit-slice-b.md) | in review | done | PR #123 |
+| [A](2026-12-28-image-fit-slice-a.md) | built, draft PR | done | PR #127 |
+| [B](2026-12-28-image-fit-slice-b.md) | merged | done | PR #123 |
 | [C](2026-12-28-image-fit-slice-c.md) | merged | done | PR #118 |
-| [D](2026-12-28-image-fit-slice-d.md) | part 1 (training seed) built, part 2 not started | part 2: A and B are merged | part 1: branch `feat-recorded-training-seed`, no PR yet |
+| [D](2026-12-28-image-fit-slice-d.md) | part 1 (training seed, Albumentations seeds) in draft PR, part 2 not started | part 2: A is merged | part 1: PR #128 |
 
 Update this table after each slice. The [change list](2026-12-28-image-fit-agent-changes.md) says what each agent changed.
 

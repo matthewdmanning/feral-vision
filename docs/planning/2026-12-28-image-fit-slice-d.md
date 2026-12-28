@@ -33,7 +33,7 @@ Build the work in two commits. Part 1 needs no other slice, so it can be built f
 4. Seed the random images in `tests/test_trainer.py`, which have no seed today.
 5. Describe `train.seed` in the training guide and `docs/agents/configuration.md`. Say that equal seeds do not promise equal results on another GPU or PyTorch version.
 
-**Already tested:** with a seeded generator, two loaders give the same order and the same random numbers, with 0 or 2 workers. The order stays the same when other code draws random numbers. The installed PyTorch also seeds NumPy and Python in each worker, so no `worker_init_fn` is needed.
+**Already tested:** with a seeded generator, two loaders give the same order and the same random numbers, with 0 or 2 workers. The order stays the same when other code draws random numbers. The installed PyTorch also seeds NumPy and Python in each worker. It does not seed Albumentations: each worker copies the `Compose` state, so workers and epochs repeat augmentations. Seed each image with `seed_augmentation_pipeline(pipeline, train.seed, epoch, path)` (#128).
 
 ### Part 2: fit check
 

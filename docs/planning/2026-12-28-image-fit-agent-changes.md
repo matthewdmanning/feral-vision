@@ -6,7 +6,7 @@ This is the state on 2026-12-28. It covers three subagents of the image-fit sess
 | --- | --- | --- |
 | Subagent 1 | [Resize, pad, and crop in training](#subagent-1-resize-pad-and-crop-in-training) | On `main`, through #118 |
 | Subagent 2 | [Model input size detection](#subagent-2-model-input-size-detection) | #127, draft. The main session [changed it later](#model-input-requirements-127) |
-| Subagent 3 | [Training seed](#subagent-3-training-seed), and a review of slice B | #128, open |
+| Subagent 3 | [Training seed](#subagent-3-training-seed), and a review of slice B | #128, draft |
 | Main session | [Image measurements and repeatable augmentation](#image-measurements-and-repeatable-augmentation-123) | On `main`, through #123 |
 | Separate agent | [Channels, label files, and Albumentations](#separate-agent-pull-requests-120-121-and-122) | On `main`: #120 and #121 were merged into #118 |
 
