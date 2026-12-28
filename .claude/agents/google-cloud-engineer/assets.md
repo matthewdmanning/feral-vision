@@ -30,7 +30,7 @@ script-owned. Use them as [`scripts.md`](scripts.md) shows.
 
 ## Compute Engine
 
-Owner: Terraform for the training VM in `feral-vision/terraform/runs/detection/`.
+Owner: Terraform for the training VM in `feral-vision/terraform/runs/training_vm/`.
 This agent owns existing VMs that no Terraform root manages. New VMs come
 from Terraform.
 
@@ -58,7 +58,7 @@ buckets come from Terraform.
 - **Published Dataset Artifacts are immutable.** Training pins object
   generations and manifest hashes. New data becomes a new artifact through
   `publish_dataset_artifact.sh`.
-- Run outputs under `instances/` and `runs/detection/` can be deleted after
+- Run outputs under `instances/` and `runs/<recipe>/` can be deleted after
   the user confirms that the run is no longer needed. Before a recursive
   delete, list the objects and put the object count in the approval.
 - MLflow artifacts belong in the run output location, never in the dataset

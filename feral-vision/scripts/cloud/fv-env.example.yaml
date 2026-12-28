@@ -4,12 +4,14 @@
 #
 # Copy to fv-env.local.yaml (gitignored), fill in real values, then add a version
 # as RUN_ID to the fv-env-dev parameter with the Python snippet in
-# feral-vision/terraform/runs/detection/README.md.
+# feral-vision/terraform/runs/training_vm/README.md.
 # Never commit real values.
 
-# --- Run settings. Read by terraform/runs/detection (locals.tf, main.tf). ---
+# --- Run settings. Read by terraform/runs/training_vm (locals.tf, main.tf). ---
 # Terraform reads the raw version, so these must be plain values, not __REF__ links.
 
+# Hydra Run Recipe to train: runs/<name>, where conf/runs/<name>.yaml exists.
+run_config_name: runs/RECIPE_NAME
 # Digest-pinned training image: last line of scripts/cloud/check_training_image.sh.
 training_image: GCS_REGION-docker.pkg.dev/YOUR_PROJECT_ID/feral-docker/feral-vision-gcp@sha256:0000000000000000000000000000000000000000000000000000000000000000
 # Dataset Artifact prefix inside the dataset bucket: data/<data config name>/<version>,

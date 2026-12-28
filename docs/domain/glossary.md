@@ -254,8 +254,8 @@ The record Terraform uses to manage Cloud Resources.
 
 #### Feral Vision backend
 
-The detection run module keeps state locally in
-`feral-vision/terraform/runs/detection/terraform.tfstate`.
+The training VM root keeps state locally in
+`feral-vision/terraform/runs/training_vm/terraform.tfstate`.
 
 _Avoid_: Run Record, Data Lineage link
 

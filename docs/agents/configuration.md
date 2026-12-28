@@ -10,8 +10,8 @@ name and uses that Hydra configuration as written. It supplies no overrides.
 single mandatory experiment. Use `src/sightkit_learn/config/` as the contract;
 Hydra composition produces an OmegaConf `DictConfig`.
 
-The existing detection deployment selects `runs/detection`; that describes its
-current wiring and does not constrain the generic training template. See the
+The GPU deployment trains the recipe that `run_config_name` names in Parameter
+Manager; it has no default recipe. See the
 [training guide](../guide/training.rst) for configuration and output handling.
 
 Component YAML files under `data/`, `model/`, `train/`, `inference/`,

@@ -61,7 +61,7 @@ preflight sets `artifact_prefix` to that URI plus `/runs`, overriding
 older output settings in variable files or command-line variables. Both bucket
 values are redacted from reports, checkpoint output, and recorded commands.
 The URI must name a bucket without an object path. Terraform uses the local
-`terraform/runs/detection/terraform.tfstate` file under the production folder.
+`terraform/runs/training_vm/terraform.tfstate` file under the production folder.
 Initialization uses `-reconfigure`; it does not migrate remote state.
 The bucket value is redacted from checkpoint output and recorded commands.
 Local state, `.terraform/`, and saved plans are private generated files.
@@ -122,14 +122,14 @@ check to a warning merely to get an apply through.
 Review the exact saved plan:
 
 ```bash
-terraform -chdir=terraform/runs/detection show \
+terraform -chdir=terraform/runs/training_vm show \
   terraform/preflight/reports/<timestamp>/deployment.tfplan
 ```
 
 Then apply through the canonical launcher:
 
 ```bash
-scripts/runs/detection.sh \
+scripts/runs/deploy_training_vm.sh \
   --manifest terraform/preflight/reports/<timestamp>/deployment-manifest.json
 ```
 

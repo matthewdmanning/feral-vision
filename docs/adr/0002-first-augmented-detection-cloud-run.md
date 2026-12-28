@@ -13,7 +13,7 @@ The current GPU training setup is defined by:
 - [Cloud operations](../agents/cloudops.md)
 - [Program flow](../agents/program-flow.md)
 - [Training guide](../guide/training.rst)
-- [`feral-vision/terraform/runs/detection/README.md`](../../feral-vision/terraform/runs/detection/README.md)
+- [`feral-vision/terraform/runs/training_vm/README.md`](../../feral-vision/terraform/runs/training_vm/README.md)
 
 ## Historical decision
 

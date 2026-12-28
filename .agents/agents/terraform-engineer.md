@@ -55,7 +55,7 @@ Done when: `roots.md` is read and the skills for this task are named.
 
 - **Author**: a request or issue to add or change HCL, variables, outputs, the
   startup template, or tests. Go to step 3.
-- **Debug**: failure output from preflight, `detection.sh`, Terraform, or a
+- **Debug**: failure output from preflight, `deploy_training_vm.sh`, Terraform, or a
   `training-evidence.json` with `FAILED`. Follow
   `.claude/agents/terraform-engineer/debug.md`, then go to step 4.
 - **Destroy**: removal of the training VM. Go to step 6.
@@ -117,9 +117,9 @@ Container exit leaves the VM running; removal is a Terraform lifecycle action.
 Hand the operator a reviewed destroy, always as three commands:
 
 ~~~bash
-terraform -chdir=feral-vision/terraform/runs/detection plan -destroy -out=destroy.tfplan
-terraform -chdir=feral-vision/terraform/runs/detection show destroy.tfplan
-terraform -chdir=feral-vision/terraform/runs/detection apply destroy.tfplan
+terraform -chdir=feral-vision/terraform/runs/training_vm plan -destroy -out=destroy.tfplan
+terraform -chdir=feral-vision/terraform/runs/training_vm show destroy.tfplan
+terraform -chdir=feral-vision/terraform/runs/training_vm apply destroy.tfplan
 ~~~
 
 ## 7. Operator-owned commands and secrets

@@ -9,7 +9,7 @@ by the generic training runner.
 Run in a temporary VM
 ---------------------
 
-For the Terraform detection deployment, preflight reads the dataset bucket from
+For the Terraform GPU training deployment, preflight reads the dataset bucket from
 ``TRAINING_DATA_BUCKET_URI`` in the repository-root ``.env.local``. Use a
 ``gs://`` bucket URI without an object path. Preflight removes the URI scheme
 and passes the bucket name to Terraform. State is a local ``terraform.tfstate``
@@ -241,8 +241,9 @@ converts and resizes. Run it locally with::
    uv run python -m sightkit_learn.training.trainer \
        --config-dir feral-vision/conf --config-name runs/atrw_reid
 
-It has no validation split or re-identification metrics yet, and GPU
-deployment still composes only ``runs/detection``.
+It has no validation split or re-identification metrics yet. The GPU deployment
+trains the recipe that ``run_config_name`` names, but this recipe has not run
+there yet.
 
 MLflow publication
 ------------------

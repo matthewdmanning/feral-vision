@@ -103,14 +103,14 @@ check to a warning merely to get an apply through.
 Review the exact saved plan:
 
 ```bash
-terraform -chdir=terraform/runs/detection show \
+terraform -chdir=terraform/runs/training_vm show \
   terraform/preflight/reports/<timestamp>/deployment.tfplan
 ```
 
 Then apply through the canonical launcher:
 
 ```bash
-scripts/runs/detection.sh \
+scripts/runs/deploy_training_vm.sh \
   --manifest terraform/preflight/reports/<timestamp>/deployment-manifest.json
 ```
 

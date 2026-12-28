@@ -13,10 +13,10 @@ See [Bucket layout](../../docs/agents/bucket-layout.md).
 ## Run Recipes
 
 [`runs/detection.yaml`](runs/detection.yaml) is the canonical training
-recipe. Local training, container-image validation, and the GPU deployment all
-compose it. Deployment may override runtime locations such as `data.root`, but
-it must not select a different Run Recipe. Other recipes under `runs/`, such as
-[`runs/atrw_reid.yaml`](runs/atrw_reid.yaml), run locally; see
+recipe. Local training and container-image validation compose it. The GPU deployment
+trains the recipe that `run_config_name` names in Parameter Manager and may
+override runtime locations such as `data.root`. For the other recipes, such as
+[`runs/atrw_reid.yaml`](runs/atrw_reid.yaml), see
 [the Run Recipes README](runs/README.md).
 
 Component YAML files under `data/`, `model/`, `train/`, `inference/`,
@@ -31,5 +31,5 @@ including Cloud Storage–hosted and archived sources.
 
 Cloud infrastructure and image-build inputs are intentionally not represented
 as Hydra configuration. GPU infrastructure is owned by
-`terraform/runs/detection/`, and the canonical training image is built through
+`terraform/runs/training_vm/`, and the canonical training image is built through
 `deploy/Dockerfile.gcp` and `deploy/cloudbuild.training-image.yaml`.
