@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import json
 import runpy
 import subprocess
 import tempfile
+from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
+import googleapiclient.discovery_cache
 import pytest
+from googleapiclient.http import HttpMockSequence
+
+from sightkit_learn.google_cloud import create_service
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 ROOT = REPOSITORY_ROOT / "feral-vision"
@@ -106,6 +112,14 @@ def test_training_image_reuses_dependency_layer_across_builds() -> None:
     assert 'docker push "${_CACHE_IMAGE}"' in cloudbuild
 
 
+def _listing_http(*pages: list[dict[str, str]]) -> HttpMockSequence:
+    """Serve the Cloud Storage discovery document, then one object listing per page."""
+    documents = Path(googleapiclient.discovery_cache.__file__).parent / "documents"
+    replies = [(documents / "storage.v1.json").read_text()]
+    replies += [json.dumps({"items": items}) for items in pages]
+    return HttpMockSequence([({"status": "200"}, reply) for reply in replies])
+
+
 def _startup() -> str:
     return (
         ROOT
@@ -122,7 +136,6 @@ def test_vm_host_helper_uploads_with_a_metadata_token(
 ) -> None:
     """Run the startup's stdlib-only host helper with a fake network."""
     import io
-    import json
     import urllib.request
 
     helper = _startup().split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
@@ -176,25 +189,27 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
         Preflight script under test (repository and starter template copies).
     """
     namespace = runpy.run_path(str(preflight))
-    calls: list[tuple[str, int | None, str | None]] = []
-    answers: list[list[dict[str, str]]] = []
-
-    def fake_list(storage, uri, *, max_results=None, match_glob=None):
-        calls.append((uri, max_results, match_glob))
-        return answers.pop(0)
-
-    # run_path returns a copy; patch the globals the functions actually read.
-    module_globals = namespace["_run_id_unused"].__globals__
-    module_globals["create_service"] = lambda *_: object()
-    module_globals["list_objects"] = fake_list
     facts = {"run_id": "run-1", "artifact_prefix": "gs://out/runs"}
 
-    answers[:] = [[], [], []]
-    namespace["_run_id_unused"](facts, namespace["Reporter"]())
-    assert calls == [
-        ("gs://out/runs", None, "runs/*/data/*/*/run-1/**"),
-        ("gs://out/runs", None, "runs/*/datasets/*/*/*/run-1/**"),
-        ("gs://out/runs", None, "runs/*/run-1/**"),
+    def check(*pages: list[dict[str, str]]) -> HttpMockSequence:
+        """Run the check on real API clients and return the HTTP mock."""
+        http = _listing_http(*pages)
+        # run_path returns a copy; patch the globals the functions actually read.
+        with patch.dict(
+            namespace["_run_id_unused"].__globals__,
+            {"create_service": lambda api, v: create_service(api, v, http=http)},
+        ):
+            namespace["_run_id_unused"](facts, namespace["Reporter"]())
+        return http
+
+    listings = [
+        parse_qs(urlsplit(request[0]).query)
+        for request in check([], [], []).request_sequence[1:]
+    ]
+    assert [(query["prefix"], query["matchGlob"]) for query in listings] == [
+        (["runs/"], ["runs/*/data/*/*/run-1/**"]),
+        (["runs/"], ["runs/*/datasets/*/*/*/run-1/**"]),
+        (["runs/"], ["runs/*/run-1/**"]),
     ]
 
     for used in (
@@ -202,9 +217,8 @@ def test_preflight_blocks_a_reused_run_id(preflight: Path) -> None:
         [[], [{"name": "runs/detection/datasets/s/t/a/run-1/x"}], []],
         [[], [], [{"name": "runs/detection/run-1/x"}]],
     ):
-        answers[:] = used
         with pytest.raises(namespace["PreflightFailure"]):
-            namespace["_run_id_unused"](facts, namespace["Reporter"]())
+            check(*used)
 
 
 def _check_payload_generation(tree: Path, generation: str) -> list[str]:
@@ -218,8 +232,8 @@ def _check_payload_generation(tree: Path, generation: str) -> list[str]:
         {"name": "data/x/v1/payload/images/001/a.jpg", "generation": generation},
     ]
     reporter = namespace["Reporter"]()
-    with patch.dict(check.__globals__, {"list_objects": lambda *_: listed}):
-        check(object(), "gs://bucket/data/x/v1", manifest, reporter)
+    storage = create_service("storage", "v1", http=_listing_http(listed))
+    check(storage, "gs://bucket/data/x/v1", manifest, reporter)
     return [result.status for result in reporter.results]
 
 

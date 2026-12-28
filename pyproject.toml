@@ -60,10 +60,11 @@ ignore_missing_imports = true
 exclude = ["^src/templates/"]
 
 [tool.pytest.ini_options]
-addopts = "--ignore=tests/test_train_stage.py --ignore=tests/test_data_config.py -m 'not as_needed'"
+addopts = "--ignore=tests/test_train_stage.py --ignore=tests/test_data_config.py -m 'not as_needed and not future'"
 markers = [
     "network: calls a live external service (run in full workflows, not fast PR checks)",
     "as_needed: user only; agents and CI never run it (the user runs it with -m as_needed)",
+    "future: covers a feature that is not supported yet, such as distillation; not run",
 ]
 pythonpath = [".", "feral-vision"]
 # Print where a test is stuck; this does not stop the test.
@@ -93,4 +94,5 @@ dev = [
     "acquire==3.22",
     "sphinx==9.1.1",
     "pytest-xdist==3.8.0",
+    "responses==0.26.3",
 ]

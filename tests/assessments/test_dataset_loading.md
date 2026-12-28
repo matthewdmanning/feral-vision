@@ -80,16 +80,6 @@ Occurrence probability: 3
 
 #### tmp_path
 
-### test_dataset_len_delegates_to_source
-
-Purpose: Verify AnnotationDataset exposes its source length.
-
-Load-bearing: True
-
-Occurrence probability: 4
-
-#### default
-
 ### test_dataset_getitem_returns_source_image
 
 Purpose: Verify AnnotationDataset indexing returns the source sample at the requested index.

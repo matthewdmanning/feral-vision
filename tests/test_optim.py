@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -49,18 +50,6 @@ def optimizer_cfg(request: pytest.FixtureRequest) -> DictConfig:
     return _compose_training_cfg(f"train/optim={request.param}").train.optim
 
 
-@pytest.fixture(params=_variant_names("train/scheduler"))
-def scheduler_cfg(request: pytest.FixtureRequest) -> DictConfig:
-    """Provide each selectable scheduler configuration from the real config tree."""
-    return _compose_training_cfg(f"train/scheduler={request.param}").train.scheduler
-
-
-@pytest.fixture(params=_variant_names("train/loss_fn"))
-def loss_cfg(request: pytest.FixtureRequest) -> DictConfig:
-    """Provide each selectable loss configuration from the real config tree."""
-    return _compose_training_cfg(f"train/loss_fn={request.param}").train.loss_fn
-
-
 def test_build_optimizer_binds_real_variant_and_updates_image_model(
     image_model: torch.nn.Module, optimizer_cfg: DictConfig
 ) -> None:
@@ -79,14 +68,30 @@ def test_build_optimizer_binds_real_variant_and_updates_image_model(
     )
 
 
-def test_build_scheduler_binds_every_real_variant(
-    image_model: torch.nn.Module, scheduler_cfg: DictConfig
+# Epochs to run, then the learning rate as a fraction of the starting rate.
+_SCHEDULES = {
+    "cosine": (25, 0.5),  # Halfway through T_max=50.
+    "linear": (1, 7 / 15),  # One of five steps from 1/3 to 1.
+    "plateau": (12, 0.1),  # More than patience=10 epochs without improvement.
+    "step": (10, 0.1),  # One step_size with gamma=0.1.
+    "warmrestarts": (5, 0.5),  # Halfway through T_0=10.
+}
+
+
+@pytest.mark.parametrize("variant", _variant_names("train/scheduler"))
+def test_scheduler_variants_change_the_learning_rate(
+    image_model: torch.nn.Module, variant: str
 ) -> None:
-    optimizer_cfg = _compose_training_cfg("train/optim=adam").train.optim
-    optimizer = build_optimizer(image_model.parameters(), optimizer_cfg)
-    scheduler = build_scheduler(optimizer, scheduler_cfg)
-    assert isinstance(scheduler, get_class(scheduler_cfg._target_))
-    assert scheduler.optimizer is optimizer
+    epochs, fraction = _SCHEDULES[variant]
+    cfg = _compose_training_cfg(f"train/scheduler={variant}").train.scheduler
+    optimizer = torch.optim.SGD(image_model.parameters(), lr=0.2)
+    scheduler = build_scheduler(optimizer, cfg)
+
+    for _ in range(epochs):
+        optimizer.step()
+        scheduler.step(*([1.0] if variant == "plateau" else []))
+
+    assert optimizer.param_groups[0]["lr"] == pytest.approx(0.2 * fraction)
 
 
 def test_build_scheduler_none_disables_scheduling(image_model: torch.nn.Module) -> None:
@@ -95,6 +100,23 @@ def test_build_scheduler_none_disables_scheduling(image_model: torch.nn.Module) 
     assert build_scheduler(optimizer, None) is None
 
 
-def test_build_loss_fn_instantiates_every_real_variant(loss_cfg: DictConfig) -> None:
-    loss_fn = build_loss_fn(loss_cfg)
-    assert isinstance(loss_fn, get_class(loss_cfg._target_))
+_ZEROS = torch.zeros(1, 2, 2, 2)
+# Two equally likely classes; the -100 pixel is ignored.
+_CLASS_MASK = torch.tensor([[[0, 1], [1, -100]]])
+_LOSS_VALUES = {
+    "bce_with_logits": (_ZEROS, torch.ones(1, 2, 2, 2), math.log(2)),
+    "cross_entropy": (_ZEROS, _CLASS_MASK, math.log(2)),
+    "l1": (_ZEROS, torch.full((1, 2, 2, 2), 3.0), 3.0),
+    "mse": (_ZEROS, torch.full((1, 2, 2, 2), 3.0), 9.0),
+    "nll": (_ZEROS - math.log(2), _CLASS_MASK, math.log(2)),
+}
+
+
+@pytest.mark.parametrize("variant", _variant_names("train/loss_fn"))
+def test_loss_variants_compute_their_mean_loss(variant: str) -> None:
+    outputs, targets, expected = _LOSS_VALUES[variant]
+    cfg = _compose_training_cfg(f"train/loss_fn={variant}").train.loss_fn
+
+    loss = build_loss_fn(cfg)(outputs, targets)
+
+    torch.testing.assert_close(loss, torch.tensor(expected))

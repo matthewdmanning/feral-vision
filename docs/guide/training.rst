@@ -196,11 +196,11 @@ Annotation objects are optional. For COCO boxes/masks, TorchVision's
 ``CocoDetection`` plus ``wrap_dataset_for_transforms_v2`` produces native target
 dictionaries and jointly transformed images. See :doc:`dataset`.
 
-Custom data sources can supply distillation distributions or structured human
+Custom data sources can supply distillation distributions (future) or structured human
 annotations as targets. The external-criterion path moves nested target tensors
 to the model device and preserves their structure and non-tensor metadata for
 the configured loss. The loss determines their interpretation; it must accept
-the selected target contract. Soft-target distillation can use native PyTorch
+the selected target contract. Soft-target distillation (future) can use native PyTorch
 criteria such as ``KLDivLoss`` with student log-probabilities and teacher
 probabilities.
 See :doc:`precision` for FP16/BF16 training practices, hardware choices, and

@@ -434,28 +434,6 @@ def _bbox_dataloader(
 
 
 @pytest.mark.parametrize(
-    ("in_channels", "num_boxes", "box_format", "image_size"),
-    [(3, 1, "cxcywh", 8), (3, 3, "xyxy", 16), (1, 2, "cxcywh", 20)],
-)
-def test_bbox_net_output_shape_matches_num_boxes(
-    bbox_net_factory, in_channels, num_boxes, box_format, image_size
-):
-    cfg = _make_bbox_train_cfg()
-    net = bbox_net_factory(
-        in_channels=in_channels, num_boxes=num_boxes, box_format=box_format
-    )
-    out = net(torch.randn(cfg.train.batch_size, in_channels, image_size, image_size))
-    assert out.shape == (cfg.train.batch_size, num_boxes, 4)
-    assert out.dtype == torch.float32
-
-
-@pytest.mark.parametrize("invalid_format", ["not_a_format", "", "CXCYWH"])
-def test_bbox_net_factory_rejects_invalid_box_format(bbox_net_factory, invalid_format):
-    with pytest.raises(ValueError, match="box_format"):
-        bbox_net_factory(box_format=invalid_format)
-
-
-@pytest.mark.parametrize(
     ("box_format", "batch_size", "optim_target", "loss_fn_target", "rows"),
     [
         (

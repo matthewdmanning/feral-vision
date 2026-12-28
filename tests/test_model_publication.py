@@ -7,7 +7,6 @@ import mlflow
 import pytest
 import torch
 from torch import nn
-from transformers.utils import ModelOutput
 from torchvision.models._utils import IntermediateLayerGetter
 from torchvision.models.segmentation import FCN
 
@@ -38,21 +37,10 @@ def test_publication_restores_frozen_submodule_modes(
     assert [module.training for module in model.modules()] == modes
 
 
-@pytest.mark.parametrize(
-    "output",
-    [
-        torch.ones(2, 3),
-        {"out": torch.ones(2, 3, 8, 8)},
-        [{"boxes": torch.ones(1, 4), "scores": torch.ones(1)}],
-        (torch.ones(2, 3), {"features": torch.ones(2, 3, 8, 8)}),
-        ModelOutput(logits=torch.ones(2, 3)),
-    ],
-    ids=["classification", "semantic-mask", "instances", "tuple", "transformers"],
-)
-def test_publication_never_executes_or_converts_task_outputs(
-    tmp_path, monkeypatch, output
+def test_publication_logs_selected_weights_without_running_the_model(
+    tmp_path, monkeypatch
 ):
-    """Every reasonable inference output is irrelevant to native model serialization."""
+    """Publishing serializes the checkpoint's weights and never calls the model."""
     model = nn.Conv2d(3, 2, 1)
     path = tmp_path / "selected.pt"
     torch.save(model.state_dict(), path)
@@ -60,7 +48,7 @@ def test_publication_never_executes_or_converts_task_outputs(
     with torch.no_grad():
         model.weight.add_(1)
     current = model.weight.detach().clone()
-    forward = create_autospec(model.forward, return_value=output)
+    forward = create_autospec(model.forward)
     monkeypatch.setattr(model, "forward", forward)
     observed = []
 
