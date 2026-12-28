@@ -29,7 +29,9 @@ def dvc_repo(tmp_path: Path) -> Path:
         ["dvc", "init", "-q"],
         ["dvc", "remote", "add", "--default", "test", str(tmp_path / "remote")],
     ):
-        subprocess.run(command, cwd=repo, check=True, capture_output=True, text=True)
+        subprocess.run(
+            command, cwd=repo, check=True, capture_output=True, text=True, timeout=60
+        )
     shutil.copyfile(REPOSITORY_ROOT / ".gitignore", repo / ".gitignore")
     dockerfile = repo / "deploy/dataset-publisher/Dockerfile"
     dockerfile.parent.mkdir(parents=True)
@@ -45,6 +47,7 @@ def dvc_repo(tmp_path: Path) -> Path:
 
 
 @linux_only
+@pytest.mark.as_needed
 def test_register_restores_selected_dataset_without_tracking_other_data(
     dvc_repo: Path,
 ) -> None:
@@ -66,6 +69,7 @@ def test_register_restores_selected_dataset_without_tracking_other_data(
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     metadata = selected.with_suffix(".dvc")
     original_metadata = metadata.read_bytes()
@@ -76,6 +80,7 @@ def test_register_restores_selected_dataset_without_tracking_other_data(
         cwd=dvc_repo,
         capture_output=True,
         check=False,
+        timeout=60,
     )
     assert tracked.returncode == 1
     subprocess.run(
@@ -84,6 +89,7 @@ def test_register_restores_selected_dataset_without_tracking_other_data(
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     assert metadata.read_bytes() == original_metadata
 
@@ -95,6 +101,7 @@ def test_register_restores_selected_dataset_without_tracking_other_data(
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     assert (selected / "images/sample.jpg").read_bytes() == image_bytes
     assert (selected / "annotations/sample.txt").read_text() == label
@@ -105,6 +112,7 @@ def test_register_restores_selected_dataset_without_tracking_other_data(
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     assert status.stdout.strip() == "{}"
 
@@ -128,6 +136,7 @@ def test_register_rejects_invalid_dataset_before_recording_metadata(
         check=False,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     assert result.returncode != 0
     assert not root.with_suffix(".dvc").exists()

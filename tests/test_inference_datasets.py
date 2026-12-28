@@ -301,6 +301,7 @@ def test_huggingface_labeled_batches_reuse_collator_and_hydra_selectors(model_lo
     assert [target["boxes"].shape for target in targets] == [(1, 4), (2, 4)]
 
 
+@pytest.mark.future
 def test_distillation_targets_train_and_remain_soft_during_inference(
     model_loader, tmp_path
 ):
@@ -386,7 +387,7 @@ def test_custom_annotation_structure_reaches_criterion_and_labeled_inference(
 
 
 def test_torchvision_classification_dataset_predictions_reach_mlflow_accuracy(
-    tmp_path, model_loader
+    tmp_path, model_loader, mlflow_database_uri
 ):
     """Use ImageFolder and native MLflow evaluation on actual local image predictions."""
     (tmp_path / "annotations").mkdir()
@@ -451,7 +452,7 @@ def test_torchvision_classification_dataset_predictions_reach_mlflow_accuracy(
         }
     )
     previous_uri = mlflow.get_tracking_uri()
-    mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'tracking.db'}")
+    mlflow.set_tracking_uri(mlflow_database_uri)
     try:
         experiment = mlflow.MlflowClient().create_experiment(
             "accuracy", artifact_location=(tmp_path / "artifacts").as_uri()

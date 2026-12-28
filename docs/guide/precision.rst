@@ -69,7 +69,7 @@ and `AMP API <https://docs.pytorch.org/docs/stable/amp.html>`_.
 
 FP16's smaller exponent range can overflow or underflow where BF16/FP32 does
 not. Keep sensitive operations in FP32 using the library's documented
-autocast behavior or a local disabled-autocast region when needed. Distillation
+autocast behavior or a local disabled-autocast region when needed. Distillation (future)
 probabilities, temperature-scaled logits, logarithms and KL losses need
 particular attention; do not reduce teacher-target precision indiscriminately.
 BF16's wider range does not guarantee identical accuracy.

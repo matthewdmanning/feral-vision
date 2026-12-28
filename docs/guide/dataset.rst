@@ -219,7 +219,7 @@ representation. These custom datasets are compatibility options, not a
 required representation for training or inference.
 
 Custom sources may yield arbitrary annotation structures from human annotation,
-distillation, or other upstream processes. Configure the dataset and collator
+distillation (future), or other upstream processes. Configure the dataset and collator
 to retain the structure expected by the chosen model/loss/metric. Soft teacher
 distributions do not become hard labels automatically. The configured external
 training criterion can receive nested targets with tensors moved to the model's

@@ -79,7 +79,7 @@ def _run(*, check: bool = False) -> subprocess.CompletedProcess[str]:
         "builder@fixture-project.iam.gserviceaccount.com",
     ]
     return subprocess.run(
-        command, cwd=ROOT, check=check, capture_output=True, text=True
+        command, cwd=ROOT, check=check, capture_output=True, text=True, timeout=60
     )
 
 

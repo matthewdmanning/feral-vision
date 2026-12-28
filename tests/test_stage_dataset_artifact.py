@@ -5,55 +5,25 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pytest
-from google.cloud.storage import transfer_manager
+import responses
+from google.auth.credentials import AnonymousCredentials
+from google.cloud import storage
+from requests import PreparedRequest
+from responses.matchers import query_param_matcher
 
 from sightkit_learn.data import stage_dataset_artifact as stage
 
 BASE = "gs://bucket/data/coco_animals/v1"
-
-
-class FakeBlob:
-    def __init__(self, name: str, data: bytes = b"", generation: int = 1) -> None:
-        self.name = name
-        self.data = data
-        self.md5_hash = base64.b64encode(hashlib.md5(data).digest()).decode()
-        self.generation = generation
-
-    def download_as_bytes(self) -> bytes:
-        return self.data
-
-
-class FakeBucket:
-    def __init__(self, client: FakeClient) -> None:
-        self.client = client
-
-    def get_blob(self, name: str, generation: int | None = None) -> FakeBlob | None:
-        blob = self.client.objects.get(name)
-        if blob is None or (generation is not None and generation != blob.generation):
-            return None
-        return blob
-
-
-class FakeClient:
-    def __init__(self, blobs: list[FakeBlob]) -> None:
-        self.objects = {blob.name: blob for blob in blobs}
-
-    def bucket(self, name: str) -> FakeBucket:
-        assert name == "bucket"
-        return FakeBucket(self)
-
-    def list_blobs(
-        self, bucket: str, prefix: str, max_results: int | None = None
-    ) -> list[FakeBlob]:
-        found = [blob for name, blob in self.objects.items() if name.startswith(prefix)]
-        return found[:max_results] if max_results else found
-
-
 PREFIX = "data/coco_animals/v1"
+MANIFEST = f"{PREFIX}/dataset-artifact.json"
+API = "https://storage.googleapis.com"
 IMAGES = {"images/a.jpg": b"aaa", "images/sub/b.jpg": b"bbb"}
 # Staging never reads the annotation format, so two layouts are enough: with
 # annotation files, and class directories without any.
@@ -62,92 +32,153 @@ FORMATS = {
     "class_directories": {"images/001/a.jpg": b"aaa", "images/002/b.jpg": b"bbb"},
 }
 
+# ---------------------------------------------------------------------------
+# Helpers / local fixtures
+# ---------------------------------------------------------------------------
 
-def _artifact(payload: dict[str, bytes] = FORMATS["coco"]) -> FakeClient:
-    blobs = [
-        FakeBlob(f"{PREFIX}/payload/{name}", data, generation)
-        for generation, (name, data) in enumerate(payload.items(), start=10)
-    ]
-    files = {
-        name: {
-            "generation": blob.generation,
-            "sha256": hashlib.sha256(blob.data).hexdigest(),
-        }
-        for name, blob in zip(payload, blobs, strict=True)
-    }
-    manifest = json.dumps({"dataset": "test", "files": files}).encode()
-    return FakeClient(
-        [
-            FakeBlob(f"{PREFIX}/payload/images/"),
-            *blobs,
-            FakeBlob(f"{PREFIX}/dataset-artifact.json", manifest, 7),
-        ]
-    )
+# Object name -> (content, generation), as Cloud Storage holds it.
+Objects = dict[str, tuple[bytes, int]]
 
 
 @pytest.fixture
-def downloads(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    """Replace the parallel downloader with one that copies fake objects."""
-    calls: list[dict[str, Any]] = []
+def api() -> Iterator[responses.RequestsMock]:
+    """Answer the real client's HTTP requests; any other request fails at once.
 
-    def fake_download_many_to_path(
-        bucket: FakeBucket, blob_names: list[str], **kwargs: Any
-    ) -> list[None]:
-        calls.append({"names": list(blob_names), **kwargs})
-        for name in blob_names:
-            path = Path(kwargs["destination_directory"], name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(
-                bucket.client.objects[kwargs["blob_name_prefix"] + name].data
-            )
-        return [None] * len(blob_names)
+    Without the 400 reply, an unexpected request is a connection error, which
+    Google's client retries for two minutes.
+    """
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
 
-    monkeypatch.setattr(
-        transfer_manager, "download_many_to_path", fake_download_many_to_path
+        def unexpected(request: PreparedRequest) -> tuple[bool, str]:
+            others = [reply for reply in mock.registered() if reply is not fallback]
+            return not any(reply.matches(request)[0] for reply in others), ""
+
+        fallback = mock.get(re.compile(".*"), status=400, match=[unexpected])
+        yield mock
+
+
+@pytest.fixture
+def client() -> storage.Client:
+    """Google's real Cloud Storage client, without credentials."""
+    return storage.Client(project="project", credentials=AnonymousCredentials())
+
+
+def _artifact(payload: dict[str, bytes] = FORMATS["coco"]) -> Objects:
+    """Return the objects of one published Dataset Artifact."""
+    objects = {
+        f"{PREFIX}/payload/{name}": (data, generation)
+        for generation, (name, data) in enumerate(payload.items(), start=10)
+    }
+    files = {
+        name: {
+            "generation": objects[f"{PREFIX}/payload/{name}"][1],
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+        for name, data in payload.items()
+    }
+    manifest = json.dumps({"dataset": "test", "files": files}).encode()
+    return {f"{PREFIX}/payload/images/": (b"", 1), **objects, MANIFEST: (manifest, 7)}
+
+
+def _metadata(name: str, data: bytes, generation: int) -> dict[str, str]:
+    """Return object metadata as the JSON API sends it, with a string generation."""
+    return {
+        "name": name,
+        "bucket": "bucket",
+        "generation": str(generation),
+        "md5Hash": base64.b64encode(hashlib.md5(data).digest()).decode(),
+    }
+
+
+def _serve(
+    api: responses.RequestsMock, objects: Objects, folder: str = f"{PREFIX}/payload/"
+) -> None:
+    """Register the listing of ``folder`` and the metadata and content of each object."""
+    api.get(
+        f"{API}/storage/v1/b/bucket/o",
+        json={
+            "items": [
+                _metadata(name, *stored)
+                for name, stored in objects.items()
+                if name.startswith(folder)
+            ]
+        },
+        match=[query_param_matcher({"prefix": folder}, strict_match=False)],
     )
-    return calls
+    for name, (data, generation) in objects.items():
+        path = f"b/bucket/o/{quote(name, safe='')}"
+        api.get(
+            f"{API}/storage/v1/{path}",
+            json=_metadata(name, data, generation),
+            match=[query_param_matcher({"generation": generation}, strict_match=False)],
+        )
+        api.get(f"{API}/download/storage/v1/{path}", body=data)
+
+
+# ---------------------------------------------------------------------------
+# Staging and verification
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("payload", FORMATS.values(), ids=FORMATS)
 def test_payload_is_staged_whole(
-    payload: dict[str, bytes], tmp_path: Path, downloads: list[dict[str, Any]]
+    payload: dict[str, bytes],
+    tmp_path: Path,
+    api: responses.RequestsMock,
+    client: storage.Client,
 ) -> None:
-    client = _artifact(payload)
+    objects = _artifact(payload)
+    _serve(api, objects)
 
     counts = stage.stage_dataset_artifact(client, BASE, 7, tmp_path)
 
     assert counts == (len(payload), 0)
     for name, data in payload.items():
         assert (tmp_path / name).read_bytes() == data
-    manifest = client.objects[f"{PREFIX}/dataset-artifact.json"].data
-    assert (tmp_path / "dataset-artifact.json").read_bytes() == manifest
+    assert (tmp_path / "dataset-artifact.json").read_bytes() == objects[MANIFEST][0]
 
 
-def test_verify_requires_the_pinned_manifest() -> None:
+def test_verify_requires_the_pinned_manifest(
+    api: responses.RequestsMock, client: storage.Client
+) -> None:
+    api.get(
+        f"{API}/storage/v1/b/bucket/o/{quote(MANIFEST, safe='')}",
+        status=404,
+        match=[query_param_matcher({"generation": 8}, strict_match=False)],
+    )
+
     with pytest.raises(FileNotFoundError, match="dataset-artifact.json#8"):
-        stage.verify_dataset_artifact(_artifact(), BASE, 8)
+        stage.verify_dataset_artifact(client, BASE, 8)
 
 
-def test_verify_rejects_a_missing_payload_file() -> None:
-    client = _artifact()
-    del client.objects[f"{PREFIX}/payload/annotations/instances.json"]
+def test_verify_rejects_a_missing_payload_file(
+    api: responses.RequestsMock, client: storage.Client
+) -> None:
+    objects = _artifact()
+    del objects[f"{PREFIX}/payload/annotations/instances.json"]
+    _serve(api, objects)
 
     with pytest.raises(ValueError, match="missing: annotations/instances.json"):
         stage.verify_dataset_artifact(client, BASE, 7)
 
 
-def test_verify_rejects_a_replaced_payload_file() -> None:
-    client = _artifact()
-    client.objects[f"{PREFIX}/payload/images/a.jpg"].generation = 99
+def test_verify_rejects_a_replaced_payload_file(
+    api: responses.RequestsMock, client: storage.Client
+) -> None:
+    objects = _artifact()
+    objects[f"{PREFIX}/payload/images/a.jpg"] = (b"aaa", 99)
+    _serve(api, objects)
 
     with pytest.raises(ValueError, match="replaced: images/a.jpg"):
         stage.verify_dataset_artifact(client, BASE, 7)
 
 
-def test_verify_rejects_an_unlisted_payload_file() -> None:
-    client = _artifact()
-    extra = FakeBlob(f"{PREFIX}/payload/images/extra.jpg", b"x")
-    client.objects[extra.name] = extra
+def test_verify_rejects_an_unlisted_payload_file(
+    api: responses.RequestsMock, client: storage.Client
+) -> None:
+    objects = _artifact()
+    objects[f"{PREFIX}/payload/images/extra.jpg"] = (b"x", 1)
+    _serve(api, objects)
 
     with pytest.raises(ValueError, match=r"not in dataset-artifact.json: images/extra"):
         stage.verify_dataset_artifact(client, BASE, 7)
@@ -175,19 +206,20 @@ def test_manifest_must_pin_every_file(manifest: Any, message: str) -> None:
 
 
 def test_stage_rejects_content_that_differs_from_the_manifest(
-    tmp_path: Path, downloads: list[dict[str, Any]]
+    tmp_path: Path, api: responses.RequestsMock, client: storage.Client
 ) -> None:
-    client = _artifact()
-    client.objects[f"{PREFIX}/payload/images/a.jpg"].data = b"changed"
+    objects = _artifact()
+    objects[f"{PREFIX}/payload/images/a.jpg"] = (b"changed", 10)
+    _serve(api, objects)
 
     with pytest.raises(ValueError, match="does not match .*images/a.jpg"):
         stage.stage_dataset_artifact(client, BASE, 7, tmp_path)
 
 
 def test_sync_skips_files_whose_md5_matches(
-    tmp_path: Path, downloads: list[dict[str, Any]]
+    tmp_path: Path, api: responses.RequestsMock, client: storage.Client
 ) -> None:
-    client = _artifact()
+    _serve(api, _artifact(), folder=f"{PREFIX}/payload/images/")
     (tmp_path / "a.jpg").write_bytes(b"aaa")
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "b.jpg").write_bytes(b"stale")
@@ -195,23 +227,34 @@ def test_sync_skips_files_whose_md5_matches(
     counts = stage.sync_prefix(client, f"{BASE}/payload/images", tmp_path)
 
     assert counts == (1, 1)
-    assert downloads[0]["names"] == ["sub/b.jpg"]
+    downloads = [
+        call.request.url for call in api.calls if "/download/" in call.request.url
+    ]
+    assert len(downloads) == 1
+    assert quote("images/sub/b.jpg", safe="") in downloads[0]
     assert (tmp_path / "sub" / "b.jpg").read_bytes() == b"bbb"
 
 
-def test_sync_refuses_names_that_leave_the_destination(tmp_path: Path) -> None:
-    client = FakeClient([FakeBlob("data/x/v1/payload/images/../../escape.jpg", b"x")])
+def test_sync_refuses_names_that_leave_the_destination(
+    tmp_path: Path, api: responses.RequestsMock, client: storage.Client
+) -> None:
+    folder = f"{PREFIX}/payload/images/"
+    _serve(api, {f"{folder}../../escape.jpg": (b"x", 1)}, folder=folder)
 
     with pytest.raises(ValueError, match="leaves the destination"):
-        stage.sync_prefix(client, "gs://bucket/data/x/v1/payload/images", tmp_path)
+        stage.sync_prefix(client, f"{BASE}/payload/images", tmp_path)
 
 
 def test_main_reports_one_fail_line(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    api: responses.RequestsMock,
 ) -> None:
-    client = _artifact()
-    del client.objects["data/coco_animals/v1/dataset-artifact.json"]
-    monkeypatch.setattr(stage, "storage_client", lambda: client)
+    # A Claude Code cloud session gets a real client with no credentials.
+    monkeypatch.setenv("CLOUDSDK_AUTH_ACCESS_TOKEN", "proxy-placeholder")
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    monkeypatch.setenv("PROJECT_ID", "project")
+    api.get(f"{API}/storage/v1/b/bucket/o/{quote(MANIFEST, safe='')}", status=404)
 
     code = stage.main(["verify", "--dataset-uri", BASE, "--manifest-generation", "7"])
 

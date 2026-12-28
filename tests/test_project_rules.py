@@ -11,7 +11,7 @@ TERRAFORM_TEST_ROOTS = (
     ROOT / "feral-vision" / "terraform" / "tests",
     ROOT / "src" / "templates" / "terraform" / "tests",
 )
-FORBIDDEN_LIBRARY_IMPORTS = {"feral_vision", "templates", "tests"}
+FORBIDDEN_LIBRARY_IMPORTS = {"feral_vision", "scripts", "templates", "tests"}
 
 
 def _imported_top_level_modules(path: Path) -> list[tuple[int, str]]:

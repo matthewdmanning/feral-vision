@@ -7,7 +7,6 @@ import mlflow
 import pytest
 import torch
 from torch import nn
-from transformers.utils import ModelOutput
 from torchvision.models._utils import IntermediateLayerGetter
 from torchvision.models.segmentation import FCN
 
@@ -38,21 +37,10 @@ def test_publication_restores_frozen_submodule_modes(
     assert [module.training for module in model.modules()] == modes
 
 
-@pytest.mark.parametrize(
-    "output",
-    [
-        torch.ones(2, 3),
-        {"out": torch.ones(2, 3, 8, 8)},
-        [{"boxes": torch.ones(1, 4), "scores": torch.ones(1)}],
-        (torch.ones(2, 3), {"features": torch.ones(2, 3, 8, 8)}),
-        ModelOutput(logits=torch.ones(2, 3)),
-    ],
-    ids=["classification", "semantic-mask", "instances", "tuple", "transformers"],
-)
-def test_publication_never_executes_or_converts_task_outputs(
-    tmp_path, monkeypatch, output
+def test_publication_logs_selected_weights_without_running_the_model(
+    tmp_path, monkeypatch
 ):
-    """Every reasonable inference output is irrelevant to native model serialization."""
+    """Publishing serializes the checkpoint's weights and never calls the model."""
     model = nn.Conv2d(3, 2, 1)
     path = tmp_path / "selected.pt"
     torch.save(model.state_dict(), path)
@@ -60,7 +48,7 @@ def test_publication_never_executes_or_converts_task_outputs(
     with torch.no_grad():
         model.weight.add_(1)
     current = model.weight.detach().clone()
-    forward = create_autospec(model.forward, return_value=output)
+    forward = create_autospec(model.forward)
     monkeypatch.setattr(model, "forward", forward)
     observed = []
 
@@ -81,6 +69,7 @@ def test_publication_never_executes_or_converts_task_outputs(
         input_example=None,
         signature=None,
         registered_model_name=None,
+        pip_requirements=None,
     )
     forward.assert_not_called()
     torch.testing.assert_close(observed[0], selected)
@@ -88,7 +77,9 @@ def test_publication_never_executes_or_converts_task_outputs(
     assert model.training
 
 
-def test_native_mlflow_roundtrip_preserves_semantic_segmentation_output(tmp_path):
+def test_native_mlflow_roundtrip_preserves_semantic_segmentation_output(
+    tmp_path, mlflow_database_uri
+):
     """A real structured-output model is logged without an example and reloads natively."""
     backbone = IntermediateLayerGetter(
         nn.Sequential(OrderedDict(conv=nn.Conv2d(3, 3, 1))),
@@ -98,11 +89,11 @@ def test_native_mlflow_roundtrip_preserves_semantic_segmentation_output(tmp_path
     path = tmp_path / "best.pt"
     torch.save(model.state_dict(), path)
     previous_uri = mlflow.get_tracking_uri()
-    mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'tracking.db'}")
+    mlflow.set_tracking_uri(mlflow_database_uri)
     try:
         experiment = mlflow.set_experiment("structured-publication")
         with mlflow.start_run(experiment_id=experiment.experiment_id):
-            info = log_model(model, path)
+            info = log_model(model, path, pip_requirements=["torch", "torchvision"])
         restored = mlflow.pytorch.load_model(info.model_uri)
     finally:
         mlflow.set_tracking_uri(previous_uri)

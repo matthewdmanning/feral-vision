@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from unittest.mock import create_autospec
 
 import pytest
@@ -16,10 +15,11 @@ from sightkit_learn.tasks import CVTask
 
 
 @pytest.fixture
-def mlflow_client(tmp_path: Path) -> MlflowClient:
+def mlflow_client(mlflow_database_uri: str) -> MlflowClient:
     """Provide an isolated real MLflow registry without a server or credentials."""
-    uri = f"sqlite:///{tmp_path / 'registry.db'}"
-    return MlflowClient(tracking_uri=uri, registry_uri=uri)
+    return MlflowClient(
+        tracking_uri=mlflow_database_uri, registry_uri=mlflow_database_uri
+    )
 
 
 @pytest.fixture(

@@ -20,6 +20,7 @@ def released_files(tmp_path: Path) -> Path:
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     wheel = next((tmp_path / "dist").glob("*.whl"))
     installation = tmp_path / "installed"
@@ -88,6 +89,7 @@ runpy.run_module('sightkit_learn.training.trainer', run_name='__main__')
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     assert "train:" in result.stdout
     assert "task: detection" in result.stdout

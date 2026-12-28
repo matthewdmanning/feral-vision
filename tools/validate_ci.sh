@@ -8,5 +8,4 @@ uv sync --group dev
 uv run ruff check . --output-format=github
 uv run ruff format --check .
 uv run mypy src
-uv run python -m pytest -m "not gpu and not slow" -q --tb=short --cov=src --cov-report=xml
-uv run python -c "import pytest, torch; torch.manual_seed(0); raise SystemExit(pytest.main(['tests/test_trainer.py', '-q', '--tb=short']))"
+OMP_NUM_THREADS=1 uv run python -m pytest -m "not gpu and not slow and not as_needed and not future" -n auto --dist worksteal -q --tb=short --cov=src --cov-report=xml

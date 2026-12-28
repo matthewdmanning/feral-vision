@@ -36,7 +36,8 @@ and supplies per-image `boxes`, `labels`, and `masks`; v2 transforms operate
 jointly on the image and typed targets. This reader/wrapper path is tested
 without downloading data. Retain native dataset structures whenever they fit.
 
-Custom sources are also valid, including human annotation and distillation.
+Custom sources are also valid, including human annotation and distillation
+(future).
 Their targets can be soft distributions, masks, keypoints, embeddings, polygons,
 or other structures accepted by the configured consumer. The examples above
 are not an annotation whitelist. Select a Dataset/IterableDataset and collator

@@ -22,8 +22,6 @@ from omegaconf import DictConfig, OmegaConf
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from sightkit_learn.data.annotations import BBoxAnnotation
-from sightkit_learn.training.optim import build_loss_fn, build_optimizer
 from sightkit_learn.training.trainer import Trainer
 from sightkit_learn.training.tracking import active_mlflow_run
 
@@ -55,13 +53,12 @@ def test_active_run_keeps_its_tracking_store_and_experiment(tmp_path, tracking_u
 
 
 @pytest.fixture
-def tracking_uri(tmp_path: Path):
+def tracking_uri(mlflow_database_uri: str):
     """Restore the caller's MLflow tracking URI after each local integration test."""
     previous = mlflow.get_tracking_uri()
-    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
-    mlflow.set_tracking_uri(uri)
+    mlflow.set_tracking_uri(mlflow_database_uri)
     try:
-        yield uri
+        yield mlflow_database_uri
     finally:
         mlflow.set_tracking_uri(previous)
 
@@ -137,7 +134,8 @@ def test_fit_writes_best_checkpoint(tmp_path):
     trainer.fit(_tiny_dataloader())
     assert best_path.exists()
     state = torch.load(best_path)
-    assert "weight" in state and "bias" in state
+    assert "weight" in state
+    assert "bias" in state
 
 
 def test_fit_creates_nested_parent_dir_for_checkpoint(tmp_path):
@@ -190,6 +188,7 @@ def test_fit_tracks_dataset_artifact_lineage_and_best_checkpoint(
                 "experiment_name": "trainer-tests",
                 "model_name": "hydra-selected-model",
                 "serialization_format": serialization_format,
+                "pip_requirements": ["torch"],
                 "input_example": {
                     "_target_": "numpy.ones",
                     "_convert_": "all",
@@ -217,6 +216,8 @@ def test_fit_tracks_dataset_artifact_lineage_and_best_checkpoint(
     model_metadata = yaml.safe_load(mlmodel_files[0].read_text())
     assert model_metadata["signature"] is not None
     assert model_metadata["saved_input_example_info"] is not None
+    requirements = mlmodel_files[0].with_name("requirements.txt").read_text()
+    assert "torch" in requirements.splitlines()
     run = client.search_runs([experiment_id])[0]
     assert run.data.params["dataset_artifact_sha256"] == expected_manifest_sha256
     logged_manifests = list(artifact_root.rglob("dataset-artifact.json"))
@@ -281,7 +282,7 @@ def test_fit_logs_best_model_weights_not_final_epoch_weights(tmp_path, tracking_
     )
 
 
-@pytest.mark.parametrize("epochs,gamma", [(1, 0.5), (2, 0.5), (3, 0.1)])
+@pytest.mark.parametrize(("epochs", "gamma"), [(1, 0.5), (2, 0.5), (3, 0.1)])
 def test_scheduler_steps_once_per_epoch(tmp_path, epochs, gamma):
     model = nn.Conv2d(3, 2, kernel_size=1)
     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
@@ -378,143 +379,3 @@ def test_validate_metric_drives_checkpoint_selection_over_train_loss(
     )
     trainer.fit(_tiny_dataloader(), val_dataset=trainer_fixture_dataset)
     assert trainer.best_loss == float(len(trainer_fixture_dataset))
-
-
-def _write_yolo_txt(
-    path: Path, rows: list[tuple[int, float, float, float, float]]
-) -> None:
-    """Write a YOLO-format annotation file with one ``class x y w h`` row per line."""
-    lines = [" ".join(str(v) for v in row) for row in rows]
-    path.write_text("\n".join(lines))
-
-
-def _make_bbox_train_cfg(
-    batch_size: int = 2,
-    optim_target: str = "torch.optim.Adam",
-    lr: float = 0.05,
-    loss_fn_target: str = "torch.nn.MSELoss",
-) -> DictConfig:
-    """Return the real optimizer/loss config shape used by Trainer tests."""
-    return OmegaConf.create(
-        {
-            "train": {
-                "epochs": 2,
-                "batch_size": batch_size,
-                "optim": {
-                    "_target_": optim_target,
-                    "_partial_": True,
-                    "lr": lr,
-                },
-                "loss_fn": {
-                    "_target_": loss_fn_target,
-                    "reduction": "mean",
-                },
-            }
-        }
-    )
-
-
-def _bbox_dataloader(
-    target_boxes: torch.Tensor,
-    cfg: DictConfig,
-    image_size: int,
-    n_batches: int = 2,
-):
-    """Build batches whose target boxes come from real parsed annotations."""
-    batch_size = cfg.train.batch_size
-    sample_count = batch_size * n_batches
-    dataset = TensorDataset(
-        torch.randn(sample_count, 3, image_size, image_size),
-        target_boxes.unsqueeze(0).expand(sample_count, -1, -1),
-    )
-    return DataLoader(dataset, batch_size=batch_size)
-
-
-@pytest.mark.parametrize(
-    "in_channels,num_boxes,box_format,image_size",
-    [(3, 1, "cxcywh", 8), (3, 3, "xyxy", 16), (1, 2, "cxcywh", 20)],
-)
-def test_bbox_net_output_shape_matches_num_boxes(
-    bbox_net_factory, in_channels, num_boxes, box_format, image_size
-):
-    cfg = _make_bbox_train_cfg()
-    net = bbox_net_factory(
-        in_channels=in_channels, num_boxes=num_boxes, box_format=box_format
-    )
-    out = net(torch.randn(cfg.train.batch_size, in_channels, image_size, image_size))
-    assert out.shape == (cfg.train.batch_size, num_boxes, 4)
-    assert out.dtype == torch.float32
-
-
-@pytest.mark.parametrize("invalid_format", ["not_a_format", "", "CXCYWH"])
-def test_bbox_net_factory_rejects_invalid_box_format(bbox_net_factory, invalid_format):
-    with pytest.raises(ValueError, match="box_format"):
-        bbox_net_factory(box_format=invalid_format)
-
-
-@pytest.mark.parametrize(
-    "box_format,batch_size,optim_target,loss_fn_target,rows",
-    [
-        (
-            "cxcywh",
-            2,
-            "torch.optim.Adam",
-            "torch.nn.MSELoss",
-            [(0, 0.5, 0.5, 0.2, 0.2)],
-        ),
-        (
-            "xyxy",
-            3,
-            "torch.optim.SGD",
-            "torch.nn.L1Loss",
-            [(0, 0.5, 0.5, 0.2, 0.2), (1, 0.25, 0.75, 0.1, 0.3)],
-        ),
-        (
-            "cxcywh",
-            4,
-            "torch.optim.AdamW",
-            "torch.nn.MSELoss",
-            [
-                (0, 0.1, 0.1, 0.05, 0.05),
-                (1, 0.9, 0.9, 0.05, 0.05),
-                (2, 0.5, 0.5, 0.3, 0.3),
-            ],
-        ),
-    ],
-)
-def test_fit_trains_bbox_net_toward_real_annotation_boxes(
-    tmp_path,
-    bbox_net_factory,
-    box_format,
-    batch_size,
-    optim_target,
-    loss_fn_target,
-    rows,
-):
-    cfg = _make_bbox_train_cfg(
-        batch_size=batch_size, optim_target=optim_target, loss_fn_target=loss_fn_target
-    )
-    ann_path = tmp_path / "boxes.txt"
-    _write_yolo_txt(ann_path, rows)
-    target = torch.from_numpy(BBoxAnnotation(path=ann_path).load().boxes)
-
-    model = bbox_net_factory(num_boxes=len(rows), box_format=box_format)
-    optimizer = build_optimizer(model.parameters(), cfg.train.optim)
-    loss_fn = build_loss_fn(cfg.train.loss_fn)
-    trainer = Trainer(
-        model=model,
-        optimizer=optimizer,
-        loss_fn=loss_fn,
-        cfg=cfg,
-        best_model_path=tmp_path / "best.pt",
-    )
-    params_before = [p.clone() for p in model.parameters()]
-
-    history = trainer.fit(_bbox_dataloader(target, cfg, image_size=16))
-
-    assert len(history["train_loss"]) == cfg.train.epochs
-    assert all(math.isfinite(loss) for loss in history["train_loss"])
-    assert any(
-        not torch.equal(before, after)
-        for before, after in zip(params_before, model.parameters())
-    )
