@@ -69,7 +69,7 @@ def read_image_records(root: str | Path) -> list[ImageRecord]:
     PIL.UnidentifiedImageError
         If a file with an image suffix is not a readable image.
     ValueError
-        If a YOLO box has no size or passes the image edge.
+        If a box has no width or no height, or a YOLO box passes the image edge.
     """
     images = Path(root) / "images"
     annotations = Path(root) / "annotations"
@@ -155,6 +155,11 @@ def _coco_boxes(path: Path) -> dict[str, np.ndarray]:
     for annotation in coco["annotations"]:
         if "bbox" in annotation and not annotation.get("iscrowd", 0):
             left, top, width, height = annotation["bbox"]
+            if not (width > 0 and height > 0):
+                raise ValueError(
+                    f"box has no width or height in {path}, image"
+                    f" {names[annotation['image_id']]!r}: {annotation['bbox']}"
+                )
             rows.setdefault(names[annotation["image_id"]], []).append(
                 [left, top, left + width, top + height]
             )

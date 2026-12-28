@@ -80,6 +80,24 @@ def test_yolo_and_coco_boxes_give_equal_records(tmp_path):
     np.testing.assert_allclose(boxed.boxes, [[10, 10, 30, 30], [50, 10, 70, 30]])
 
 
+@pytest.mark.parametrize("size", [(0, 20), (20, 0), (0, 0)])
+@pytest.mark.parametrize("label_format", ["yolo", "coco"])
+def test_box_without_width_or_height_is_rejected(tmp_path, label_format, size):
+    _save(tmp_path, "a.png", (40, 40))
+    width, height = size
+    if label_format == "yolo":
+        _label(tmp_path, "a.txt", f"0 0.5 0.5 {width / 40} {height / 40}\n")
+    else:
+        instances = {
+            "images": [{"id": 1, "file_name": "a.png"}],
+            "annotations": [{"image_id": 1, "bbox": [10, 10, width, height]}],
+        }
+        _label(tmp_path, "instances.json", json.dumps(instances))
+
+    with pytest.raises(ValueError, match="box"):
+        read_image_records(tmp_path)
+
+
 def test_summary_describes_sizes_channels_and_boxes(tmp_path):
     _save(tmp_path, "a.png", (40, 80))
     _save(tmp_path, "b.png", (20, 20), "L")
