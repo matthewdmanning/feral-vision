@@ -278,7 +278,8 @@ a filled mask pixel would count as a class.
 side (0.1 by default) and grows the window to a square inside the image. If the
 boxes are wider than the image is tall, the window cannot be square and the cut
 is stretched. For ``classification``, each box becomes one sample with its own
-class. Other tasks get one window around all boxes. An image without boxes is
+class, with pixel values scaled to 0 to 1. Other tasks get one window around all
+boxes. An image without boxes is
 resized whole, and gives no classification sample.
 
 For example, train ``runs/detection`` on box crops::

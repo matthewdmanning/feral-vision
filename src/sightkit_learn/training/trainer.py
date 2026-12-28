@@ -451,6 +451,7 @@ def build_dataloader(cfg: Any):
         return instantiate_dataloader(specification, collate_fn=collate_fn)
 
     from torchvision.io import ImageReadMode
+    from torchvision.transforms import v2
 
     from sightkit_learn.config.schema import ImageFit
     from sightkit_learn.data.dataset import AnnotationDataset, BoxCropDataset
@@ -471,7 +472,9 @@ def build_dataloader(cfg: Any):
         fit.fit is ImageFit.crop_to_box
         and TRAINING_TASKS[cfg.train.task] == "classification"
     ):
-        dataset = BoxCropDataset(source, fit)
+        # Unlike the detection loss, common classification losses do not scale images.
+        scale = v2.ToDtype(torch.float32, scale=True)
+        dataset = BoxCropDataset(source, v2.Compose([fit, scale]))
     else:
         dataset = AnnotationDataset(source, transforms=AnnotationTransform(fit))
     return DataLoader(
