@@ -89,7 +89,7 @@ def read_image_records(root: str | Path) -> list[ImageRecord]:
     return sorted(records, key=lambda record: record.path)
 
 
-def summarize_images(records: Sequence[ImageRecord]) -> dict[str, Any]:
+def summarize_image_records(records: Sequence[ImageRecord]) -> dict[str, Any]:
     """Summarize image and box sizes as JSON types.
 
     Parameters

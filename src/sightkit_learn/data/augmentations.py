@@ -15,12 +15,12 @@ from omegaconf import DictConfig, OmegaConf
 from sightkit_learn.config.store import register_configs
 from sightkit_learn.data.annotations import BBoxAnnotation
 from sightkit_learn.data.image_changes import (
-    append_change,
-    dataset_id,
-    hash_files,
-    image_seed,
-    program_record,
-    read_changes,
+    append_change_record,
+    compute_dataset_id,
+    derive_image_seed,
+    describe_program_run,
+    hash_dataset_files,
+    verify_dataset_changes,
 )
 from sightkit_learn.utils import get_logger, to_dtype
 
@@ -524,7 +524,7 @@ def write_augmentation_preview_html(
     return index
 
 
-def _plain(operations: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+def _convert_to_json(operations: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Return configured operations as plain JSON types."""
     return [
         cast(dict[str, Any], OmegaConf.to_container(operation, resolve=True))
@@ -534,18 +534,30 @@ def _plain(operations: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def _record_program(
+def _prepare_new_dataset(source: Path, destination: Path) -> None:
+    """Create an empty output folder, and require a source without unrecorded changes.
+
+    Writing over an earlier output would record files that this run did not make.
+    """
+    if destination.exists() and any(destination.iterdir()):
+        raise FileExistsError(
+            f"{destination} must be empty: delete it or choose another folder"
+        )
+    verify_dataset_changes(source)
+    destination.mkdir(parents=True, exist_ok=True)
+
+
+def _record_augmentation_run(
     operation: str, settings: Mapping[str, Any], source: Path, destination: Path
 ) -> None:
-    """Record how to repeat a saved augmentation, unless the last record says so."""
-    record = program_record(
+    """Record how to repeat a saved augmentation in its output Dataset."""
+    record = describe_program_run(
         operation,
         settings,
-        input_id=dataset_id(hash_files(source)),
-        output_id=dataset_id(hash_files(destination)),
+        input_id=compute_dataset_id(hash_dataset_files(source)),
+        output_id=compute_dataset_id(hash_dataset_files(destination)),
     )
-    if read_changes(destination)[-1:] != [record]:
-        append_change(destination, record)
+    append_change_record(destination, record)
 
 
 def run_augment_stage(cfg: DictConfig) -> None:
@@ -567,6 +579,13 @@ def run_augment_stage(cfg: DictConfig) -> None:
     Each image gets its own seed from ``cfg.augmentation.seed`` and its path, so
     a second run gives the same images. A program record in the output folder
     says how to repeat the run.
+
+    Raises
+    ------
+    FileExistsError
+        If the output folder is not empty.
+    ValueError
+        If the raw images have a change without a record.
     """
     ops = list(cfg.augmentation.ops) if cfg.augmentation.ops else []
     pipeline = A.Compose([_instantiate_transform(op) for op in ops])
@@ -582,7 +601,7 @@ def run_augment_stage(cfg: DictConfig) -> None:
         log.info("raw dir %s absent; nothing to augment", raw_dir)
         return
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+    _prepare_new_dataset(raw_dir, out_dir)
     import cv2
 
     for path in _image_paths(raw_dir):
@@ -591,14 +610,16 @@ def run_augment_stage(cfg: DictConfig) -> None:
             log.warning("could not read %s; skipping", path)
             continue
         image_u8 = to_dtype(image, np.uint8) if image.dtype != np.uint8 else image
-        pipeline.set_random_seed(image_seed(seed, path.relative_to(raw_dir).as_posix()))
+        pipeline.set_random_seed(
+            derive_image_seed(seed, path.relative_to(raw_dir).as_posix())
+        )
         augmented = pipeline(image=image_u8)["image"]
         dest = out_dir / f"{path.stem}_{label}{path.suffix}"
         cv2.imwrite(str(dest), augmented)
         log.info("wrote %s", dest)
 
-    settings = {"name": label, "seed": seed, "ops": _plain(ops)}
-    _record_program(
+    settings = {"name": label, "seed": seed, "ops": _convert_to_json(ops)}
+    _record_augmentation_run(
         "sightkit_learn.data.augmentations.run_augment_stage",
         settings,
         raw_dir,
@@ -625,7 +646,7 @@ def materialize_detection_variant(
         Dataset with ``images/`` and one YOLO ``.txt`` file per image in
         ``annotations/``.
     destination_root : str or Path
-        Folder for the augmented Dataset.
+        Empty or missing folder for the augmented Dataset.
     operations : Sequence[Mapping[str, Any]]
         Albumentations transforms, each with a ``name`` and its parameters.
     seed : int
@@ -639,8 +660,10 @@ def materialize_detection_variant(
     Raises
     ------
     ValueError
-        If ``images/`` or ``annotations/`` is missing, or a box has no size or
-        passes the image edge.
+        If ``images/`` or ``annotations/`` is missing, a box has no size or
+        passes the image edge, or the source has a change without a record.
+    FileExistsError
+        If ``destination_root`` is not empty.
     FileNotFoundError
         If an image cannot be read or has no annotation file.
     OSError
@@ -655,6 +678,7 @@ def materialize_detection_variant(
     if not source_images.is_dir() or not source_annotations.is_dir():
         raise ValueError("detection source must contain images/ and annotations/")
 
+    _prepare_new_dataset(source_root, destination_root)
     output_images = destination_root / "images"
     output_annotations = destination_root / "annotations"
     output_images.mkdir(parents=True, exist_ok=True)
@@ -679,7 +703,7 @@ def materialize_detection_variant(
             raise FileNotFoundError(f"could not read image {image_path}")
         labels = BBoxAnnotation(annotation_path).load()
         relative_image = image_path.relative_to(source_images)
-        pipeline.set_random_seed(image_seed(seed, relative_image.as_posix()))
+        pipeline.set_random_seed(derive_image_seed(seed, relative_image.as_posix()))
         augmented = pipeline(
             image=image, bboxes=labels.boxes, class_labels=labels.class_ids
         )
@@ -702,9 +726,9 @@ def materialize_detection_variant(
     names_path = source_annotations / "names.yaml"
     if names_path.is_file():
         (output_annotations / "names.yaml").write_bytes(names_path.read_bytes())
-    _record_program(
+    _record_augmentation_run(
         "sightkit_learn.data.augmentations.materialize_detection_variant",
-        {"seed": seed, "ops": _plain(operations)},
+        {"seed": seed, "ops": _convert_to_json(operations)},
         source_root,
         destination_root,
     )

@@ -67,42 +67,35 @@ an image, and warns when an image has other extra files. A recipe with its own
 
 `data.image_facts` reads image sizes, channels, and box sizes from file headers
 and labels. `read_image_records` returns one record per image, and
-`summarize_images` returns a JSON summary. It reads YOLO `.txt` files with the
+`summarize_image_records` returns a JSON summary. It reads YOLO `.txt` files with the
 image's relative path, or `annotations/instances.json`.
 
 ## Image change records
 
-**Requirement:** every change to a saved image has a record in
-`image-changes.jsonl`, in the Dataset root.
+**Requirement:** only a deterministic program may change Dataset images, and
+`data.image_changes` records every change. To fix an image or a label, change
+the program or its settings, then write a new Dataset. Hand edits are not
+allowed: they have no record, so verification fails.
 
-| The change was made by | Record |
-| --- | --- |
-| A deterministic program | One program record: code, settings, package versions, and the Dataset ID of the input and output |
-| Anything else, such as a manual edit | One edit record per changed file. The original stays in `originals/`; with the edited file, it is the exact edit |
+Each program writes a new Dataset and adds one record to `image-changes.jsonl`
+in its root: the code, settings, seed, package versions, and the Dataset ID of
+the input and output.
 
 A program is deterministic only when a second run in the same environment gives
-the same pixels. Take each image's random seed from
-`data.image_changes.image_seed`, never from its position in a list, and test that
-two runs match. Otherwise, record each edit.
+the same pixels. Take each image's random seed from `derive_image_seed`, never
+from its position in a list, and test that two runs match.
 
-`run_augment_stage` and `materialize_detection_variant` write a program record.
-Record a manual edit with the command below. Do not change files in a Dataset by
-hand:
+`run_augment_stage` and `materialize_detection_variant` follow this rule. They:
 
-```bash
-uv run --frozen python -m sightkit_learn.data.image_changes record ROOT images/a.jpg EDITED.jpg
-uv run --frozen python -m sightkit_learn.data.image_changes check ROOT
-```
+- stop when `verify_dataset_changes` finds a source change without a record;
+- stop when the output folder is not empty, so delete an old output first;
+- write the record.
 
-- If the image has annotations, `record` needs `--annotation EDITED` or
-  `--annotation-unchanged`.
-- `--steps FILE.json` stores the exact steps, when the editing tool exports them.
-- `check` fails on a change without a record. It reports "unknown" when the
-  Dataset has neither records nor `dataset-artifact.json`.
-- Adding or removing images makes a new Dataset. It is not an image change.
+`verify_dataset_changes` returns `False`, meaning unknown, when a Dataset has
+neither records nor `dataset-artifact.json`.
 
-The publisher uploads every file in the Dataset root, so records and originals
-are published with the images. Changes made while training loads images, such as
+The publisher uploads every file in the Dataset root, so the records are
+published with the images. Changes made while training loads images, such as
 `data.fit`, are not saved and have no record here.
 
 ## Runtime packaging for training and inference

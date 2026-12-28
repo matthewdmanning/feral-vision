@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from sightkit_learn.data.image_facts import read_image_records, summarize_images
+from sightkit_learn.data.image_facts import read_image_records, summarize_image_records
 
 
 def _save(root: Path, name: str, size: tuple[int, int], mode: str = "RGB") -> None:
@@ -87,7 +87,9 @@ def test_summary_describes_sizes_channels_and_boxes(tmp_path):
     # Two boxes that overlap by half cover 3/8 of the image, not 1/2.
     _label(tmp_path, "a.txt", "0 0.25 0.5 0.5 0.5\n0 0.5 0.5 0.5 0.5\n")
 
-    summary = json.loads(json.dumps(summarize_images(read_image_records(tmp_path))))
+    summary = json.loads(
+        json.dumps(summarize_image_records(read_image_records(tmp_path)))
+    )
 
     assert summary == {
         "images": 3,
@@ -104,7 +106,7 @@ def test_summary_describes_sizes_channels_and_boxes(tmp_path):
 def test_summary_without_images_has_no_measurements(tmp_path):
     (tmp_path / "images").mkdir()
 
-    summary = summarize_images(read_image_records(tmp_path))
+    summary = summarize_image_records(read_image_records(tmp_path))
 
     assert summary["images"] == 0
     assert summary["height"] is None

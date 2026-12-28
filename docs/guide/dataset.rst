@@ -195,11 +195,9 @@ The implemented producers have different contracts:
   ``image-changes.jsonl``. Its producer must retain the source Artifact link as
   lineage.
 
-Record a manual edit of an image with
-``python -m sightkit_learn.data.image_changes record``, which keeps the original.
-Its ``check`` command finds changes without a record::
-
-   uv run --frozen python -m sightkit_learn.data.image_changes check ROOT
+Do not edit the images or labels of a Dataset by hand. Change the program or its
+settings, and write a new Dataset to an empty folder. The augmentation steps stop
+when their source has a change without a record.
 
 COCO acquisition requires either a compatible native reader or conversion for
 the legacy per-image annotation reader. Registering raw COCO with DVC is valid;
