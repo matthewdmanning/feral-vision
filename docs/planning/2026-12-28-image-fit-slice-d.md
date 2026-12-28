@@ -20,7 +20,9 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
    - `check_image_size` fails;
    - the built-in loader is used and `in_channels` is known but not 1 or 3;
    - `pad` or `crop_to_box` is set, but a custom `train.dataloader` has no `FitImage`;
-   - `pad` is set for a segmentation task.
+   - `pad` is set for a segmentation task;
+   - a custom `train.dataloader` has an image transform that is not known to be deterministic.
+     Keep a short list of known ones: `FitImage`, and TorchVision v2 `Compose`, `ToImage`, `Resize`, `CenterCrop`, `Pad`, `ToDtype`, `Normalize`, `Grayscale`, and `RGB`.
 2. Call it first in `build_dataloader`.
 3. Add a report command that prints JSON:
 
@@ -30,13 +32,18 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
    ```
 
    - It shows model needs, the Dataset summary, and median animal size after each fit.
-   - It exits nonzero on a failed check, or when `crop_to_box` finds no boxes.
-4. Update the skill:
+   - It runs `check_changes` (contract 5) and shows verified, unknown, or the mismatch.
+   - It exits nonzero on a failed check, on a change without a record, or when `crop_to_box` finds no boxes. Unknown is a warning.
+4. Add `log_image_changes(cfg)` to [`training/tracking.py`][d-track]. Call it in `Trainer.fit`, beside `log_dataset_lineage`.
+   - It logs one program record for the changes made while loading: `fit`, `image_size`, `crop_margin`, and the channel mode. For a custom `train.dataloader`, it logs that loader's settings.
+   - `input_id` comes from `dataset-artifact.json`. It is `None` when the Dataset has no manifest.
+   - It also logs the Dataset's `image-changes.jsonl`, when there is one.
+5. Update the skill:
    - Step 2: the model config must have `details`.
    - Step 3: choose `data.fit` with the table below. Add rows for size and channels.
    - Step 4: run the report on a local copy or sample. A mismatch returns to step 3.
    - Handoff record: add `image_size` and `image_fit`, with a one-line reason.
-5. Add the command to the training guide.
+6. Add the command to the training guide.
 
 ## Guidance text for the skill
 
@@ -56,6 +63,10 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 - Each bad setting raises its own error.
 - A contract test runs `check_image_fit` on every recipe in `conf/runs/`.
 - Run the report on a small YOLO Dataset with each fit. Check the exit codes.
+- A random transform in a custom loader fails the check. The `atrw_reid` recipe passes.
+- An unrecorded edit makes the report fail. A recorded one passes.
+- With a tiny model and the `mlflow_database_uri` fixture, a run stores its program record and the Dataset's records.
+- `FitImage` gives the same pixels twice for each fit, which its program record relies on.
 - **Whole feature:** a test runs the report, then one loss step with a tiny model, on mixed-size images with each fit.
 
 [d-skill]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md
@@ -63,6 +74,7 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 [d-s2]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L96
 [d-s3]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L137
 [d-s4]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L165
+[d-track]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/tracking.py#L68
 [d-main]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/trainer.py#L459
 [d-test]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/tests/test_config_contracts.py
 [x-coco]: https://cocodataset.org/#detection-eval

@@ -2,7 +2,7 @@
 
 ## State
 
-- Checked against `main` at `041f61d`, which includes the `runs/detection` crash fix (#114). Slice C is built; A, B, and D are not started. E is a sketch: do not build it.
+- Checked against `main` at `041f61d`, which includes the `runs/detection` crash fix (#114). Slice C is built; A, B, and D are not started. Slice E (image change records) was folded into B and D.
 - The [contracts file](2026-12-28-image-fit-contracts.md) is the only source for shared names and types.
 
 | Slice | Status | Starts when | Commit |
@@ -11,7 +11,6 @@
 | [B](2026-12-28-image-fit-slice-b.md) | not started | now | none |
 | [C](2026-12-28-image-fit-slice-c.md) | built | done | `3944db8`, plus a pixel-type fix |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
-| [E](2026-12-28-image-fit-slice-e.md) | sketch only | D passes its gate, and the user asks for it | none |
 
 Update this table after each slice.
 
@@ -39,9 +38,9 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 | all | Its verification list passes, plus the pytest suite without `as_needed` tests, and `ruff format --check`, with no new `ruff check` errors |
 | all | Names, types, and defaults match the contracts exactly |
 | A | Unknown facts are `None`, and every model config still composes |
-| B | It imports nothing about models or Hydra |
+| B | `image_facts.py` and `image_changes.py` import nothing about models or Hydra, and every saved image change has a record |
 | C | It works when `details` is `None`, and existing loader tests pass unchanged |
-| D | Every recipe in `conf/runs/` passes the check, and the skill holds the guidance table |
+| D | Every recipe in `conf/runs/` passes the check, the skill holds the guidance table, and a run logs its image changes |
 
 ## When something goes wrong
 
@@ -57,10 +56,11 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 - Classification gets one crop per box. Other tasks get one window around all boxes.
 - Resizing happens while training loads images. No resized Dataset is saved.
 - Every image change is recorded. A deterministic program needs one record of how to repeat it. Any other change needs the exact edit for each image.
+- A recorded edit always keeps the original file. Together they are the exact edit.
+- B and D must be done before the user's training run, so that the run is recorded.
 
 ## Ask the user before
 
 - creating another branch, or starting agents;
 - changing a decision above;
-- building slice E;
 - any image build, cloud write, or GPU run. No slice needs one.
