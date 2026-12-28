@@ -31,6 +31,7 @@
 - Test training code with a tiny model and one loss and backward step, on images of 32 px or less.
 - Get a provider model through its adapter, from a tiny local architecture file. Do not set by hand what the adapter should set.
 - Use the `mlflow_database_uri` fixture for an MLflow store, and pass `pip_requirements` when a test logs a model.
+- Use official mocks, and prefer the tests that official libraries use, as [testing][testing] says. Real image operations on small images are allowed.
 - Share costly setup in a session fixture, and give each test its own copy. Cache a composed config only when tests just read it.
 - Run the suite in parallel with the command in [testing][testing].
 - Add no new `ruff check` errors. `main` already had 148 at `041f61d`.

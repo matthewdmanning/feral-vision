@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 from pathlib import Path
 
 import cv2
@@ -15,6 +16,8 @@ from omegaconf import OmegaConf
 from torch import nn
 from torchvision import tv_tensors
 from torchvision.io import ImageReadMode
+from torchvision.transforms.v2 import functional as F
+from ultralytics.data.augment import LetterBox
 
 from sightkit_learn.config.schema import (
     ArchitectureDetails,
@@ -153,16 +156,91 @@ def test_crop_window_holds_every_box_inside_the_image():
 # --- FitImage ---------------------------------------------------------------
 
 
-def test_resize_stretches_image_and_boxes():
-    image = tv_tensors.Image(torch.zeros(3, 40, 80, dtype=torch.uint8))
-
-    fitted, boxes = FitImage(20)(image, _boxes([[8, 4, 40, 20]], (40, 80)))
-
-    assert fitted.shape == (3, 20, 20)
-    assert boxes.canvas_size == (20, 20)
-    torch.testing.assert_close(
-        boxes.as_subclass(torch.Tensor), torch.tensor([[2.0, 2.0, 10.0, 10.0]])
+def _image(image_size, channels=3, dtype=torch.uint8):
+    """Build a random image, as TorchVision's own transform tests do."""
+    return tv_tensors.Image(
+        torch.testing.make_tensor(
+            (channels, *image_size), low=0, high=255, dtype=dtype, device="cpu"
+        )
     )
+
+
+@pytest.mark.parametrize("fit", list(ImageFit))
+def test_fit_follows_the_v2_transform_contract(fit):
+    """The transform pickles for loader workers and keeps types and other values."""
+    transform = pickle.loads(pickle.dumps(FitImage(20, fit)))
+    sample = {
+        "image": _image((17, 11)),
+        "boxes": _boxes([[2, 3, 8, 9]], (17, 11)),
+        "labels": torch.tensor([3]),
+        "path": "a.png",
+        "nothing": None,
+    }
+
+    output = transform(sample)
+
+    assert {key: type(value) for key, value in output.items()} == {
+        key: type(value) for key, value in sample.items()
+    }
+    assert output["image"].shape == (3, 20, 20)
+    assert output["boxes"].canvas_size == (20, 20)
+    assert output["boxes"].format == sample["boxes"].format
+    torch.testing.assert_close(output["labels"], sample["labels"])
+    assert output["path"] == "a.png"
+
+
+@pytest.mark.parametrize("image_size", [(17, 11), (30, 50), (64, 64)])
+@pytest.mark.parametrize("channels", [1, 3])
+def test_resize_and_crop_match_pillow(image_size, channels):
+    """Pillow gives the reference pixels, as in TorchVision's correctness tests."""
+    image = _image(image_size, channels)
+    picture = F.to_pil_image(image)
+    boxes = _boxes([[2, 3, 8, 9]], image_size)
+    window = crop_window(boxes, image_size, 0.1)
+
+    resized = FitImage(20)(image)
+    cropped, _ = FitImage(20, "crop_to_box", margin=0.1)(image, boxes)
+
+    for actual, area in ((resized, (0, 0, *image_size)), (cropped, window)):
+        expected = F.to_image(F.resized_crop(picture, *area, size=[20, 20]))
+        torch.testing.assert_close(actual, expected, rtol=0, atol=1)
+
+
+@pytest.mark.parametrize(
+    "image_size", [(17, 11), (30, 50), (20, 47), (33, 32), (40, 40), (200, 90)]
+)
+def test_pad_places_images_where_ultralytics_does(image_size):
+    """Ultralytics' LetterBox gives the reference size, position, and gray."""
+    picture = np.full((*image_size, 3), 200, dtype=np.uint8)
+    expected = LetterBox(new_shape=(40, 40), center=True)(image=picture)
+
+    fitted = FitImage(40, "pad")(F.to_image(picture))
+
+    torch.testing.assert_close(fitted, F.to_image(expected))
+
+
+@pytest.mark.parametrize("fit", list(ImageFit))
+@pytest.mark.parametrize("image_size", [(20, 40), (40, 20), (40, 40)])
+def test_boxes_match_an_affine_reference(fit, image_size):
+    """One scale and shift moves every box, as in TorchVision's box tests."""
+    rows = torch.tensor([[4, 6, 12, 16], [2, 8, 10, 18]], dtype=torch.float32)
+    height, width = image_size
+    if fit is ImageFit.pad:
+        side = max(image_size)
+        area = ((height - side) / 2, (width - side) / 2, side, side)
+    elif fit is ImageFit.crop_to_box:
+        area = crop_window(rows, image_size, 0.0)
+    else:
+        area = (0, 0, height, width)
+    top, left, area_height, area_width = area
+    shift = torch.tensor([left, top, left, top])
+    scale = 20 / torch.tensor([area_width, area_height, area_width, area_height])
+
+    _, moved = FitImage(20, fit, margin=0.0)(
+        _image(image_size), _boxes(rows.tolist(), image_size)
+    )
+
+    torch.testing.assert_close(moved.as_subclass(torch.Tensor), (rows - shift) * scale)
 
 
 def test_crop_to_box_moves_image_boxes_and_mask_together():
@@ -209,36 +287,6 @@ def test_crop_to_box_without_boxes_resizes_the_whole_image():
 
     torch.testing.assert_close(cropped, FitImage(16)(image))
     assert boxes.shape == (0, 4)
-
-
-@pytest.mark.parametrize(
-    ("image_size", "content", "expected_box"),
-    [
-        pytest.param(
-            (20, 40), (slice(10, 30), slice(0, 40)), [0, 10, 40, 30], id="wide"
-        ),
-        pytest.param(
-            (40, 20), (slice(0, 40), slice(10, 30)), [10, 0, 30, 40], id="tall"
-        ),
-        pytest.param(
-            (10, 20), (slice(10, 30), slice(0, 40)), [0, 10, 40, 30], id="enlarged"
-        ),
-    ],
-)
-def test_pad_keeps_shape_and_centers_on_gray(image_size, content, expected_box):
-    height, width = image_size
-    image = tv_tensors.Image(torch.full((3, height, width), 200, dtype=torch.uint8))
-
-    fitted, boxes = FitImage(40, "pad")(
-        image, _boxes([[0, 0, width, height]], image_size)
-    )
-
-    expected = torch.full((3, 40, 40), 114, dtype=torch.uint8)
-    expected[(slice(None), *content)] = 200
-    torch.testing.assert_close(fitted.as_subclass(torch.Tensor), expected)
-    torch.testing.assert_close(
-        boxes.as_subclass(torch.Tensor), torch.tensor([expected_box]).float()
-    )
 
 
 @pytest.mark.parametrize(
