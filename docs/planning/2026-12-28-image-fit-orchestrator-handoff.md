@@ -38,7 +38,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 | all | Its verification list passes, plus the test files that cover the change, `mypy src`, and `ruff format --check`, with no new `ruff check` errors. The full suite must pass in GitHub checks, which skip draft PRs |
 | all | Names, types, and defaults match the contracts exactly |
 | A | Unknown facts are `None`, and every model config still composes |
-| B | `image_facts.py` imports nothing about models or Hydra, and the same config gives the same augmented images |
+| B | `image_measurements.py` imports nothing about models or Hydra, and the same config gives the same augmented images |
 | C | Existing loader tests pass unchanged |
 | D | Every recipe in `conf/runs/` passes the check, the skill holds the guidance table, and a run logs its seed |
 

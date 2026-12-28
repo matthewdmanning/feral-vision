@@ -1,4 +1,4 @@
-# Image fit, slice B: Dataset image facts and repeatable augmentation
+# Image fit, slice B: image measurements and repeatable augmentation
 
 Read the [overview, rules, and contracts](2026-12-28-image-fit-contracts.md) first.
 
@@ -6,7 +6,7 @@ Read the [overview, rules, and contracts](2026-12-28-image-fit-contracts.md) fir
 
 Conforming data to a model needs two things that are missing:
 
-- **Facts.** Nothing reports image sizes, channels, or box sizes. The agent needs them to choose a fit.
+- **Image measurements.** Nothing reports image sizes, channels, or box sizes. The agent needs them to choose a fit.
 - **Repeatable augmentation.** The same Hydra config does not give the same images:
   - [`run_augment_stage`][b-stage] ignores `augmentation.seed`.
   - [`materialize_detection_variant`][b-variant] seeds by list position. Adding one image changes every later image.
@@ -21,13 +21,13 @@ Conforming data to a model needs two things that are missing:
 
 ## Work
 
-### Part 1: facts
+### Part 1: image measurements
 
-1. Add `data/image_facts.py` with the contract 2 API.
+1. Add `data/image_measurements.py` with the contract 2 API.
 2. Read size and channels with Pillow headers only. Search `images/` recursively.
    - Count channels from the stored mode. Count a palette image as 3.
 3. Find boxes in this order:
-   - `annotations/<same relative path>.txt`, through `BBoxAnnotation`, scaled to pixels;
+   - `annotations/<image name>.txt`, as in the training loader, through `BBoxAnnotation`, scaled to pixels;
    - `annotations/instances.json`, whose boxes are pixel `x, y, width, height`;
    - otherwise none, as for class folders such as ATRW.
 4. The summary reports:
@@ -41,13 +41,13 @@ Conforming data to a model needs two things that are missing:
 
 1. Seed each image in both functions from the configured seed and the image's path.
    - This gives different images than before for the same settings. Say so in the commit message.
-2. Say in `docs/agents/data.md` that image facts and fitting only conform data to a model, and which existing tools record changes ([contract 5](2026-12-28-image-fit-contracts.md#contract-5-recorded-changes-existing-tools)).
+2. Say in `docs/agents/data.md` that image measurements and fitting only conform data to a model, and which existing tools record changes ([contract 5](2026-12-28-image-fit-contracts.md#contract-5-recorded-changes-existing-tools)).
 
 ## Verification
 
 - Mixed sizes, plus gray, RGB, RGBA, and palette files.
-- The same boxes in YOLO and COCO form give equal records.
-- A class-folder Dataset gives records with no boxes.
+- The same boxes in YOLO and COCO form give equal measurements.
+- A class-folder Dataset gives measurements with no boxes.
 - `json.dumps` accepts the summary.
 - Two runs of each augmentation function give the same files. Adding an image leaves the other output files unchanged.
 

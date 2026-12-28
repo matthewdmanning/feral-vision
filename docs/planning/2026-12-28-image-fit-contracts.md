@@ -9,7 +9,7 @@
 | Slice | Delivers | Needs |
 | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | Model size and channel needs | nothing |
-| [B](2026-12-28-image-fit-slice-b.md) | Dataset size, channel, and box facts, and repeatable augmentation | nothing |
+| [B](2026-12-28-image-fit-slice-b.md) | Image size, channel, and box measurements, and repeatable augmentation | nothing |
 | [C](2026-12-28-image-fit-slice-c.md) | Resize, pad, and crop in the training loader | nothing |
 | [D](2026-12-28-image-fit-slice-d.md) | Fit check, report command, agent guidance, and seeds for training runs | part 1 (seeds): nothing; part 2: A, B, C merged |
 
@@ -62,24 +62,24 @@ def check_image_size(details: Any, image_size: int) -> None: ...
 - `in_channels` is required, by #120. Every model config sets it, and `config.requirements.required_image_channels(cfg)` raises when it is missing, or when the built-in loader cannot read it. The other fields stay optional.
 - C reads only `in_channels`. So C does not wait for A.
 
-### Contract 2: Dataset facts (B provides; D uses)
+### Contract 2: image measurements (B provides; D uses)
 
 ```python
-# sightkit_learn/data/image_facts.py
+# sightkit_learn/data/image_measurements.py
 @dataclass(frozen=True)
-class ImageRecord:
+class ImageMeasurement:
     path: Path            # relative to <root>/images
     height: int
     width: int
     channels: int         # as stored in the file
     boxes: np.ndarray     # (N, 4) float32, pixel XYXY; N is 0 without boxes
 
-def read_image_records(root: str | Path) -> list[ImageRecord]: ...
-def summarize_image_records(records: Sequence[ImageRecord]) -> dict[str, Any]: ...
+def read_image_measurements(root: str | Path) -> list[ImageMeasurement]: ...
+def summarize_image_measurements(measurements: Sequence[ImageMeasurement]) -> dict[str, Any]: ...
 ```
 
 - `root` holds `images/` and, optionally, `annotations/`.
-- Records are sorted by `path`. The summary holds only JSON types.
+- Measurements are sorted by `path`. YOLO boxes come from `annotations/<image name>.txt`, as in the training loader. The summary holds only JSON types.
 - B knows nothing about models or Hydra.
 
 ### Contract 3: fit settings and geometry (C provides; D uses)
