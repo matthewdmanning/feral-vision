@@ -3,6 +3,8 @@ name: Main PR
 on:
   pull_request:
     branches: [main]
+    # Skip drafts; ready_for_review starts the checks when the PR leaves draft.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: main-pr-${{ github.event.pull_request.number }}
@@ -14,10 +16,12 @@ permissions:
 jobs:
   commit-messages:
     name: Commit messages
+    if: github.event.pull_request.draft == false
     uses: ./.github/workflows/commit-messages.yml
 
   quality:
     name: Quality checks
+    if: github.event.pull_request.draft == false
     uses: ./.github/workflows/quality.yml
     with:
       python-versions: '["3.12"]'
@@ -27,4 +31,5 @@ jobs:
 
   security:
     name: Security checks
+    if: github.event.pull_request.draft == false
     uses: ./.github/workflows/security.yml
