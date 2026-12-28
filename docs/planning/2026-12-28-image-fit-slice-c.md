@@ -10,6 +10,8 @@ Tested at `041f61d` with one CPU epoch of `runs/detection`: four 160 × 160 imag
 
 Detection uses `pad`. It keeps animal shapes true, and matches how [Ultralytics prepares images][x-letterbox] for prediction.
 
+**Built, then changed in review.** #120 replaced TorchVision with Albumentations and added mask support to `pad`. Where this file differs, [contract 3](2026-12-28-image-fit-contracts.md#contract-3-fit-settings-and-geometry-c-provides-d-uses) is right.
+
 ## References
 
 - Code: [`build_dataloader`][c-load], [`AnnotationDataset`][c-ds], [`DatasetSource`][c-io], [`collate_detection`][c-col], [`DataConfig`][c-schema], [`transforms.py`][c-tf]

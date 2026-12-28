@@ -52,7 +52,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 
 - Agents start no training runs. The user does the real training at the end, after all slices. Until then, contract tests with mocked models are enough.
 - `resize` is the default. Detection uses `pad`.
-- `pad` does not support segmentation masks.
+- `pad` fills the border of a mask with 255, and the loss must ignore it (#120).
 - Classification gets one crop per box. Other tasks get one window around all boxes.
 - Resizing happens while training loads images. No resized Dataset is saved.
 - Every image change is recorded. A deterministic program needs one record of how to repeat it. Any other change needs the exact edit for each image.

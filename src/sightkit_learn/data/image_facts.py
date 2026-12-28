@@ -63,6 +63,8 @@ def read_image_records(root: str | Path) -> list[ImageRecord]:
         If ``images/`` is missing.
     PIL.UnidentifiedImageError
         If a file with an image suffix is not a readable image.
+    ValueError
+        If a YOLO box has no size or passes the image edge.
     """
     images = Path(root) / "images"
     annotations = Path(root) / "annotations"

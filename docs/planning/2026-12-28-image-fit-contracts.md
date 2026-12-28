@@ -18,7 +18,7 @@
 
 **Not in any slice**
 
-- Pixel normalization, non-square sizes, padding for segmentation masks, and saving resized Datasets.
+- Pixel normalization, non-square sizes, and saving resized Datasets.
 
 **Rules for every slice**
 
@@ -87,16 +87,20 @@ fit: ImageFit = ImageFit.resize      # str enum: "resize" | "pad" | "crop_to_box
 crop_margin: float = 0.1             # border on each side, as a fraction of box size
 
 # sightkit_learn/data/transforms.py
-def crop_window(boxes, image_size: tuple[int, int], margin: float) -> tuple[int, int, int, int]
-class FitImage(v2.Transform):
-    def __init__(self, size: int, fit: str = "resize", margin: float = 0.1): ...
+MASK_FILL = 255
+def crop_window(boxes, image_size: tuple[int, int], margin: float) -> tuple[int, int, int, int]: ...
+class FitImage:
+    def __init__(self, size: int, fit: str = "resize", margin: float = 0.1, scale: bool = False): ...
+    def __call__(self, image, annotations: list[Annotation] | None = None): ...
 ```
 
 - `resize` stretches the whole image to a square.
 - `pad` scales the whole image until its long side fits, then centers it on a gray square. Animal shapes stay true.
-- `pad` moves images and boxes only. It raises `ValueError` for masks, because a filled mask pixel would count as a class.
+- `FitImage` runs Albumentations (#120) and has no random choices. It takes the image and its annotations, and returns both.
+- With `pad`, border pixels of a mask are `MASK_FILL`. The loss must ignore that value.
+- A box without a size or past the image edge raises `ValueError`. `BBoxAnnotation.load` checks this too, so slice B's reader also stops on such a file.
 - The schema default is `resize`. The detection recipe sets `pad`.
-- `boxes` is a non-empty `(N, 4)` array or tensor in pixel XYXY, as in contract 2.
+- `boxes` is a non-empty `(N, 4)` array in pixel XYXY, as in contract 2.
 - `image_size` is `(height, width)`. The result is `(top, left, height, width)`.
 - The window holds every box in full and stays inside the image.
 - Task rule: `crop_to_box` gives one sample per box for classification. Other tasks get one window around all boxes.

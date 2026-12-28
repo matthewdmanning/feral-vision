@@ -20,9 +20,9 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
    - `check_image_size` fails;
    - `required_image_channels` fails (#120). Call it here; do not repeat its rule;
    - `pad` or `crop_to_box` is set, but a custom `train.dataloader` has no `FitImage`;
-   - `pad` is set for a segmentation task;
+   - `pad` is set for `semantic_segmentation`, and the loss does not ignore `MASK_FILL` (`train.loss_fn.ignore_index`);
    - a custom `train.dataloader` has an image transform that is not known to be deterministic.
-     Keep a short list of known ones: `FitImage`, and TorchVision v2 `Compose`, `ToImage`, `Resize`, `CenterCrop`, `Pad`, `ToDtype`, `Normalize`, `Grayscale`, and `RGB`.
+     Keep a short list of known ones: `FitImage`, Albumentations `Resize`, `LongestMaxSize`, `PadIfNeeded`, `CenterCrop`, `ToFloat`, and `Normalize` with `p=1.0`, and TorchVision v2 `Compose`, `ToImage`, `Resize`, `CenterCrop`, `Pad`, `ToDtype`, `Normalize`, `Grayscale`, and `RGB`.
 2. Call it first in `build_dataloader`.
 3. Add a report command that prints JSON:
 
@@ -50,7 +50,7 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 | | `resize` | `pad` | `crop_to_box` |
 | --- | --- | --- | --- |
 | Model purpose | Classify a whole scene, or outline animals | Find or count animals in a scene | Identify or describe one animal: identity, coat, ear tip |
-| Choose when | Images are nearly square or already cropped, or the task is segmentation | The model is a detector, or image shapes vary | Fine detail matters, the animal is a small part of the image, and boxes are reliable |
+| Choose when | Images are nearly square or already cropped, or masks must not get a border | The model is a detector, or image shapes vary | Fine detail matters, the animal is a small part of the image, and boxes are reliable |
 | At inference | Works on full images, stretched the same way | Works on full images; Ultralytics prediction already pads | Needs a detector to supply boxes first |
 | Main risk | Animals in long or tall images look distorted | Small animals lose detail, and the border holds no information | A detector sees little background, so false positives rise |
 
