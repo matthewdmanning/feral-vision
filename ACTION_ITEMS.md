@@ -4,7 +4,8 @@ Open work, most blocking first. Remove an item when it is done.
 
 ## Blocks the first GPU run
 
-- **Fix `detection` training.** With valid YOLO labels, `runs/detection` stops
+- **Fix `detection` training.** `detection` is the first recipe to run. Start
+  this fix in its own PR after #113 and the other open PRs merge. With valid YOLO labels, `runs/detection` stops
   at `init_criterion()`: `'DetectionModel' object has no attribute 'args'`.
   `UltralyticsAdapter.fetch` rebuilds the model for two classes and drops its
   `args`. Setting `model.args = get_cfg()` made one CPU epoch pass. The
