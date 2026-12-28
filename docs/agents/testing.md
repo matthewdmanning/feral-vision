@@ -9,9 +9,12 @@ Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
 registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
 alone they fail with `No such file or directory: 'dvc'`.
 
-Mark a test `as_needed` when it takes several seconds. No GitHub Actions
-workflow runs these tests. Before publishing a change to the code they cover,
-run them locally:
+Tests marked `as_needed` are for the user only. Agents must not run them, and
+no change needs them to pass before publishing. Plain `pytest` and every GitHub
+Actions workflow skip them. A `-m` option replaces that default, so add
+`and not as_needed` to any other marker expression.
+
+The user runs them with:
 
 ```bash
 uv run --frozen pytest -q -m as_needed

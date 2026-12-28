@@ -25,8 +25,9 @@
 - Read [project instructions][rules], [coding standards][coding], and [testing][testing] first.
 - Tests use small 2D images and download nothing.
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
-- Finish with the full pytest suite in parallel parts and `ruff format --check`.
-- Mark a test `as_needed` when it takes several seconds, as [testing][testing] says.
+- Finish with the pytest suite, without `as_needed` tests, in parallel parts and `ruff format --check`.
+- Never run tests marked `as_needed`. They are for the user only, as [testing][testing] says.
+- Run the CPU-epoch checks as commands. Do not add them as slow tests.
 - Add no new `ruff check` errors. `main` already had 148 at `041f61d`.
 
 ## Contracts between slices

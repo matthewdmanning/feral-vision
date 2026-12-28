@@ -35,7 +35,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 
 | Slice | Accept when |
 | --- | --- |
-| all | Its verification list passes, plus the full pytest suite and `ruff format --check`, with no new `ruff check` errors |
+| all | Its verification list passes, plus the pytest suite without `as_needed` tests, and `ruff format --check`, with no new `ruff check` errors |
 | all | Names, types, and defaults match the contracts exactly |
 | A | Unknown facts are `None`, and every model config still composes |
 | B | It imports nothing about models or Hydra |
