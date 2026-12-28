@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+# stdlib
+import shutil
+
 # third-party
+import cv2
 import numpy as np
 import pytest
+from omegaconf import OmegaConf
 
 # project
 from sightkit_learn.data.augmentations import (
@@ -12,9 +17,9 @@ from sightkit_learn.data.augmentations import (
     _instantiate_transform,
     build_augmentation_previews,
     materialize_detection_variant,
+    run_augment_stage,
     write_augmentation_preview_html,
 )
-
 # ---------------------------------------------------------------------------
 # Helpers / local fixtures
 # ---------------------------------------------------------------------------
@@ -103,8 +108,6 @@ def test_build_augmentation_previews_returns_all_source_pages_as_grids(
     tmp_path,
 ) -> None:
     """Use this test to protect the local human-review preview contract."""
-    import cv2
-
     source_dir = tmp_path / "source"
     source_dir.mkdir()
     source_image = np.arange(36, dtype=np.uint8).reshape(3, 4, 3)
@@ -145,8 +148,6 @@ def test_build_augmentation_previews_returns_all_source_pages_as_grids(
 
 def test_build_augmentation_previews_rejects_duplicate_sweeps(tmp_path) -> None:
     """Use this test to preserve distinct preview dimensions for every sweep."""
-    import cv2
-
     source_dir = tmp_path / "source"
     source_dir.mkdir()
     assert cv2.imwrite(str(source_dir / "one.png"), np.zeros((3, 4, 3), dtype=np.uint8))
@@ -164,8 +165,6 @@ def test_build_augmentation_previews_rejects_duplicate_sweeps(tmp_path) -> None:
 
 def test_build_augmentation_previews_requires_three_non_binary_values(tmp_path) -> None:
     """Use this test to preserve enough variation for human augmentation review."""
-    import cv2
-
     source_dir = tmp_path / "source"
     source_dir.mkdir()
     assert cv2.imwrite(str(source_dir / "one.png"), np.zeros((3, 4, 3), dtype=np.uint8))
@@ -188,8 +187,6 @@ def test_write_augmentation_preview_html_creates_structured_grid_assets(
     tmp_path,
 ) -> None:
     """Use this test to protect the interactive local augmentation-viewer contract."""
-    import cv2
-
     source_dir = tmp_path / "source"
     source_dir.mkdir()
     source_image = np.arange(36, dtype=np.uint8).reshape(3, 4, 3)
@@ -243,8 +240,6 @@ def test_write_augmentation_preview_html_creates_structured_grid_assets(
 @pytest.fixture
 def detection_source(tmp_path):
     """Write a one-image detection Dataset with the given YOLO rows."""
-    import cv2
-
     source = tmp_path / "raw"
     (source / "images").mkdir(parents=True)
     (source / "annotations").mkdir()
@@ -297,3 +292,66 @@ def test_materialize_detection_variant_rejects_an_invalid_box(
         materialize_detection_variant(
             detection_source(f"{row}\n"), tmp_path / "augmented", [], seed=7
         )
+
+
+# ---------------------------------------------------------------------------
+# Repeatable augmentation
+# ---------------------------------------------------------------------------
+
+_RANDOM_OPS = [
+    {"name": "HorizontalFlip", "p": 0.5},
+    {"name": "RandomBrightnessContrast", "p": 1.0},
+    {"name": "GaussNoise", "p": 1.0},
+]
+
+
+def _save_image(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image = np.random.default_rng(value).integers(0, 256, (16, 24, 3), dtype=np.uint8)
+    assert cv2.imwrite(str(path), image)
+
+
+def _add_labeled_image(root, name, value):
+    _save_image(root / "images" / f"{name}.png", value)
+    (root / "annotations").mkdir(exist_ok=True)
+    (root / "annotations" / f"{name}.txt").write_text("0 0.5 0.5 0.4 0.4\n")
+
+
+def _materialize(source, destination):
+    materialize_detection_variant(source, destination, _RANDOM_OPS, seed=7)
+
+
+def _augment(source, destination):
+    """Run the stage on ``source/images`` and move its output to ``destination``."""
+    work = destination.with_name(f"{destination.name}-work")
+    shutil.copytree(source / "images", work / "raw")
+    cfg = OmegaConf.create(
+        {
+            "data": {"root": str(work)},
+            "augmentation": {"name": "random", "seed": 7, "ops": _RANDOM_OPS},
+        }
+    )
+    run_augment_stage(cfg)
+    (work / "augmented").rename(destination)
+
+
+@pytest.mark.parametrize("augment", [_materialize, _augment])
+def test_saved_augmentation_repeats_and_ignores_added_images(tmp_path, augment):
+    """Equal inputs give equal files, and a new image leaves the others unchanged."""
+    source = tmp_path / "source"
+    for value, name in enumerate(["b", "d"]):
+        _add_labeled_image(source, name, value)
+    augment(source, tmp_path / "first")
+    augment(source, tmp_path / "second")
+    _add_labeled_image(source, "a", 5)
+    augment(source, tmp_path / "more")
+
+    first, second, more = (
+        {
+            path.relative_to(tmp_path / name): path.read_bytes()
+            for path in (tmp_path / name).rglob("*.*")
+        }
+        for name in ("first", "second", "more")
+    )
+    assert first == second
+    assert first.items() < more.items()
