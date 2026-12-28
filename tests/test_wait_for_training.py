@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import patch
 
 import googleapiclient.discovery_cache
 import pytest
@@ -20,29 +19,48 @@ SHA = "a" * 64
 # ---------------------------------------------------------------------------
 
 
+def _service(api: str, version: str, *replies: tuple[dict[str, str], str]):
+    """Build Google's client on its official HTTP mock, which replies in order."""
+    documents = Path(googleapiclient.discovery_cache.__file__).parent / "documents"
+    discovery = (documents / f"{api}.{version}.json").read_text()
+    return create_service(
+        api, version, http=HttpMockSequence([({"status": "200"}, discovery), *replies])
+    )
+
+
 def run_wait(tmp_path: Path, status: str, evidence: list[dict | None]) -> int:
-    """Run the loop with a fake VM status and a sequence of evidence reads."""
+    """Run the loop on scripted API replies; ``None`` is evidence not written yet."""
     clock = iter(range(100))
-    with (
-        patch.object(module, "instance_status", return_value=status),
-        patch.object(module, "save_serial_output"),
-        patch.object(module, "read_evidence", side_effect=evidence),
-    ):
-        return module.wait_for_training(
-            project="p",
-            zone="z",
-            instance="vm",
-            artifact_uri="gs://example-out/run",
-            startup_log=tmp_path / "startup.log",
-            evidence_path=tmp_path / "training-evidence.json",
-            expected_dataset_sha256=SHA,
-            timeout_seconds=2,
-            poll_seconds=0,
-            compute=object(),
-            storage=object(),
-            sleep=lambda _: None,
-            clock=lambda: next(clock),
-        )
+    return module.wait_for_training(
+        project="p",
+        zone="z",
+        instance="vm",
+        artifact_uri="gs://example-out/run",
+        startup_log=tmp_path / "startup.log",
+        evidence_path=tmp_path / "training-evidence.json",
+        expected_dataset_sha256=SHA,
+        timeout_seconds=2,
+        poll_seconds=0,
+        compute=_service(
+            "compute",
+            "v1",
+            ({"status": "200"}, json.dumps({"status": status})),
+            *[({"status": "200"}, json.dumps({"contents": "boot log"}))]
+            * len(evidence),
+        ),
+        storage=_service(
+            "storage",
+            "v1",
+            *(
+                ({"status": "404"}, json.dumps({"error": {"code": 404}}))
+                if item is None
+                else ({"status": "200"}, json.dumps(item))
+                for item in evidence
+            ),
+        ),
+        sleep=lambda _: None,
+        clock=lambda: next(clock),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -53,6 +71,7 @@ def run_wait(tmp_path: Path, status: str, evidence: list[dict | None]) -> int:
 def test_finished_with_matching_lineage_succeeds(tmp_path: Path) -> None:
     finished = {"status": "FINISHED", "dataset_artifact_sha256": SHA}
     assert run_wait(tmp_path, "RUNNING", [None, finished]) == 0
+    assert (tmp_path / "startup.log").read_text() == "boot log"
 
 
 @pytest.mark.parametrize(
@@ -77,17 +96,8 @@ def test_missing_evidence_times_out(tmp_path: Path) -> None:
 
 
 def test_read_evidence_returns_none_while_file_is_missing(tmp_path: Path) -> None:
-    documents = Path(googleapiclient.discovery_cache.__file__).parent / "documents"
-    storage = create_service(
-        "storage",
-        "v1",
-        http=HttpMockSequence(
-            [
-                ({"status": "200"}, (documents / "storage.v1.json").read_text()),
-                ({"status": "404"}, json.dumps({"error": {"code": 404}})),
-            ]
-        ),
-    )
+    missing = ({"status": "404"}, json.dumps({"error": {"code": 404}}))
+    storage = _service("storage", "v1", missing)
 
     assert (
         module.read_evidence(
