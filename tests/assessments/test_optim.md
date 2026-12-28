@@ -14,9 +14,9 @@ Occurrence probability: 4
 
 #### optimizer_cfg
 
-### test_scheduler_variants_change_the_learning_rate
+### test_build_scheduler_returns_the_configured_type
 
-Purpose: Verify every selectable scheduler configuration produces its expected learning rate.
+Purpose: Verify every selectable scheduler configuration builds its configured type on the given optimizer.
 
 Load-bearing: True
 
@@ -36,9 +36,9 @@ Occurrence probability: 2
 
 #### image_model
 
-### test_loss_variants_compute_their_mean_loss
+### test_loss_variants_accept_segmentation_batches_and_return_a_scalar
 
-Purpose: Verify every selectable loss configuration computes a hand-derived loss value.
+Purpose: Verify every selectable loss accepts batched 2D outputs and targets and returns a float32 scalar.
 
 Load-bearing: True
 
