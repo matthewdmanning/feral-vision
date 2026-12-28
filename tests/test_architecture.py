@@ -2,20 +2,32 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import pytest
+import torch
 import torchvision
 from omegaconf import OmegaConf
 from torch import nn
 
-from sightkit_learn.config.schema import ModelConfig
-from sightkit_learn.models.architecture import meta_build, module_details
+from sightkit_learn.config.schema import ArchitectureDetails, ModelConfig
+from sightkit_learn.models.architecture import (
+    check_image_size,
+    input_size_details,
+    meta_build,
+    module_details,
+)
 from sightkit_learn.models.default import Net
 from sightkit_learn.models.offline_registry import write_model_config
-from sightkit_learn.models.sources.HFAdapter import _config_details
+from sightkit_learn.models.sources.HFAdapter import HFAdapter, _config_details
 from sightkit_learn.models.sources.TorchHubAdapter import _vision_details
-from sightkit_learn.models.sources.UltralyticsAdapter import UltralyticsAdapter
+from sightkit_learn.models.sources.UltralyticsAdapter import (
+    UltralyticsAdapter,
+    _size_details,
+)
 
 
 def test_meta_build_reads_layers_without_weight_data():
@@ -36,7 +48,77 @@ def test_lazy_layers_leave_unknown_sizes_out():
 
 
 @pytest.mark.parametrize(
-    "entrypoint,expected",
+    ("outcomes", "expected"),
+    [
+        ([None, None], {"fixed_input_size": False}),
+        ([None, AssertionError("Wrong image height!")], {"fixed_input_size": True}),
+        ([RuntimeError("no meta kernel")], {}),
+    ],
+    ids=["both sizes", "first size only", "neither"],
+)
+def test_size_probe_runs_one_meta_image_at_both_sizes(outcomes, expected):
+    """Use this function to verify the probe's inputs and what each outcome means."""
+    model = mock.create_autospec(
+        torchvision.models.VisionTransformer, instance=True, side_effect=outcomes
+    )
+    assert (
+        input_size_details(model, {"in_channels": 3, "input_size": [32, 48]})
+        == expected
+    )
+    images = [call.args[0] for call in model.call_args_list]
+    shapes = [(1, 3, 32, 48), (1, 3, 64, 96)][: len(outcomes)]
+    assert [tuple(image.shape) for image in images] == shapes
+    assert all(image.is_meta and image.dtype == torch.float32 for image in images)
+
+
+@pytest.mark.parametrize("missing", ["in_channels", "input_size"])
+def test_size_probe_needs_channels_and_size(missing):
+    """Use this function to verify an unknown input leaves the answer unknown without a run."""
+    model = mock.create_autospec(torchvision.models.VisionTransformer, instance=True)
+    facts = {"in_channels": 3, "input_size": [32, 32]}
+    del facts[missing]
+    assert input_size_details(model, facts) == {}
+    model.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("facts", "rule"),
+    [
+        ({"input_size": [32, 32], "fixed_input_size": True}, "fixed_input_size"),
+        ({"min_input_size": [32, 65]}, "min_input_size"),
+        ({"size_divisor": 32}, "size_divisor"),
+    ],
+)
+@pytest.mark.parametrize("build", [dict, lambda facts: ArchitectureDetails(**facts)])
+def test_image_size_check_names_the_broken_rule(facts, rule, build):
+    """Use this function to verify each size rule, for inspector output and schema objects."""
+    with pytest.raises(ValueError, match=rf"image size 48 .*{rule}"):
+        check_image_size(build(facts), 48)
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        None,
+        ArchitectureDetails(),
+        ArchitectureDetails(input_size=[32, 32], fixed_input_size=False),
+        ArchitectureDetails(input_size=[32, 32]),
+        ArchitectureDetails(fixed_input_size=True),
+        ArchitectureDetails(
+            input_size=[64, 64],
+            min_input_size=[64, 64],
+            size_divisor=32,
+            fixed_input_size=True,
+        ),
+    ],
+)
+def test_image_size_check_ignores_unknown_facts(details):
+    """Use this function to verify unknown facts never reject a size, nor does a valid one."""
+    check_image_size(details, 64)
+
+
+@pytest.mark.parametrize(
+    ("entrypoint", "expected"),
     [
         (
             "resnet18",
@@ -44,6 +126,7 @@ def test_lazy_layers_leave_unknown_sizes_out():
                 "in_channels": 3,
                 "output_size": {"classes": 1000},
                 "input_size": [224, 224],
+                "fixed_input_size": False,
             },
         ),
         (
@@ -56,6 +139,7 @@ def test_lazy_layers_leave_unknown_sizes_out():
                 "in_channels": 3,
                 "output_size": {"classes": 21},
                 "input_size": [520, 520],
+                "fixed_input_size": False,
             },
         ),
     ],
@@ -84,10 +168,55 @@ def test_hugging_face_details_use_config_and_installed_class():
     assert details["in_channels"] == 3
     assert details["output_size"] == {"classes": 2}
     assert details["input_size"] == [224, 224]
+    assert details["fixed_input_size"] is False
     assert details["num_params"] > 0
     assert details["read_from"] == ["Hub config.json", "meta build"]
     unknown = _config_details({"architectures": ["NotInTransformers"], "num_labels": 4})
     assert unknown == {"output_size": {"classes": 4}, "read_from": ["Hub config.json"]}
+
+
+@pytest.mark.parametrize(
+    ("processor", "expected"),
+    [
+        ({"crop_size": {"height": 24, "width": 32}, "size": 40}, [24, 32]),
+        ({"crop_size": 24, "do_center_crop": False, "size": 40}, [40, 40]),
+        ({"size": {"shortest_edge": 40}}, [40, 40]),
+        ({"size": 40, "do_resize": False}, None),
+        ({"size": {"shortest_edge": 40, "longest_edge": 80}}, None),
+        ({"size": 40, "max_size": 80}, None),
+    ],
+)
+def test_hugging_face_size_falls_back_to_the_preprocessor(
+    processor, expected, tmp_path: Path
+):
+    """Use this function to verify which preprocessor sizes give one fixed model input."""
+    for name, content in [
+        ("config.json", {"num_channels": 3}),
+        ("preprocessor_config.json", processor),
+    ]:
+        (tmp_path / name).write_text(json.dumps(content), encoding="utf-8")
+    info = SimpleNamespace(
+        pipeline_tag=None,
+        sha="0" * 40,
+        siblings=[SimpleNamespace(rfilename=path.name) for path in tmp_path.iterdir()],
+    )
+    source = "sightkit_learn.models.sources.HFAdapter"
+    with (
+        mock.patch(f"{source}.model_info", autospec=True, return_value=info),
+        mock.patch(
+            f"{source}.hf_hub_download",
+            autospec=True,
+            side_effect=lambda repo_id, filename, revision: str(tmp_path / filename),
+        ),
+    ):
+        _, metadata = HFAdapter().inspect(
+            OmegaConf.create({"architecture": {"id": "test/model"}})
+        )
+    details = metadata["details"]
+    assert details.get("input_size") == expected
+    assert ("Hub preprocessor_config.json" in details["read_from"]) is (
+        expected is not None
+    )
 
 
 def test_ultralytics_details_come_from_architecture_yaml():
@@ -99,8 +228,21 @@ def test_ultralytics_details_come_from_architecture_yaml():
     assert metadata["details"] == {
         "in_channels": 3,
         "output_size": {"classes": 80, "keypoints": 17},
-        "read_from": ["architecture YAML"],
+        "input_size": [640, 640],
+        "size_divisor": 32,
+        "read_from": ["architecture YAML", "Ultralytics defaults", "small build"],
     }
+
+
+def test_ultralytics_inspection_never_builds_a_layer_that_downloads_weights():
+    """Use this function to verify a TorchVision layer, which fetches weights, is not built."""
+    architecture = {"backbone": [[-1, 1, "TorchVision", [8, "resnet18"]]], "head": []}
+    with mock.patch(
+        "ultralytics.nn.tasks.DetectionModel", autospec=True
+    ) as constructor:
+        details = _size_details(architecture, "detect")
+    constructor.assert_not_called()
+    assert details == {"input_size": [640, 640]}
 
 
 def test_model_config_yaml_round_trips_and_refuses_silent_overwrite(tmp_path: Path):

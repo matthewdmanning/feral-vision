@@ -115,6 +115,7 @@ class HFAdapter(SourceAdapter):
         return _load_direct(cfg.architecture.id, task=task, **options)
 
     def inspect(self, cfg: DictConfig) -> tuple[ModelProperties, dict]:
+        """Use this function to describe a Hub model from its metadata and small config files."""
         try:
             info = model_info(cfg.architecture.id)
             tag = getattr(info, "pipeline_tag", None)
@@ -127,6 +128,19 @@ class HFAdapter(SourceAdapter):
                     revision=info.sha,
                 )
                 model_cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
+            processor_cfg = {}
+            if (
+                model_cfg.get("image_size") is None
+                and "preprocessor_config.json" in files
+            ):
+                processor_path = hf_hub_download(
+                    repo_id=cfg.architecture.id,
+                    filename="preprocessor_config.json",
+                    revision=info.sha,
+                )
+                processor_cfg = json.loads(
+                    Path(processor_path).read_text(encoding="utf-8")
+                )
             props = ModelProperties(
                 cv_task=_TAG_TO_OUTPUTS.get(tag or "", []),
             )
@@ -153,7 +167,7 @@ class HFAdapter(SourceAdapter):
                     )
                 ],
             }
-            metadata["details"] = _config_details(model_cfg)
+            metadata["details"] = _config_details(model_cfg, processor_cfg)
             return props, metadata
         except Exception as exc:
             raise RuntimeError(
@@ -161,13 +175,43 @@ class HFAdapter(SourceAdapter):
             ) from exc
 
 
-def _config_details(model_cfg: dict) -> dict:
+def _processor_input_size(processor_cfg: dict) -> list[int] | None:
+    """Use this function to read the [height, width] that a Hub preprocessor_config.json gives the model.
+
+    The crop is the last step, so ``crop_size`` wins over ``size``; a step that the
+    file turns off is skipped. A size that only limits the longest edge, such as
+    DETR's 800 to 1333 pixels, varies with each image and stays unknown.
+    """
+    for key, step in (("crop_size", "do_center_crop"), ("size", "do_resize")):
+        value = processor_cfg.get(key)
+        if value is None or processor_cfg.get(step) is False:
+            continue
+        if isinstance(value, int):
+            # Older files write DETR's range as size plus max_size.
+            ranged = key == "size" and processor_cfg.get("max_size") is not None
+            return None if ranged else [value, value]
+        if not isinstance(value, dict):
+            return None
+        if value.get("height") and value.get("width"):
+            return [value["height"], value["width"]]
+        if value.get("shortest_edge") and not value.get("longest_edge"):
+            return [value["shortest_edge"]] * 2
+        return None
+    return None
+
+
+def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
     """Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
 
     The class is the config's first ``architectures`` entry, looked up in the
-    installed Transformers package; repository code is never loaded.
+    installed Transformers package; repository code is never loaded. Without an
+    ``image_size`` in the config, the input size comes from the preprocessor config.
     """
-    from sightkit_learn.models.architecture import meta_build, module_details
+    from sightkit_learn.models.architecture import (
+        input_size_details,
+        meta_build,
+        module_details,
+    )
 
     details: dict = {"read_from": []}
     labels = model_cfg.get("num_labels") or len(model_cfg.get("id2label") or {})
@@ -185,6 +229,11 @@ def _config_details(model_cfg: dict) -> dict:
             )
     if len(details) > 1:
         details["read_from"].append("Hub config.json")
+    if "input_size" not in details:
+        size = _processor_input_size(processor_cfg or {})
+        if size is not None:
+            details["input_size"] = size
+            details["read_from"].append("Hub preprocessor_config.json")
     architecture = (model_cfg.get("architectures") or [None])[0]
     model_type = model_cfg.get("model_type")
     try:
@@ -200,12 +249,20 @@ def _config_details(model_cfg: dict) -> dict:
                     if key not in {"model_type", "transformers_version"}
                 },
             )
-            built = module_details(meta_build(lambda: model_class(config)))
+            model = meta_build(lambda: model_class(config))
+            built = module_details(model)
             details["num_params"] = built["num_params"]
             details.setdefault("in_channels", built.get("in_channels"))
             details["read_from"].append("meta build")
-    except Exception as exc:  # unknown or remote-code architectures stay config-only
-        log.info("meta build of %s skipped: %s", architecture, exc)
+            # Models that also need text or prompts cannot run on an image alone.
+            if model.main_input_name == "pixel_values":
+                details.update(input_size_details(model, details))
+    # Hub configs can break an installed class in any way: a missing package
+    # (ImportError), a rejected field, or a bad value (KeyError, ZeroDivisionError).
+    # The size check fails for models that need more than an image, such as
+    # GroundingDINO (TypeError). The facts read before the failure stay valid.
+    except Exception as exc:  # noqa: BLE001 - see above; stay config-only
+        log.info("meta build or size check of %s skipped: %s", architecture, exc)
     details = {key: value for key, value in details.items() if value is not None}
     return details if details["read_from"] else {}
 

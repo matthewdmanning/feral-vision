@@ -8,16 +8,18 @@ never from code downloaded at inspection time.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
+import torch
+from omegaconf import OmegaConf
 from torch import nn
+
+from sightkit_learn.config.schema import ArchitectureDetails
 
 
 def meta_build(builder: Callable[[], nn.Module]) -> nn.Module:
     """Use this function to construct a model on the meta device, with layers but no weight data."""
-    import torch
-
     with torch.device("meta"):
         return builder()
 
@@ -86,6 +88,99 @@ def module_details(model: nn.Module) -> dict[str, Any]:
     if sizes:
         details["output_size"] = sizes
     return details
+
+
+def _accepts_size(model: nn.Module, channels: int, height: int, width: int) -> bool:
+    """Use this function to run a meta-device model on one image and report whether it accepts the size.
+
+    Only the errors that installed models raise for a wrong size are caught:
+    ``AssertionError`` (TorchVision ViT), ``ValueError`` (Transformers ViT) and
+    ``RuntimeError`` (a reshape or layer that does not fit, as in MaxViT). There is
+    no way to ask a model first. ``RuntimeError`` also covers operations that the
+    meta device cannot run, as in Faster R-CNN.
+    """
+    image = torch.zeros(1, channels, height, width, device="meta")
+    try:
+        with torch.no_grad():
+            model(image)
+    except (AssertionError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def input_size_details(model: nn.Module, details: Mapping[str, Any]) -> dict[str, Any]:
+    """Use this function to find out whether a meta-device model accepts only its own input size.
+
+    Runs the model at ``input_size`` and at double that size. The model is left in
+    evaluation mode, because batch normalization rejects a single training image.
+
+    Parameters
+    ----------
+    model : nn.Module
+        Model from :func:`meta_build` that takes one image batch.
+    details : Mapping[str, Any]
+        Facts gathered so far; ``in_channels`` and ``input_size`` are read.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``fixed_input_size``: False when both sizes run, True when only
+        ``input_size`` does. Empty, meaning unknown, when ``input_size`` itself
+        does not run or when either fact is missing.
+    """
+    channels, size = details.get("in_channels"), details.get("input_size")
+    if channels is None or size is None:
+        return {}
+    height, width = size
+    model.eval()
+    if not _accepts_size(model, channels, height, width):
+        return {}
+    return {
+        "fixed_input_size": not _accepts_size(model, channels, 2 * height, 2 * width)
+    }
+
+
+def check_image_size(details: Any, image_size: int) -> None:
+    """Use this function to check a square image size against a model's recorded size facts.
+
+    Parameters
+    ----------
+    details : Any
+        ``model.details``: an :class:`~sightkit_learn.config.schema.ArchitectureDetails`,
+        a config node or mapping of that shape, or ``None``. Unknown facts are ignored.
+    image_size : int
+        Height and width of every image.
+
+    Raises
+    ------
+    ValueError
+        If the model accepts only another size, needs larger images, or needs sides
+        that are a multiple of ``size_divisor``.
+    """
+    if details is None:
+        return
+    # Merging onto the schema reads mappings too, and rejects misspelled facts.
+    facts: Any = OmegaConf.merge(OmegaConf.structured(ArchitectureDetails), details)
+    size, smallest = facts.input_size, facts.min_input_size
+    if (
+        facts.fixed_input_size
+        and size is not None
+        and any(side != image_size for side in size)
+    ):
+        raise ValueError(
+            f"image size {image_size} breaks model.details.fixed_input_size: the model"
+            f" accepts only input_size {list(size)} (height, width)"
+        )
+    if smallest is not None and image_size < max(smallest):
+        raise ValueError(
+            f"image size {image_size} is below model.details.min_input_size"
+            f" {list(smallest)} (height, width)"
+        )
+    if facts.size_divisor is not None and image_size % facts.size_divisor:
+        raise ValueError(
+            f"image size {image_size} is not a multiple of model.details.size_divisor"
+            f" {facts.size_divisor}"
+        )
 
 
 def _size(value: Any) -> list[int] | None:

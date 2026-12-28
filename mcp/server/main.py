@@ -133,15 +133,12 @@ def _resolve_adapter(source: str):
 
     for name in dir(mod):
         obj = getattr(mod, name)
-        try:
-            if (
-                isinstance(obj, type)
-                and issubclass(obj, SourceAdapter)
-                and obj is not SourceAdapter
-            ):
-                return obj()
-        except Exception:
-            continue
+        if (
+            isinstance(obj, type)
+            and issubclass(obj, SourceAdapter)
+            and obj is not SourceAdapter
+        ):
+            return obj()
     raise ToolError(f"no SourceAdapter subclass found in {path}")
 
 
@@ -203,7 +200,9 @@ def _local_models() -> dict[str, dict]:
     dict[str, dict]
         Registered name to its dotted ``location``, source ``file``, class
         ``documentation``, constructor ``declaration``, whether it defines
-        ``from_config``, and the Hydra model configs that already point at it.
+        ``from_config``, the Hydra model configs that already point at it, and
+        the ``input_size`` those configs declare (None when they declare none or
+        disagree).
     """
     import yaml
 
@@ -237,7 +236,9 @@ def _local_models() -> dict[str, dict]:
                 "from_config": "from_config" in methods,
                 "cv_task": tasks,
                 "hydra_configs": [],
+                "input_size": None,
             }
+    declared_sizes: dict[str, list] = {}
     locations = {entry["location"]: entry for entry in models.values()}
     for config in sorted((PROJECT_ROOT / "feral-vision/conf/model").glob("*.yaml")):
         try:
@@ -252,26 +253,45 @@ def _local_models() -> dict[str, dict]:
             locations[location]["hydra_configs"].append(
                 config.relative_to(PROJECT_ROOT).as_posix()
             )
+            size = (data.get("details") or {}).get("input_size")
+            if size is not None:
+                declared_sizes.setdefault(location, []).append(size)
+    for location, sizes in declared_sizes.items():
+        if all(size == sizes[0] for size in sizes):
+            locations[location]["input_size"] = sizes[0]
     return models
 
 
-def _local_details(config: dict) -> dict:
+def _local_details(config: dict, input_size: list[int] | None = None) -> dict:
     """Use this function to read architecture facts by building a repository model on the meta device.
 
     This imports the model's module and runs its constructor (no weight data),
     exactly as training's local builder would. Returns ``{"error": ...}`` when
     the build fails, such as a constructor that needs arguments.
+
+    Layers do not tell the image size, so ``input_size`` comes from the model's
+    Hydra config. When it is known, the model also runs on meta-device images to
+    find out whether it accepts other sizes.
     """
     from omegaconf import OmegaConf
-    from sightkit_learn.models.architecture import meta_build, module_details
+    from sightkit_learn.models.architecture import (
+        input_size_details,
+        meta_build,
+        module_details,
+    )
     from sightkit_learn.models.register_model import _build_local
 
     try:
         model = meta_build(lambda: _build_local(OmegaConf.create(config)))
         details = module_details(model)
-    except Exception as exc:  # report any constructor failure to the caller
+    except Exception as exc:  # noqa: BLE001 - report any constructor failure to the caller
         return {"error": f"{type(exc).__name__}: {exc}"}
-    return {**details, "read_from": ["meta build"]}
+    details["read_from"] = ["meta build"]
+    if input_size is not None:
+        details["input_size"] = input_size
+        details["read_from"].append("Hydra model config")
+        details.update(input_size_details(model, details))
+    return details
 
 
 def _close_names(name: str, saved: list[str], limit: int = 5) -> list[str]:
@@ -714,6 +734,7 @@ def get_model(
     if name in local:
         metadata = dict(local[name])
         tasks = metadata.pop("cv_task")
+        input_size = metadata.pop("input_size")
         valid = [member.value for member in CVTask]
         if tasks is None:
             raise ToolError(
@@ -742,7 +763,7 @@ def get_model(
             if tasks
             else ["cv_task: add task=... to the model's @register decorator"]
         )
-        details = _local_details(config)
+        details = _local_details(config, input_size)
         if "error" in details:
             missing.append(f"details: meta build failed: {details.pop('error')}")
         else:

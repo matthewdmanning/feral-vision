@@ -110,20 +110,35 @@ or this repository's own code on PyTorch's meta device: every layer, no weight
 data, typically under 0.1 s and a few MB. The facts go in ``config.details``
 (``in_channels``; ``output_size``, a map such as ``classes`` and
 ``keypoints``, or ``out_features`` when no known head matched; ``input_size``,
-``min_input_size`` and ``num_params``), with ``read_from`` naming their
-sources. ``output_size`` uses the same names as the training head size in
-``model.architecture.output_size``:
+``min_input_size``, ``size_divisor``, ``fixed_input_size`` and
+``num_params``), with ``read_from`` naming their sources. A fact that is missing
+or null is unknown. ``output_size`` uses the same names as the training head size
+in ``model.architecture.output_size``.
+
+``fixed_input_size`` tells whether another image size works. Inspection runs the
+meta-device model at ``input_size`` and at double that size. It is ``false`` when
+both run and ``true`` when only the first does. It stays unknown when the first
+does not run, for example because the model has operations that need real data.
+Each side of an image must be a multiple of ``size_divisor``.
+
+Each source finds its facts in its own way:
 
 * Hugging Face reads Hub metadata and the small ``config.json`` (channels,
   label count, image size), then meta-builds the class that ``architectures``
-  names in the installed Transformers for the parameter count. Unknown or
-  remote-code classes stay config-only.
+  names in the installed Transformers for the parameter count and the size check.
+  Unknown or remote-code classes stay config-only. When ``config.json`` has no
+  image size, the size comes from ``preprocessor_config.json``: ``crop_size``,
+  then ``size``. It stays unknown when that file only limits the longest edge.
 * Ultralytics lists installed architecture YAMLs and known checkpoint names.
   Inspection reads architecture YAML and constructor documentation; details
   (``nc``, ``kpt_shape``, channels) come from that YAML because Ultralytics
   cannot build on the meta device. ``nc`` is an architecture default, not a
   measurement of a checkpoint; class names remain unknown when no published
-  vocabulary is available.
+  vocabulary is available. ``input_size`` is the size that Ultralytics trains at
+  by default: 224 for classification, and 640 for detection, segmentation and
+  pose. ``size_divisor`` is the largest stride of a small random-weight build of
+  the YAML on the CPU. It is left out for classifiers, whose stride is 1, and for
+  a YAML with a ``TorchVision`` layer, whose build would download weights.
 * Torch Hub reads the published ``hubconf.py`` as text and parses declarations
   without importing or executing it. For ``pytorch/vision``, inspection also
   reads the installed TorchVision's builder documentation and weight enums,
@@ -150,7 +165,9 @@ a provider or MLflow. When no saved entry has the name, it looks for an
 ``@register("name", task=...)`` (from ``sightkit_learn.models.register_model``),
 as ``Net`` is with ``@register("net", task="classification")``. It reads the code without importing it and returns a ``local``
 configuration whose ``location`` is the class's dotted path, with ``details``
-from a meta-device build of the class (which runs its constructor), plus the class
+from a meta-device build of the class (which runs its constructor). The class does
+not tell its image size, so ``fixed_input_size`` is found only when a model config
+that points at the class sets ``details.input_size``. The answer also has the class
 file, docstring, constructor arguments and any ``feral-vision/conf/model``
 config that already points at it. ``origin`` says which branch answered. Its
 ``cv_task`` comes from the decorator's ``task``: one value or a list from the

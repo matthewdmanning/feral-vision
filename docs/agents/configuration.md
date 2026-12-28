@@ -28,7 +28,14 @@ function such as `resnet18`). The config contract test checks each location
 against its type. The `details` block (`ArchitectureDetails`) records
 architecture facts from the model inspector. Every model config must set
 `details.in_channels`, the channel count of its training images; see
-[Image channels](data.md#image-channels). Training reads no other field in it.
+[Image channels](data.md#image-channels). Its other fields are optional, and a
+missing or null field means unknown, never "no limit". The size facts are
+`input_size` and `min_input_size` (`[height, width]`), `size_divisor` (each side
+must be a multiple of it), and `fixed_input_size` (true when the model accepts
+only `input_size`). `check_image_size` in `sightkit_learn.models.architecture`
+compares a square image size with them and names the broken rule. Copy the facts
+into `conf/model/*.yaml` by hand from `inspect_model` output, because
+`save_model` drops comments and interpolations.
 
 `model.architecture.output_size` sets the training head size as a map of named
 sizes, for example `{classes: 2}` or `{classes: 1, keypoints: 12}`. Empty keeps

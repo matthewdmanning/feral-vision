@@ -67,6 +67,7 @@ def _vision_task(vision, entrypoint: str) -> CVTask | None:
 def _vision_details(vision, entrypoint: str, builder) -> dict:
     """Use this function to read architecture facts from a meta-device build of an installed TorchVision model and its weights metadata."""
     from sightkit_learn.models.architecture import (
+        input_size_details,
         meta_build,
         module_details,
         torchvision_weight_details,
@@ -75,7 +76,8 @@ def _vision_details(vision, entrypoint: str, builder) -> dict:
     options = {"weights": None}
     if "weights_backbone" in inspect.signature(builder).parameters:
         options["weights_backbone"] = None
-    details = module_details(meta_build(lambda: builder(**options)))
+    model = meta_build(lambda: builder(**options))
+    details = module_details(model)
     details["read_from"] = ["meta build"]
     try:
         weights = vision.models.get_model_weights(entrypoint)
@@ -88,6 +90,7 @@ def _vision_details(vision, entrypoint: str, builder) -> dict:
         # Weights name the head, so a generic last-layer size adds nothing.
         built_sizes.pop("out_features", None)
     details.update(weight_details)
+    details.update(input_size_details(model, details))
     sizes = {**built_sizes, **weight_sizes}
     if sizes:
         details["output_size"] = sizes
@@ -184,6 +187,7 @@ class TorchHubAdapter(SourceAdapter):
         return torch.hub.load(cfg.architecture.id, model_name, **options)
 
     def inspect(self, cfg: DictConfig) -> tuple[ModelProperties, dict]:
+        """Use this function to describe a Hub entrypoint without running repository code."""
         entrypoint = cfg.architecture.get("location")
         weights = cfg.get("weights")
         if not entrypoint:
