@@ -19,8 +19,8 @@ Tests that need an MLflow store use the `mlflow_database_uri` fixture. It copies
 one prepared database instead of running the schema migrations in every test.
 
 Mark a test `as_needed` when it takes several seconds. No GitHub Actions
-workflow runs these tests. Before publishing a change to the code they cover,
-run them locally:
+workflow runs these tests. Only the user runs them; agents must not. The user's
+command is:
 
 ```bash
 uv run --frozen pytest -q -m as_needed
