@@ -130,6 +130,7 @@ def log_model(
     signature: Any = None,
     serialization_format: str = "pickle",
     name: str = "pytorch_model",
+    pip_requirements: list[str] | None = None,
 ) -> Any:
     """Publish selected weights while restoring the caller's model state.
 
@@ -149,6 +150,9 @@ def log_model(
         MLflow PyTorch serialization format, selected by Hydra.
     name : str
         Name of the logged model within the run.
+    pip_requirements : list[str] or None
+        Requirements recorded with the model. None lets MLflow infer them by
+        loading the model in a subprocess, which takes several seconds.
 
     Returns
     -------
@@ -175,6 +179,7 @@ def log_model(
             signature=signature,
             input_example=input_example,
             registered_model_name=registered_model_name,
+            pip_requirements=pip_requirements,
         )
         if registered_model_name:
             mlflow.set_tag("registered_model_name", registered_model_name)

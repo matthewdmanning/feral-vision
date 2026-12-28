@@ -302,7 +302,7 @@ class NLLLossConfig(LossFnConfig):
 # --- Training ---------------------------------------------------------------
 @dataclass
 class TrainConfig:
-    """Training loop, task, and loader settings."""
+    """Training loop, task, checkpoint, and collaborator settings."""
 
     epochs: int = 50
     batch_size: int = 32
@@ -347,7 +347,7 @@ class InferenceConfig:
 # --- Experiment tracking ----------------------------------------------------
 @dataclass
 class TrackingConfig:
-    """MLflow tracking and model publication settings."""
+    """MLflow run and model publication settings."""
 
     tracking_uri: str = MISSING
     experiment_name: str = MISSING
@@ -355,12 +355,13 @@ class TrackingConfig:
     serialization_format: str = "pickle"
     input_example: Any = None
     signature: Any = None
+    pip_requirements: list[str] | None = None  # None lets MLflow infer them
 
 
 # --- Augmentation -----------------------------------------------------------
 @dataclass
 class AugmentationConfig:
-    """Named, seeded augmentation pipeline."""
+    """A named, seeded sequence of Albumentations operations."""
 
     name: str = MISSING
     seed: int = 0
@@ -401,7 +402,7 @@ class AcquisitionConfig:
 # --- Top-level (type-hint convenience; group schemas are what get registered) ---
 @dataclass
 class Config:
-    """Complete composed run configuration."""
+    """Every group that a complete Run Recipe composes."""
 
     data: DataConfig = MISSING
     model: ModelConfig = MISSING

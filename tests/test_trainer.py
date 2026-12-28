@@ -55,13 +55,12 @@ def test_active_run_keeps_its_tracking_store_and_experiment(tmp_path, tracking_u
 
 
 @pytest.fixture
-def tracking_uri(tmp_path: Path):
+def tracking_uri(mlflow_database_uri: str):
     """Restore the caller's MLflow tracking URI after each local integration test."""
     previous = mlflow.get_tracking_uri()
-    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
-    mlflow.set_tracking_uri(uri)
+    mlflow.set_tracking_uri(mlflow_database_uri)
     try:
-        yield uri
+        yield mlflow_database_uri
     finally:
         mlflow.set_tracking_uri(previous)
 
@@ -137,7 +136,8 @@ def test_fit_writes_best_checkpoint(tmp_path):
     trainer.fit(_tiny_dataloader())
     assert best_path.exists()
     state = torch.load(best_path)
-    assert "weight" in state and "bias" in state
+    assert "weight" in state
+    assert "bias" in state
 
 
 def test_fit_creates_nested_parent_dir_for_checkpoint(tmp_path):
@@ -190,6 +190,7 @@ def test_fit_tracks_dataset_artifact_lineage_and_best_checkpoint(
                 "experiment_name": "trainer-tests",
                 "model_name": "hydra-selected-model",
                 "serialization_format": serialization_format,
+                "pip_requirements": ["torch"],
                 "input_example": {
                     "_target_": "numpy.ones",
                     "_convert_": "all",
@@ -217,6 +218,8 @@ def test_fit_tracks_dataset_artifact_lineage_and_best_checkpoint(
     model_metadata = yaml.safe_load(mlmodel_files[0].read_text())
     assert model_metadata["signature"] is not None
     assert model_metadata["saved_input_example_info"] is not None
+    requirements = mlmodel_files[0].with_name("requirements.txt").read_text()
+    assert "torch" in requirements.splitlines()
     run = client.search_runs([experiment_id])[0]
     assert run.data.params["dataset_artifact_sha256"] == expected_manifest_sha256
     logged_manifests = list(artifact_root.rglob("dataset-artifact.json"))
@@ -281,7 +284,7 @@ def test_fit_logs_best_model_weights_not_final_epoch_weights(tmp_path, tracking_
     )
 
 
-@pytest.mark.parametrize("epochs,gamma", [(1, 0.5), (2, 0.5), (3, 0.1)])
+@pytest.mark.parametrize(("epochs", "gamma"), [(1, 0.5), (2, 0.5), (3, 0.1)])
 def test_scheduler_steps_once_per_epoch(tmp_path, epochs, gamma):
     model = nn.Conv2d(3, 2, kernel_size=1)
     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
@@ -431,7 +434,7 @@ def _bbox_dataloader(
 
 
 @pytest.mark.parametrize(
-    "in_channels,num_boxes,box_format,image_size",
+    ("in_channels", "num_boxes", "box_format", "image_size"),
     [(3, 1, "cxcywh", 8), (3, 3, "xyxy", 16), (1, 2, "cxcywh", 20)],
 )
 def test_bbox_net_output_shape_matches_num_boxes(
@@ -453,7 +456,7 @@ def test_bbox_net_factory_rejects_invalid_box_format(bbox_net_factory, invalid_f
 
 
 @pytest.mark.parametrize(
-    "box_format,batch_size,optim_target,loss_fn_target,rows",
+    ("box_format", "batch_size", "optim_target", "loss_fn_target", "rows"),
     [
         (
             "cxcywh",

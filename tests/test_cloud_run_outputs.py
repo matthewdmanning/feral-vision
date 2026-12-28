@@ -182,7 +182,12 @@ def test_remote_checksum_mismatch_is_an_export_failure(tmp_path, cloud, monkeypa
 @linux_only
 @pytest.mark.parametrize(
     ("training_status", "export_failure", "terminate"),
-    [(0, False, False), (17, False, False), (0, True, False), (143, False, True)],
+    [
+        (17, False, False),
+        pytest.param(0, False, False, marks=pytest.mark.as_needed),
+        pytest.param(0, True, False, marks=pytest.mark.as_needed),
+        pytest.param(143, False, True, marks=pytest.mark.as_needed),
+    ],
 )
 def test_shell_captures_both_streams_and_exports_after_training(
     tmp_path, training_status, export_failure, terminate

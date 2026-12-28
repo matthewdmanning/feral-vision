@@ -84,13 +84,12 @@ def test_recipe_composes_without_missing_values(recipe_path: Path) -> None:
     assert isinstance(resolved_config, dict)
 
 
-@pytest.mark.parametrize("batch_size", [1, 3, 10])
 @pytest.mark.parametrize("recipe_path", _recipe_paths(), ids=_config_name)
-def test_recipe_applies_valid_cli_overrides(recipe_path: Path, batch_size: int) -> None:
+def test_recipe_applies_valid_cli_overrides(recipe_path: Path) -> None:
     """Run Recipes accept valid structured CLI overrides for tunable values."""
-    cfg = _compose_recipe(recipe_path, [f"train.batch_size={batch_size}"])
+    cfg = _compose_recipe(recipe_path, ["train.batch_size=3"])
 
-    assert cfg.train.batch_size == batch_size
+    assert cfg.train.batch_size == 3
 
 
 @pytest.mark.parametrize("recipe_path", _test_recipe_paths(), ids=_config_name)

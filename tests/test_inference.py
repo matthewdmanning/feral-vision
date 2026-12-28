@@ -71,7 +71,7 @@ def test_predictions_preserve_exact_native_output_objects(configured_model, outp
 
 
 @pytest.mark.parametrize(
-    "mode,inputs,expected_args,expected_kwargs",
+    ("mode", "inputs", "expected_args", "expected_kwargs"),
     [
         (
             "auto",
@@ -171,8 +171,10 @@ def test_inference_disables_autograd_and_loads_only_once(monkeypatch):
     stream = predictor.predict_batches([inputs, inputs])
     first, second = list(stream)
 
-    assert first.is_inference() and second.is_inference()
-    assert not first.requires_grad and not second.requires_grad
+    assert first.is_inference()
+    assert second.is_inference()
+    assert not first.requires_grad
+    assert not second.requires_grad
     assert torch.is_grad_enabled() == original_grad_mode
     load.assert_called_once()
     torch.testing.assert_close(first, second)
@@ -180,7 +182,7 @@ def test_inference_disables_autograd_and_loads_only_once(monkeypatch):
 
 @pytest.mark.parametrize("serialization_format", ["pickle", "pt2"])
 def test_published_registered_model_alias_roundtrip_preserves_structured_predictions(
-    tmp_path, serialization_format
+    tmp_path, mlflow_database_uri, serialization_format
 ):
     """A model published through training is loaded natively by registry alias for inference."""
     backbone = IntermediateLayerGetter(
@@ -194,7 +196,7 @@ def test_published_registered_model_alias_roundtrip_preserves_structured_predict
     with torch.inference_mode():
         expected = model(images)
     previous_uri = mlflow.get_tracking_uri()
-    tracking_uri = f"sqlite:///{tmp_path / 'tracking.db'}"
+    tracking_uri = mlflow_database_uri
     mlflow.set_tracking_uri(tracking_uri)
     try:
         client = mlflow.tracking.MlflowClient(tracking_uri)
@@ -213,6 +215,7 @@ def test_published_registered_model_alias_roundtrip_preserves_structured_predict
                 input_example=example,
                 registered_model_name="vision",
                 serialization_format=serialization_format,
+                pip_requirements=["torch", "torchvision"],
                 signature=infer_signature(example) if example is not None else None,
             )
         client.set_registered_model_alias(

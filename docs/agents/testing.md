@@ -9,12 +9,20 @@ Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
 registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
 alone they fail with `No such file or directory: 'dvc'`.
 
-Tests marked `as_needed` are for the user only. Agents must not run them, and
-no change needs them to pass before publishing. Plain `pytest` and every GitHub
-Actions workflow skip them. A `-m` option replaces that default, so add
-`and not as_needed` to any other marker expression.
+Run the full suite in parallel, as the quality workflow does:
 
-The user runs them with:
+```bash
+OMP_NUM_THREADS=1 uv run --frozen pytest -q -m "not as_needed" -n auto --dist worksteal
+```
+
+Tests that need an MLflow store use the `mlflow_database_uri` fixture. It copies
+one prepared database instead of running the schema migrations in every test.
+
+Mark a test `as_needed` when it takes several seconds. No GitHub Actions
+workflow runs these tests. Only the user runs them; agents must not, and no
+change needs them to pass before publishing. Plain `pytest` skips them, but a
+`-m` option replaces that default, so add `and not as_needed` to any other
+marker expression. The user's command is:
 
 ```bash
 uv run --frozen pytest -q -m as_needed

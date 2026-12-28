@@ -316,6 +316,10 @@ can cause MLflow to execute its own signature inference or serving validation.
 Examples and signatures must match that native MLflow contract; they do not
 impose tensor-only outputs on native model publication.
 
+By default, MLflow loads the model in a subprocess to infer its Python
+requirements. To skip that step, set ``tracking.pip_requirements`` to the
+complete list, for example ``'tracking.pip_requirements=[torch==2.12.1]'``.
+
 Dataset boundary in the detection deployment
 --------------------------------------------
 

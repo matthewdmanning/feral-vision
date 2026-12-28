@@ -215,6 +215,7 @@ class Trainer:
                 architecture = getattr(model_cfg, "architecture", None)
                 tracking = getattr(self.cfg, "tracking", None)
                 example = getattr(tracking, "input_example", None)
+                requirements = getattr(tracking, "pip_requirements", None)
                 log_model(
                     self.model,
                     self.best_model_path,
@@ -227,6 +228,9 @@ class Trainer:
                         tracking, "serialization_format", "pickle"
                     ),
                     name=getattr(tracking, "model_name", "pytorch_model"),
+                    pip_requirements=list(requirements)
+                    if requirements is not None
+                    else None,
                 )
             return history
 
