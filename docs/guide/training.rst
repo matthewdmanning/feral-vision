@@ -329,8 +329,8 @@ By default, MLflow loads the model in a subprocess to infer its Python
 requirements. To skip that step, set ``tracking.pip_requirements`` to the
 complete list, for example ``'tracking.pip_requirements=[torch==2.12.1]'``.
 
-Dataset boundary in the detection deployment
---------------------------------------------
+Dataset boundary in the training VM deployment
+----------------------------------------------
 
 Dataset versioning and publication happen upstream of GPU training. The
 published Dataset Artifact is the handoff boundary. Training requires its
@@ -343,8 +343,8 @@ the dataset. Deployment preflight parses the published manifest and records its
 SHA-256; VM startup stages and re-hashes the exact manifest before training.
 The container verifies the same SHA-256 again before starting the trainer.
 
-Detection training image
-------------------------
+Training image
+--------------
 
 The only supported GPU training image is ``feral-vision/deploy/Dockerfile.gcp``. Build it
 through ``feral-vision/scripts/cloud/build_training_image.sh``, which uses
@@ -357,8 +357,8 @@ Check Artifact Registry for an existing image before requesting a build.
 Verify the selected digest against the run requirements; image age and commit
 timestamps do not determine whether a build is needed.
 
-Existing detection deployment
------------------------------
+Training VM deployment
+----------------------
 
 Preflight needs no local Docker. It confirms the deployment image digest
 exists in Artifact Registry. It also parses the rendered startup script and

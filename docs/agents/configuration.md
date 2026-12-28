@@ -78,5 +78,5 @@ the training image is owned by `feral-vision/deploy/Dockerfile.gcp` plus
 
 Assume the selected data, model, DVC and config files already exist in Cloud
 Storage. The generic training script does not version or publish inputs. The
-existing detection deployment separately consumes its upstream
-`dataset-artifact.json` provenance record.
+training VM deployment consumes the upstream `dataset-artifact.json`
+provenance record.

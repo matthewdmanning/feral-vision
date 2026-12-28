@@ -67,11 +67,12 @@ Repository-wide `dvc status --json` now succeeds. See
   and its provenance. A pipeline lockfile is not required. Do not restore the
   removed broad output ownership or mutable whole-data synchronization.
 - **Complete Dataset Variant publication.**
-  `scripts/cloud/materialize_detection_variant.sh` imports the absent
-  `publish_dataset_variant_artifact`. Acceptance: an annotation-aware Variant
-  links its raw Artifact and records operations, resolved configuration, seed,
-  and image order. Register each produced Dataset independently and reuse
-  already verified inputs rather than rerunning completed production steps.
+  `scripts/cloud/materialize_detection_variant.sh` publishes through
+  `publish_dataset_artifact`. Its manifest links the raw Artifact and records
+  the augmentation name, seed, and operations. Remaining acceptance: record the
+  resolved configuration and image order. Register each produced Dataset
+  independently and reuse already verified inputs rather than rerunning
+  completed production steps.
 - **Reconcile training annotations before the first GPU run.** Variant
   materialization emits per-image YOLO `.txt` labels. Preflight and VM startup
   accept any annotation format. The default
