@@ -291,9 +291,6 @@ needs integration with the exact registered DVC Dataset version.
 Remaining training seam
 -----------------------
 
-``feral-vision/scripts/cloud/materialize_detection_variant.sh`` ends by importing the absent
-``publish_dataset_variant_artifact``, so it cannot publish a Variant yet.
-
 GPU deployment accepts any annotation format, including class directories with
 no annotation files. Preflight checks that the stored payload is exactly the
 files and generations listed in the pinned manifest, and VM staging checks each

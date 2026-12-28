@@ -35,7 +35,7 @@ gs://{dataset bucket}/
 | Folder | Holds | Written by | Named after |
 | --- | --- | --- | --- |
 | `acquisition/{name}/` | Copies of raw source files, as listed in the config's `sources` | an operator, with `upload_file` from `sightkit_learn.google_cloud` | `conf/acquisition/{name}.yaml` |
-| `data/{name}/{version}/` | One immutable Dataset Artifact version | `scripts/cloud/publish_dataset_artifact.sh` (`materialize_detection_variant.sh` is broken; see [Data](data.md#remaining-publication-gaps)) | `conf/data/{name}.yaml` |
+| `data/{name}/{version}/` | One immutable Dataset Artifact version | `scripts/cloud/publish_dataset_artifact.sh`, `scripts/cloud/materialize_detection_variant.sh` | `conf/data/{name}.yaml` |
 | `model/{name}/{file}` | Starting weights for training | `scripts/cloud/stage_model.py` | `conf/model/{name}.yaml` |
 | `dvc/` | The DVC remote; DVC owns the layout inside it | `scripts/data/register.sh` (`dvc push`) | none |
 
