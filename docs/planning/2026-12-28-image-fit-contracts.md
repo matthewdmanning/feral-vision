@@ -1,0 +1,116 @@
+# Image fit: overview and contracts
+
+## Overview
+
+**Goal.** Detect what a model needs and what a Dataset holds. Then resize, or crop to boxes, during training. The `training-run` agent picks which one.
+
+| Slice | Delivers | Needs |
+| --- | --- | --- |
+| [A](2026-12-28-image-fit-slice-a.md) | Model size and channel needs | nothing |
+| [B](2026-12-28-image-fit-slice-b.md) | Dataset size, channel, and box facts | nothing |
+| [C](2026-12-28-image-fit-slice-c.md) | Resize and crop in the training loader | nothing |
+| [D](2026-12-28-image-fit-slice-d.md) | Fit check, report command, agent guidance | A, B, C merged |
+
+- A, B, and C can be built in any order or in parallel.
+- No slice changes a file region that another slice owns.
+- Each slice plan stands alone, except for the contracts in this file.
+- Each slice becomes one commit set. See the [orchestrator handoff](2026-12-28-image-fit-orchestrator-handoff.md) for order and gates.
+
+**Not in any slice**
+
+- The `runs/detection` crash (missing `model.args`). It has its own PR in [ACTION_ITEMS.md][action]. That recipe cannot train until then.
+- Letterbox padding, pixel normalization, non-square sizes, and saving resized Datasets.
+
+**Rules for every slice**
+
+- Read [project instructions][rules], [coding standards][coding], and [testing][testing] first.
+- Tests use small 2D images and download nothing.
+- Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
+- Finish with the full pytest suite in parallel parts and `ruff format --check`.
+- Add no new `ruff check` errors. `main` already had 156 at `06b369b`.
+
+## Contracts between slices
+
+A slice may change its internals. Changing a contract needs an update here first.
+
+### Contract 1: model requirements (A provides; C and D use)
+
+```python
+# sightkit_learn/config/schema.py, ArchitectureDetails
+in_channels: Optional[int]           # exists
+input_size: Optional[list[int]]      # exists, [height, width]
+min_input_size: Optional[list[int]]  # exists, [height, width]
+size_divisor: Optional[int] = None           # new: each side must be a multiple
+fixed_input_size: Optional[bool] = None      # new: only input_size is accepted
+
+# sightkit_learn/models/architecture.py
+def check_image_size(details: Any, image_size: int) -> None: ...
+```
+
+- `None` always means unknown, never "no limit". `details` itself can be `None`.
+- `check_image_size` raises `ValueError` naming the broken rule. It ignores unknown fields.
+- C reads only `in_channels`, which exists today. So C does not wait for A.
+
+### Contract 2: Dataset facts (B provides; D uses)
+
+```python
+# sightkit_learn/data/image_facts.py
+@dataclass(frozen=True)
+class ImageRecord:
+    path: Path            # relative to <root>/images
+    height: int
+    width: int
+    channels: int         # as stored in the file
+    boxes: np.ndarray     # (N, 4) float32, pixel XYXY; N is 0 without boxes
+
+def read_image_records(root: str | Path) -> list[ImageRecord]: ...
+def summarize_images(records: Sequence[ImageRecord]) -> dict[str, Any]: ...
+```
+
+- `root` holds `images/` and, optionally, `annotations/`.
+- Records are sorted by `path`. The summary holds only JSON types.
+- B knows nothing about models or Hydra.
+
+### Contract 3: fit settings and geometry (C provides; D uses)
+
+```python
+# sightkit_learn/config/schema.py, DataConfig
+fit: ImageFit = ImageFit.resize      # str enum: "resize" | "crop_to_box"
+crop_margin: float = 0.1             # border on each side, as a fraction of box size
+
+# sightkit_learn/data/transforms.py
+def crop_window(boxes, image_size: tuple[int, int], margin: float) -> tuple[int, int, int, int]
+class FitImage(v2.Transform):
+    def __init__(self, size: int, fit: str = "resize", margin: float = 0.1): ...
+```
+
+- `boxes` is a non-empty `(N, 4)` array or tensor in pixel XYXY, as in contract 2.
+- `image_size` is `(height, width)`. The result is `(top, left, height, width)`.
+- The window holds every box in full and stays inside the image.
+- Task rule: `crop_to_box` gives one sample per box for classification. Other tasks get one window around all boxes.
+
+### Contract 4: the fit check (D provides; training uses)
+
+```python
+# sightkit_learn/data/image_fit.py
+def check_image_fit(cfg: Any) -> None: ...
+```
+
+- It needs only the composed config, not the Dataset. It raises `ValueError`.
+- D adds the single call at the top of `build_dataloader`. C does not call it.
+
+### Shared-file ownership
+
+| File | A | C | D |
+| --- | --- | --- | --- |
+| `config/schema.py` | `ArchitectureDetails` | `DataConfig` | none |
+| `training/trainer.py` | none | built-in loader branch | one call at the top |
+| `docs/agents/configuration.md` | `details` paragraph | new `data.fit` paragraph | link to the report |
+| `docs/guide/training.rst` | none | resize and crop section | report command |
+
+B shares no file with another slice except one line in `docs/api/data.rst`.
+
+[rules]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/docs/agents/project_instructions.md
+[coding]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/docs/agents/coding-standards.md
+[testing]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/docs/agents/testing.md
+[action]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/ACTION_ITEMS.md
