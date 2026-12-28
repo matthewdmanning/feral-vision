@@ -17,7 +17,7 @@ The built-in training loader makes every image `image_size` × `image_size`.
 | `fit` | Result |
 | --- | --- |
 | `resize` (default) | Stretches the whole image. |
-| `pad` | Keeps the image shape and adds a gray border. Does not support masks. |
+| `pad` | Keeps the image shape and adds a gray border. Border pixels of a mask are 255. |
 | `crop_to_box` | Cuts out the boxes with a `crop_margin` border, then resizes the cut. |
 
 A recipe that sets `train.dataloader` supplies its own transforms, so the loader

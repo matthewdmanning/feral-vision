@@ -263,7 +263,7 @@ A batch needs images of one size. When a recipe does not set
      - Use it when
    * - ``resize`` (default)
      - Stretches the whole image to the square.
-     - Images are close to square, or labels are masks.
+     - Images are close to square.
    * - ``pad``
      - Scales the whole image to fit, then centers it on a gray square.
      - Shapes must stay true. ``runs/detection`` uses it.
@@ -271,8 +271,10 @@ A batch needs images of one size. When a recipe does not set
      - Cuts out the boxes, then resizes the cut to the square.
      - Animals are small in the image.
 
-Boxes and masks move with the image. ``pad`` raises an error for masks, because
-a filled mask pixel would count as a class.
+Boxes and masks move with the image, through Albumentations. A box without
+a size or past the image edge raises an error that names its label file. With ``pad``, border pixels of a
+mask are 255. Make the loss ignore them, for example with
+``train.loss_fn.ignore_index=255`` for cross-entropy.
 
 ``crop_to_box`` adds a border of ``data.crop_margin`` times the box size on each
 side (0.1 by default) and grows the window to a square inside the image. If the

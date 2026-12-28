@@ -409,8 +409,8 @@ def build_dataloader(cfg: Any):
 
     The fallback applies ``data.fit`` at ``data.image_size`` and reads every image
     with ``model.details.in_channels`` channels. It opens only the annotation files
-    that the task uses. A configured ``train.dataloader``
-    owns its reader and transforms, so it ignores these settings.
+    that the task uses. A configured ``train.dataloader`` owns its reader and
+    transforms, so it ignores these settings.
 
     Parameters
     ----------
@@ -453,7 +453,6 @@ def build_dataloader(cfg: Any):
         return instantiate_dataloader(specification, collate_fn=collate_fn)
 
     from torchvision.io import ImageReadMode
-    from torchvision.transforms import v2
 
     from sightkit_learn.config.requirements import (
         required_image_channels,
@@ -461,7 +460,7 @@ def build_dataloader(cfg: Any):
     )
     from sightkit_learn.config.schema import ImageFit
     from sightkit_learn.data.dataset import AnnotationDataset, BoxCropDataset
-    from sightkit_learn.data.transforms import AnnotationTransform, FitImage
+    from sightkit_learn.data.transforms import FitImage
     from sightkit_learn.io_utils import DatasetSource
 
     read_modes = {1: ImageReadMode.GRAY, 3: ImageReadMode.RGB}
@@ -470,17 +469,16 @@ def build_dataloader(cfg: Any):
         mode=read_modes[required_image_channels(cfg)],
         annotation_types=used_annotation_types(cfg),
     )
-    fit = FitImage(cfg.data.image_size, cfg.data.fit, cfg.data.crop_margin)
+    image_fit = cfg.data.image_size, cfg.data.fit, cfg.data.crop_margin
     dataset: AnnotationDataset | BoxCropDataset
     if (
-        fit.fit is ImageFit.crop_to_box
+        ImageFit(cfg.data.fit) is ImageFit.crop_to_box
         and TRAINING_TASKS[cfg.train.task] == "classification"
     ):
         # Unlike the detection loss, common classification losses do not scale images.
-        scale = v2.ToDtype(torch.float32, scale=True)
-        dataset = BoxCropDataset(source, v2.Compose([fit, scale]))
+        dataset = BoxCropDataset(source, FitImage(*image_fit, scale=True))
     else:
-        dataset = AnnotationDataset(source, transforms=AnnotationTransform(fit))
+        dataset = AnnotationDataset(source, transforms=FitImage(*image_fit))
     return DataLoader(
         dataset,
         batch_size=cfg.train.batch_size,

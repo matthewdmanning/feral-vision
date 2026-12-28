@@ -226,7 +226,7 @@ Existing ``AnnotationDataset`` and ``StreamingAnnotationDataset`` remain
 supported for stem-matched payloads. They yield CHW image tensors with decoded channel count/bit depth and loaded
 Annotation objects; their optional ``target_transform`` can select a tensor
 representation. Their optional ``transforms`` changes the image and annotations
-together; wrap a TorchVision v2 transform in ``data.transforms.AnnotationTransform``.
+together; ``data.transforms.AnnotationTransform`` runs a list of Albumentations transforms.
 ``BoxCropDataset`` yields one crop and class index per box. Pass an
 ``ImageReadMode`` as ``DatasetSource(mode=...)`` to read every image as gray or RGB.
 To select an image size and fit for training, see :ref:`image-fit`.

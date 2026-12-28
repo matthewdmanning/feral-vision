@@ -62,9 +62,8 @@ Check the packages under test for public testing assets and local integration
 tools before building stand-ins. Use real library objects where practical.
 Prefer the tests that the library itself uses: follow their structure, and
 compare results with an official implementation instead of hand-computed values.
-For example, `tests/test_image_fit.py` follows TorchVision's
-[v2 transform tests](https://github.com/pytorch/vision/blob/v0.27.1/test/test_transforms_v2.py)
-and checks padding against Ultralytics' `LetterBox`. Run image operations for
+For example, `tests/test_image_fit.py` checks padding against Ultralytics'
+`LetterBox` and resizing against OpenCV. Run image operations for
 real on small images; do not mock them.
 
 When a mock is needed, use the library's official one first, such as

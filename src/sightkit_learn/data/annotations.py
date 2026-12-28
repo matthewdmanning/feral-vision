@@ -67,6 +67,10 @@ class MaskAnnotation(Annotation):
         return self
 
 
+# Largest overshoot past the image edge that six-decimal YOLO rows can round to.
+_EDGE_ROUNDING = 1e-5
+
+
 @dataclass
 class BBoxAnnotation(Annotation):
     """Bounding box instance annotation in YOLO format (CVTask.SEG_INSTANCE).
@@ -92,6 +96,11 @@ class BBoxAnnotation(Annotation):
         -------
         BBoxAnnotation
             Self with :attr:`boxes` and :attr:`class_ids` populated.
+
+        Raises
+        ------
+        ValueError
+            If a box has no size or passes the image edge.
         """
         if self.boxes is None:
             rows = Path(self.path).read_text().splitlines()
@@ -106,7 +115,31 @@ class BBoxAnnotation(Annotation):
                 boxes.append([float(x) for x in parts[1:5]])
             self.class_ids = np.array(class_ids, dtype=np.int64)
             self.boxes = np.array(boxes, dtype=np.float32)
+            self.check_boxes()
         return self
+
+    def check_boxes(self) -> None:
+        """Reject boxes that have no size or pass the image edge.
+
+        Raises
+        ------
+        ValueError
+            If a box has no width or height, or passes the image edge by more
+            than the rounding of a six-decimal label.
+        """
+        if self.boxes is None:
+            return
+        centers, sides = self.boxes[:, :2], self.boxes[:, 2:]
+        low, high = centers - sides / 2, centers + sides / 2
+        valid = (
+            (sides > 0) & (low >= -_EDGE_ROUNDING) & (high <= 1 + _EDGE_ROUNDING)
+        ).all(axis=1)
+        if not valid.all():
+            row = int(np.flatnonzero(~valid)[0])
+            raise ValueError(
+                f"{self.path}: box {row + 1} {self.boxes[row].tolist()} has no size"
+                " or passes the image edge"
+            )
 
 
 @dataclass

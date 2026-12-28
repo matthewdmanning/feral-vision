@@ -57,10 +57,10 @@ def preloaded_mask(request: pytest.FixtureRequest) -> np.ndarray:
 @pytest.fixture(
     params=[
         pytest.param([], id="empty"),
-        pytest.param([(2, 0.1, 0.2, 0.3, 0.4)], id="one-box"),
+        pytest.param([(2, 0.2, 0.3, 0.3, 0.4)], id="one-box"),
         pytest.param(
             [
-                (0, 0.1, 0.2, 0.3, 0.4),
+                (0, 0.2, 0.3, 0.3, 0.4),
                 (1, 0.2, 0.3, 0.4, 0.5),
                 (2, 0.3, 0.4, 0.5, 0.6),
             ],

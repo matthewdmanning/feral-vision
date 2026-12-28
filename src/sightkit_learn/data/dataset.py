@@ -8,7 +8,6 @@ import torch
 from torch.utils.data import Dataset, IterableDataset, get_worker_info
 
 from sightkit_learn.data.annotations import BBoxAnnotation
-from sightkit_learn.data.transforms import yolo_to_pixel_boxes
 
 if TYPE_CHECKING:
     from sightkit_learn.io_utils import DatasetSource
@@ -163,25 +162,31 @@ class BoxCropDataset(Dataset[tuple[torch.Tensor, int]]):
     source : DatasetSource
         Scanned and indexed data source that owns all file I/O.
     transform : callable
-        Joint v2 transform called with the image and the one box of the sample,
-        such as :class:`~sightkit_learn.data.transforms.FitImage` with
+        Joint ``(image, annotations) -> (image, annotations)`` callable that
+        gets the one box of the sample, such as
+        :class:`~sightkit_learn.data.transforms.FitImage` with
         ``fit="crop_to_box"``.
     """
 
     def __init__(self, source: DatasetSource, transform: Callable) -> None:
         self.source = source
         self.transform = transform
-        self._samples: list[tuple[int, Any, int]] = []
+        self._samples: list[tuple[int, BBoxAnnotation]] = []
         for index in range(len(source)):
             for annotation in source.load_annotations(index):
                 if isinstance(annotation, BBoxAnnotation):
                     assert annotation.boxes is not None
                     assert annotation.class_ids is not None
                     self._samples.extend(
-                        (index, box, int(class_id))
-                        for box, class_id in zip(
-                            annotation.boxes, annotation.class_ids, strict=True
+                        (
+                            index,
+                            BBoxAnnotation(
+                                annotation.path,
+                                annotation.boxes[[row]],
+                                annotation.class_ids[[row]],
+                            ),
                         )
+                        for row in range(len(annotation.boxes))
                     )
 
     def __len__(self) -> int:
@@ -201,8 +206,8 @@ class BoxCropDataset(Dataset[tuple[torch.Tensor, int]]):
         tuple[torch.Tensor, int]
             ``(crop, class_id)``.
         """
-        image_index, box, class_id = self._samples[index]
+        image_index, box = self._samples[index]
         image, _ = self.source.load(image_index)
-        height, width = image.shape[-2:]
-        crop, _ = self.transform(image, yolo_to_pixel_boxes(box[None], (height, width)))
-        return crop, class_id
+        crop, _ = self.transform(image, [box])
+        assert box.class_ids is not None
+        return crop, int(box.class_ids[0])

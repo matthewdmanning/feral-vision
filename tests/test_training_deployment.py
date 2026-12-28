@@ -7,6 +7,7 @@ import runpy
 import shutil
 import subprocess
 import tempfile
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -329,10 +330,9 @@ def test_preflight_checks_images_with_several_annotations(
     files = ["images/a.jpg", "images/b.jpg", *(f"annotations/{n}" for n in annotations)]
     reporter = namespace["Reporter"]()
 
-    try:
+    blocked = pytest.raises(namespace["PreflightFailure"])
+    with blocked if status == "FAIL" else nullcontext():
         namespace["_annotation_checks"](cfg, files, reporter)
-    except namespace["PreflightFailure"]:
-        assert status == "FAIL"
 
     [result] = reporter.results
     assert result.status == status
