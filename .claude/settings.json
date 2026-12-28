@@ -56,7 +56,6 @@
     "refactor-module": "off",
     "agent-doc-path-audit:agent-doc-path-audit": "off",
     "adapt-workflow": "user-invocable-only",
-    "agent-workflow": "user-invocable-only",
     "amplify": "user-invocable-only",
     "calibrate": "user-invocable-only",
     "chain": "user-invocable-only",

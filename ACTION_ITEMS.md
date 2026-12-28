@@ -4,6 +4,13 @@ Open work, most blocking first. Remove an item when it is done.
 
 ## Blocks the first GPU run
 
+- **Fix `detection` training.** `detection` is the first recipe to run. Start
+  this fix in its own PR after #113 and the other open PRs merge. With valid YOLO labels, `runs/detection` stops
+  at `init_criterion()`: `'DetectionModel' object has no attribute 'args'`.
+  `UltralyticsAdapter.fetch` rebuilds the model for two classes and drops its
+  `args`. Setting `model.args = get_cfg()` made one CPU epoch pass. The
+  `native_detector` test fixture sets `args` itself, so the tests miss this.
+  `runs/atrw_reid` is not affected.
 - **Verify Docker is available.** Start Docker Desktop if needed. Run the Docker tests with
   `scripts/docker_container_tests.sh` from a terminal; it prompts for approval,
   builds the deployment image, and runs pytest in Linux. Record the actual
