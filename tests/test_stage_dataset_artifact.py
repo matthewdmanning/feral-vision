@@ -160,6 +160,10 @@ def test_verify_rejects_an_unlisted_payload_file() -> None:
         ({"dataset": "old"}, "lists no payload files"),
         ({"files": {"images/a.jpg": {"sha256": "0"}}}, "no generation and sha256"),
         (
+            {"files": {"images/a.jpg": {"generation": None, "sha256": "0"}}},
+            "no generation and sha256",
+        ),
+        (
             {"files": {"annotations/a.txt": {"generation": 1, "sha256": "0"}}},
             "lists no images",
         ),

@@ -85,7 +85,9 @@ def manifest_files(manifest: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(files, dict) or not files:
         raise ValueError(f"{MANIFEST} lists no payload files")
     for name, record in files.items():
-        if not isinstance(record, dict) or not {"generation", "sha256"} <= set(record):
+        if not isinstance(record, dict) or not (
+            record.get("generation") and record.get("sha256")
+        ):
             raise ValueError(f"{MANIFEST} has no generation and sha256 for {name}")
     if not any(name.startswith("images/") for name in files):
         raise ValueError(f"{MANIFEST} lists no images")
@@ -266,8 +268,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     from google.auth.exceptions import GoogleAuthError
 
     # Expected failures: a bad URI or object name, a missing object, a payload
-    # that differs from the manifest, a local disk error, and Cloud Storage or credential errors. Anything else is a
-    # bug and keeps its traceback.
+    # that differs from the manifest, a local disk error, and Cloud Storage or
+    # credential errors. Anything else is a bug and keeps its traceback.
     expected = (ValueError, OSError, GoogleAPIError, GoogleAuthError)
     try:
         client = storage_client()
