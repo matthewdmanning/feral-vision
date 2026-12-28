@@ -34,7 +34,7 @@ class ImageFit(str, Enum):
 
 @dataclass
 class DataConfig:
-    """Dataset location, image size and fit, and split settings."""
+    """Dataset location, image size, and validation split."""
 
     source: str = "local"
     root: str = "data"

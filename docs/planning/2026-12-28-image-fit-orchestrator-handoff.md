@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | [A](2026-12-28-image-fit-slice-a.md) | not started | now | none |
 | [B](2026-12-28-image-fit-slice-b.md) | not started | now | none |
-| [C](2026-12-28-image-fit-slice-c.md) | built | done | `3944db8`, plus a pixel-type fix |
+| [C](2026-12-28-image-fit-slice-c.md) | built | done | PR #118 |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
 
 Update this table after each slice.
