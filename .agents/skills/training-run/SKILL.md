@@ -26,6 +26,41 @@ account emails, and digests out of files, commits, and PRs.
 | 6. Preflight | `deployment-manifest.json` | 7 |
 | 7. Launch | `training-evidence.json` | the user |
 
+## Handoff record
+
+After each step, print the record with every field known so far. A later step
+reads its inputs from the record, never from memory. Write `null` for a field
+that is not known yet. This example is the record after step 3:
+
+```yaml
+step: 3
+status: done              # done | blocked
+request: Train tiger identification on ATRW
+model_config: yolo11n_cls # file name in conf/model/, without .yaml
+data_config: atrw_reid    # file name in conf/data/, without .yaml
+task: classification      # a train.task value
+num_classes: 107
+changed_settings: {}      # Hydra key: value
+recipe: atrw_reid         # file name in conf/runs/, without .yaml
+config_commit: 7d48867    # commit on main that holds the recipe
+dataset_artifact_prefix: null      # data/<data config>/<version>
+dataset_manifest_generation: null  # quoted digits
+training_image: null      # verified | null; the digest stays in Parameter Manager
+run_id: null              # 3-40 characters: a-z, 0-9, hyphen
+max_run_duration_seconds: null
+estimated_cost_usd: null
+preflight_report: null    # terraform/preflight/reports/<timestamp>
+approvals: []             # gate and time of each approval
+blocked_by: null          # failed check and what clears it
+```
+
+To resume, start at the first step whose fields are `null`. Steps 1 to 4 are
+safe to repeat. Steps 5 to 7 change cloud state: read that state before you
+repeat one.
+
+When you route work to an agent, send only the record fields that it needs, the
+exact question, and the fields that it must return.
+
 ## Approval gates
 
 Stop and get the user's approval, separately, before each one:
@@ -151,7 +186,7 @@ Route live reads and writes to `google-cloud-engineer`. Read
 [the training VM README](../../../feral-vision/terraform/runs/training_vm/README.md)
 for the commands.
 
-1. **Image**: run the
+1. **Image**: compare `config_commit` with the image. Run the
    [image check](../../../docs/agents/cloudops.md#check-for-an-existing-image-first).
    Reuse a digest only when its commit has the same `src/`, `feral-vision/`,
    and `uv.lock` as `main`. If the tag does not name a commit, ask the operator
@@ -159,6 +194,12 @@ for the commands.
    `feral-vision/scripts/cloud/build_training_image.sh`. **Gate.**
 2. **Run settings**: choose an unused `run_id` and add a Parameter Manager
    version with that name. **Gate.**
+3. **Cost limit**: set `max_run_duration_seconds` in `run.tfvars` to the
+   shortest time that fits the epochs. Look up the current price of the
+   [VM shape](../../../feral-vision/terraform/runs/training_vm/README.md#fixed-deployment-shape)
+   and multiply it by that time. Google Cloud spend must stay under $5 a month.
+   If the estimate or its price is unknown, or it exceeds the limit, tell the
+   user before step 6.
 
 Done when: the version named `run_id` holds a digest-pinned image, the Dataset
 prefix, and the quoted manifest generation.
@@ -183,7 +224,8 @@ saved plan creates exactly one VM and changes nothing else.
 
 ## 7. Launch, verify, and destroy
 
-Tell the user the recipe, Dataset version, epochs, and maximum run time.
+Tell the user the recipe, Dataset version, epochs, maximum run time, and
+estimated cost.
 **Gate.** The operator then runs, from `feral-vision/`:
 
 ```bash
@@ -201,7 +243,7 @@ the manifest's Dataset SHA-256, and the VM is destroyed or the user keeps it.
 | Failure | Action | Limit |
 | --- | --- | --- |
 | Model inspection or download fails | Retry, then report the provider error | 2 retries |
-| Contract tests fail | Fix the config in step 3 | 3 attempts |
+| Contract tests fail | Fix the config that the error names; each attempt changes something | 3 attempts |
 | Cloud read returns 403 | Report the missing access; never guess the value | no retry |
 | Image build fails | Fix the first error in the log; a new build is a new gate | no automatic retry |
 | Preflight fails | `terraform-engineer` finds the cause | no automatic retry |
@@ -210,5 +252,5 @@ the manifest's Dataset SHA-256, and the VM is destroyed or the user keeps it.
 When the launcher times out, the VM can still be running and billed. Terraform
 deletes it after `max_run_duration_seconds`, default 24 hours.
 
-When the chain stops, report the last finished step, its output, and what the
-next step needs.
+When the chain stops, print the record with `status: blocked` and fill in
+`blocked_by`.
