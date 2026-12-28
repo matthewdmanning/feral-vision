@@ -1,3 +1,5 @@
+"""Build, preview, and run Albumentations pipelines from Hydra settings."""
+
 import difflib
 import html
 import json
@@ -11,6 +13,7 @@ import numpy as np
 from omegaconf import DictConfig
 
 from sightkit_learn.config.store import register_configs
+from sightkit_learn.data.annotations import BBoxAnnotation
 from sightkit_learn.utils import get_logger, to_dtype
 
 log = get_logger(__name__)
@@ -564,7 +567,11 @@ def materialize_detection_variant(
     *,
     seed: int,
 ) -> Path:
-    """Use this function to materialize one annotation-aware YOLO variant per source image."""
+    """Use this function to materialize one annotation-aware YOLO variant per source image.
+
+    A label rounded at the image edge is clipped to the image. A box without a size
+    or past the edge raises ``ValueError``.
+    """
     import cv2
 
     source_root = Path(source_root)
@@ -580,7 +587,9 @@ def materialize_detection_variant(
     output_annotations.mkdir(parents=True, exist_ok=True)
     pipeline = A.Compose(
         [_instantiate_transform(operation) for operation in operations],
-        bbox_params=A.BboxParams(format="yolo", label_fields=["class_labels"]),
+        bbox_params=A.BboxParams(
+            format="yolo", label_fields=["class_labels"], clip=True
+        ),
     )
 
     for index, image_path in enumerate(_image_paths(source_images)):
@@ -592,13 +601,11 @@ def materialize_detection_variant(
         image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
         if image is None:
             raise FileNotFoundError(f"could not read image {image_path}")
-        rows = [
-            line.split() for line in annotation_path.read_text().splitlines() if line
-        ]
-        class_labels = [int(row[0]) for row in rows]
-        boxes = [[float(value) for value in row[1:5]] for row in rows]
+        annotation = BBoxAnnotation(annotation_path).load()
         pipeline.set_random_seed(seed + index)
-        augmented = pipeline(image=image, bboxes=boxes, class_labels=class_labels)
+        augmented = pipeline(
+            image=image, bboxes=annotation.boxes, class_labels=annotation.class_ids
+        )
 
         relative_image = image_path.relative_to(source_images)
         destination_image = output_images / relative_image
@@ -624,6 +631,7 @@ def materialize_detection_variant(
 
 @hydra.main(version_base=None, config_path=None, config_name=None)
 def main(cfg: DictConfig) -> None:
+    """Run the augmentation stage from the command line."""
     register_configs()
     run_augment_stage(cfg)
 

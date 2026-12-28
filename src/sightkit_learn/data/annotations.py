@@ -103,7 +103,8 @@ class BBoxAnnotation(Annotation):
             If a box has no size or passes the image edge.
         """
         if self.boxes is None:
-            rows = Path(self.path).read_text().splitlines()
+            lines = Path(self.path).read_text().splitlines()
+            rows = [line for line in lines if line.strip()]
             if not rows:
                 self.boxes = np.zeros((0, 4), dtype=np.float32)
                 self.class_ids = np.zeros(0, dtype=np.int64)
