@@ -12,7 +12,7 @@ from hydra.errors import ConfigCompositionException
 from omegaconf import DictConfig, OmegaConf
 
 from sightkit_learn.config.requirements import required_image_channels
-from sightkit_learn.config.schema import LocationType
+from sightkit_learn.config.schema import ImageFit, LocationType
 from sightkit_learn.config.store import register_configs
 from sightkit_learn.models.architecture import meta_build, module_details
 from sightkit_learn.models.register_model import get_adapter
@@ -23,6 +23,7 @@ from sightkit_learn.models.register_model import get_adapter
 
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 _CONF_ROOT = _REPOSITORY_ROOT / "feral-vision" / "conf"
+_CONF_ROOTS = (_CONF_ROOT, _REPOSITORY_ROOT / "src" / "templates" / "conf")
 _CANONICAL_RECIPE = _CONF_ROOT / "runs" / "detection.yaml"
 _REQUIRED_CONCERNS = frozenset(
     {"data", "model", "train", "inference", "tracking", "augmentation"}
@@ -90,6 +91,28 @@ def test_recipe_rejects_unknown_structured_override() -> None:
         ConfigCompositionException, match="Could not override 'train.nope'"
     ):
         _compose_recipe(_CANONICAL_RECIPE, ["train.nope=1"])
+
+
+def test_recipe_accepts_only_known_image_fits() -> None:
+    """The image fit is a validated choice, read by its name."""
+    cfg = _compose_recipe(_CANONICAL_RECIPE, ["data.fit=crop_to_box"])
+    assert cfg.data.fit is ImageFit.crop_to_box
+
+    with pytest.raises(ConfigCompositionException, match="data.fit"):
+        _compose_recipe(_CANONICAL_RECIPE, ["data.fit=stretch"])
+
+
+@pytest.mark.parametrize("conf_root", _CONF_ROOTS, ids=["production", "templates"])
+def test_only_the_detection_recipe_pads(conf_root: Path) -> None:
+    """Every other shipped recipe stretches its images."""
+    with initialize_config_dir(version_base=None, config_dir=str(conf_root)):
+        fits = {
+            path.stem: compose(config_name=f"runs/{path.stem}").data.fit
+            for path in (conf_root / "runs").glob("*.yaml")
+        }
+
+    assert fits.pop("detection") is ImageFit.pad
+    assert set(fits.values()) <= {ImageFit.resize}
 
 
 def test_common_task_and_publication_options_are_hydra_overrides():
@@ -166,11 +189,7 @@ def test_model_variant_has_a_resolvable_source_location_and_schema(
 
 @pytest.mark.parametrize(
     "model_path",
-    [
-        path
-        for root in (_CONF_ROOT, _REPOSITORY_ROOT / "src" / "templates" / "conf")
-        for path in sorted((root / "model").glob("*.yaml"))
-    ],
+    [path for root in _CONF_ROOTS for path in sorted((root / "model").glob("*.yaml"))],
     ids=lambda path: path.relative_to(_REPOSITORY_ROOT).as_posix(),
 )
 def test_model_variant_declares_the_input_channels_of_its_model(

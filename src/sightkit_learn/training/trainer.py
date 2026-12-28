@@ -409,8 +409,8 @@ def build_dataloader(cfg: Any):
 
     The fallback applies ``data.fit`` at ``data.image_size`` and reads every image
     with ``model.details.in_channels`` channels. It opens only the annotation files
-    that the task uses. A configured ``train.dataloader``
-    owns its reader and transforms, so it ignores these settings.
+    that the task uses. A configured ``train.dataloader`` owns its reader and
+    transforms, so it ignores these settings.
 
     Parameters
     ----------

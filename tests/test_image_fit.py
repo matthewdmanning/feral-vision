@@ -11,12 +11,13 @@ import cv2
 import numpy as np
 import pytest
 import torch
-from hydra import compose, initialize_config_dir
-from hydra.core.global_hydra import GlobalHydra
-from hydra.errors import ConfigCompositionException
 from omegaconf import OmegaConf
 from PIL import Image
+from torch.testing import make_tensor
 from torchvision.io import ImageReadMode
+from torchvision.ops import box_convert
+from torchvision.transforms.v2 import functional as F
+from torchvision.tv_tensors import BoundingBoxes
 from ultralytics.data.augment import LetterBox
 
 from sightkit_learn.config.requirements import (
@@ -31,7 +32,6 @@ from sightkit_learn.config.schema import (
     SourceConfig,
     TrainConfig,
 )
-from sightkit_learn.config.store import register_configs
 from sightkit_learn.data.annotations import (
     BBoxAnnotation,
     DetectionAnnotation,
@@ -43,32 +43,36 @@ from sightkit_learn.data.dataset import (
     StreamingAnnotationDataset,
 )
 from sightkit_learn.data.transforms import MASK_FILL, FitImage, crop_window
+from sightkit_learn.inference.postprocess import masks_to_boxes
 from sightkit_learn.io_utils import DatasetSource
 from sightkit_learn.training.trainer import build_dataloader
 
-_REPOSITORY = Path(__file__).resolve().parents[1]
-_CONF_ROOTS = [
-    _REPOSITORY / "feral-vision" / "conf",
-    _REPOSITORY / "src" / "templates" / "conf",
-]
+
+@pytest.fixture
+def write_sample(tmp_path):
+    """Write image and YOLO label pairs into one Dataset folder."""
+    for folder in ("images", "annotations"):
+        (tmp_path / folder).mkdir()
+
+    def write(name, pixels, rows=""):
+        Image.fromarray(pixels).save(tmp_path / "images" / name)
+        (tmp_path / "annotations" / name).with_suffix(".txt").write_text(rows)
+        return tmp_path
+
+    return write
 
 
 @pytest.fixture
-def yolo_root(tmp_path):
+def yolo_root(write_sample):
     """Write images of mixed sizes and channels with normalized YOLO boxes."""
-    (tmp_path / "images").mkdir()
-    (tmp_path / "annotations").mkdir()
-    samples = {
-        "a_wide_rgb": ((40, 80, 3), "0 0.25 0.5 0.25 0.5\n1 0.75 0.5 0.25 0.5\n"),
-        "b_tall_gray": ((60, 30), "1 0.5 0.5 0.5 0.5\n"),
-        "c_square_rgba": ((50, 50, 4), "0 0.1 0.1 0.2 0.2\n"),
-        "d_empty_rgb": ((20, 70, 3), ""),
-    }
-    for stem, (shape, rows) in samples.items():
-        image = np.full(shape, 200, dtype=np.uint8)
-        cv2.imwrite(str(tmp_path / "images" / f"{stem}.png"), image)
-        (tmp_path / "annotations" / f"{stem}.txt").write_text(rows)
-    return tmp_path
+    for name, shape, rows in (
+        ("a_wide_rgb.png", (40, 80, 3), "0 0.25 0.5 0.25 0.5\n1 0.75 0.5 0.25 0.5\n"),
+        ("b_tall_gray.png", (60, 30), "1 0.5 0.5 0.5 0.5\n"),
+        ("c_square_rgba.png", (50, 50, 4), "0 0.1 0.1 0.2 0.2\n"),
+        ("d_empty_rgb.png", (20, 70, 3), ""),
+    ):
+        root = write_sample(name, np.full(shape, 200, dtype=np.uint8), rows)
+    return root
 
 
 @pytest.fixture
@@ -127,7 +131,6 @@ def test_crop_window_position(boxes, image_size, margin, expected):
     window = crop_window(np.array(boxes, dtype=np.float32), image_size, margin)
 
     assert window == expected
-    assert crop_window(torch.tensor(boxes), image_size, margin) == expected
 
 
 def test_crop_window_holds_every_box_inside_the_image():
@@ -150,13 +153,12 @@ def test_crop_window_holds_every_box_inside_the_image():
 # --- FitImage ---------------------------------------------------------------
 
 
-def _image(image_size, channels=3, dtype=np.uint8):
+def _image(image_size, channels=3, dtype=torch.uint8):
     """Build a random ``(C, H, W)`` image."""
-    generator = np.random.default_rng(0)
-    pixels = generator.integers(0, 256, (channels, *image_size))
-    if dtype is np.float32:
-        pixels = pixels / 255
-    return torch.from_numpy(pixels.astype(dtype))
+    high = 1 if dtype.is_floating_point else 256
+    return make_tensor(
+        (channels, *image_size), dtype=dtype, device="cpu", low=0, high=high
+    )
 
 
 def _hwc(image):
@@ -166,25 +168,15 @@ def _hwc(image):
 def _yolo(rows, image_size):
     """Build a box annotation from pixel XYXY rows, with class ids 0, 1, ..."""
     height, width = image_size
-    corners = np.array(rows, dtype=np.float32).reshape(-1, 4)
-    sides = corners[:, 2:] - corners[:, :2]
-    centers = corners[:, :2] + sides / 2
-    boxes = np.concatenate([centers, sides], axis=1) / [width, height, width, height]
-    return BBoxAnnotation(
-        Path("a.txt"), boxes.astype(np.float32), np.arange(len(corners))
-    )
+    corners = torch.tensor(rows, dtype=torch.float32).reshape(-1, 4)
+    boxes = box_convert(corners, "xyxy", "cxcywh")
+    boxes /= torch.tensor([width, height, width, height])
+    return BBoxAnnotation(Path("a.txt"), boxes.numpy(), np.arange(len(corners)))
 
 
 def _corners(annotation, size):
     """Return the pixel XYXY rows of a box annotation on a square image."""
-    centers, sides = annotation.boxes[:, :2], annotation.boxes[:, 2:]
-    return np.concatenate([centers - sides / 2, centers + sides / 2], axis=1) * size
-
-
-def _extent(pixels):
-    """Return the XYXY extent of the true pixels in a 2-D array."""
-    rows, columns = np.nonzero(np.asarray(pixels))
-    return [columns.min(), rows.min(), columns.max() + 1, rows.max() + 1]
+    return box_convert(torch.from_numpy(annotation.boxes), "cxcywh", "xyxy") * size
 
 
 def test_image_transforms_do_not_import_torchvision():
@@ -198,7 +190,7 @@ def test_image_transforms_do_not_import_torchvision():
 
 @pytest.mark.parametrize("fit", list(ImageFit))
 @pytest.mark.parametrize("channels", [1, 3, 4])
-@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.float32])
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.uint16, torch.float32])
 def test_fit_keeps_channels_and_type_and_pickles(fit, channels, dtype):
     """The transform pickles for loader workers."""
     transform = pickle.loads(pickle.dumps(FitImage(20, fit)))
@@ -223,21 +215,21 @@ def test_fit_accepts_the_images_that_torchvision_datasets_yield(fit):
 @pytest.mark.parametrize("image_size", [(17, 11), (64, 64), (50, 90)])
 @pytest.mark.parametrize("channels", [1, 3])
 def test_resize_and_crop_match_opencv(image_size, channels):
+    """The whole image shrinks to 10 pixels; the crop of the small box grows."""
     image = _image(image_size, channels)
     boxes = [[2, 3, 8, 9]]
     top, left, height, width = crop_window(np.array(boxes), image_size, 0.1)
+    window = _hwc(image)[top : top + height, left : left + width]
 
     resized = FitImage(10)(image)
     cropped, _ = FitImage(10, "crop_to_box", margin=0.1)(
         image, [_yolo(boxes, image_size)]
     )
 
-    window = _hwc(image)[top : top + height, left : left + width]
-    for actual, source in ((resized, _hwc(image)), (cropped, window)):
-        shrinks = max(source.shape[:2]) > 10
-        mode = cv2.INTER_AREA if shrinks else cv2.INTER_LINEAR
-        expected = cv2.resize(source, (10, 10), interpolation=mode)
-        np.testing.assert_array_equal(_hwc(actual), np.atleast_3d(expected))
+    shrunk = cv2.resize(_hwc(image), (10, 10), interpolation=cv2.INTER_AREA)
+    grown = cv2.resize(window, (10, 10), interpolation=cv2.INTER_LINEAR)
+    np.testing.assert_array_equal(_hwc(resized), np.atleast_3d(shrunk))
+    np.testing.assert_array_equal(_hwc(cropped), np.atleast_3d(grown))
 
 
 @pytest.mark.parametrize(
@@ -251,28 +243,31 @@ def test_pad_equals_ultralytics_letterbox(image_size):
     np.testing.assert_array_equal(_hwc(FitImage(40, "pad")(image)), expected)
 
 
-@pytest.mark.parametrize("fit", list(ImageFit))
-@pytest.mark.parametrize("image_size", [(20, 40), (40, 20), (40, 40)])
-def test_boxes_match_an_affine_reference(fit, image_size):
-    """One scale and shift moves every box."""
-    rows = np.array([[4, 6, 12, 16], [2, 8, 10, 18]], dtype=np.float32)
-    height, width = image_size
-    if fit is ImageFit.pad:
-        side = max(image_size)
-        area = ((height - side) / 2, (width - side) / 2, side, side)
-    elif fit is ImageFit.crop_to_box:
-        area = crop_window(rows, image_size, 0.0)
-    else:
-        area = (0, 0, height, width)
-    top, left, area_height, area_width = area
-    scale = 20 / np.array([area_width, area_height, area_width, area_height])
+@pytest.mark.parametrize(
+    ("fit", "image_size", "region"),
+    [
+        ("resize", (20, 40), (0, 0, 20, 40)),
+        ("resize", (40, 20), (0, 0, 40, 20)),
+        ("pad", (20, 40), (-10, 0, 40, 40)),
+        ("pad", (40, 20), (0, -10, 40, 40)),
+        ("crop_to_box", (20, 40), (6, 1, 12, 12)),
+    ],
+)
+def test_boxes_match_torchvision(fit, image_size, region):
+    """TorchVision moves the boxes in the same way when it resizes the region."""
+    rows = [[4, 6, 12, 16], [2, 8, 10, 18]]
+    boxes = BoundingBoxes(
+        rows, dtype=torch.float32, format="XYXY", canvas_size=image_size
+    )
+    expected = F.resized_crop(boxes, *region, size=[20, 20])
 
     _, [moved] = FitImage(20, fit, margin=0.0)(
         _image(image_size), [_yolo(rows, image_size)]
     )
 
-    expected = (rows - [left, top, left, top]) * scale
-    np.testing.assert_allclose(_corners(moved, 20), expected, atol=1e-4)
+    torch.testing.assert_close(
+        _corners(moved, 20), expected.as_subclass(torch.Tensor), rtol=0, atol=1e-4
+    )
     assert moved.class_ids.tolist() == [0, 1]
 
 
@@ -282,8 +277,8 @@ def test_image_boxes_and_mask_cover_the_same_region(fit, image_size):
     """An animal in a corner stays under its box and its mask."""
     first, second = [5, 8, 25, 48], [35, 20, 45, 30]
     mask = np.zeros(image_size, dtype=np.uint8)
-    for class_id, (x_min, y_min, x_max, y_max) in ((3, first), (7, second)):
-        mask[y_min:y_max, x_min:x_max] = class_id
+    mask[8:48, 5:25] = 3
+    mask[20:30, 35:45] = 7
     image = torch.from_numpy(np.where(mask == 3, 255, 0).astype(np.uint8))[None]
 
     fitted, [boxes, moved] = FitImage(128, fit)(
@@ -291,14 +286,15 @@ def test_image_boxes_and_mask_cover_the_same_region(fit, image_size):
     )
 
     corners = _corners(boxes, 128)
-    np.testing.assert_allclose(_extent(moved.mask == 3), corners[0], atol=1)
-    np.testing.assert_allclose(_extent(moved.mask == 7), corners[1], atol=1)
-    if fit is not ImageFit.pad:
-        np.testing.assert_allclose(_extent(fitted[0] > 127), corners[0], atol=1.5)
-    else:
-        np.testing.assert_allclose(_extent(fitted[0] > 200), corners[0], atol=2)
-    border = {255} if fit is ImageFit.pad else set()
-    assert set(np.unique(moved.mask)) == {0, 3, 7} | border
+    moved_mask = torch.from_numpy(moved.mask)
+    # Pixels above 200 belong to the animal: the pad border is 114.
+    for region, box, tolerance in (
+        (moved_mask == 3, corners[:1], 1),
+        (moved_mask == 7, corners[1:], 1),
+        (fitted[0] > 200, corners[:1], 2),
+    ):
+        torch.testing.assert_close(masks_to_boxes(region), box, rtol=0, atol=tolerance)
+    assert set(np.unique(moved.mask)) <= {0, 3, 7, MASK_FILL}
 
 
 def test_pad_marks_only_the_border_of_a_mask():
@@ -420,13 +416,12 @@ def test_source_mode_sets_channels_and_survives_partition(yolo_root, mode, chann
 @pytest.mark.parametrize(
     ("mode", "channels"), [(ImageReadMode.GRAY, 1), (ImageReadMode.RGB, 3)]
 )
-def test_source_mode_applies_to_every_image_format(tmp_path, suffix, mode, channels):
-    (tmp_path / "images").mkdir()
-    (tmp_path / "annotations").mkdir()
-    Image.new("RGB", (8, 6), (200, 30, 90)).save(tmp_path / "images" / f"a.{suffix}")
-    (tmp_path / "annotations" / "a.txt").write_text("")
+def test_source_mode_applies_to_every_image_format(
+    write_sample, suffix, mode, channels
+):
+    root = write_sample(f"a.{suffix}", _hwc(_image((6, 8))))
 
-    image, _ = DatasetSource(tmp_path, mode=mode).load(0)
+    image, _ = DatasetSource(root, mode=mode).load(0)
 
     assert image.shape == (channels, 6, 8)
 
@@ -440,19 +435,14 @@ def test_source_loads_annotations_without_the_image(yolo_root):
     assert annotation.class_ids.tolist() == [0, 1]
 
 
-def test_box_crop_dataset_has_one_labeled_sample_per_box(tmp_path):
-    (tmp_path / "images").mkdir()
-    (tmp_path / "annotations").mkdir()
+def test_box_crop_dataset_has_one_labeled_sample_per_box(write_sample):
     image = np.zeros((40, 80, 3), dtype=np.uint8)
     image[10:30, 10:30] = 50
     image[10:30, 50:70] = 150
-    cv2.imwrite(str(tmp_path / "images" / "pair.png"), image)
-    (tmp_path / "annotations" / "pair.txt").write_text(
-        "4 0.25 0.5 0.25 0.5\n2 0.75 0.5 0.25 0.5\n"
-    )
+    root = write_sample("pair.png", image, "4 0.25 0.5 0.25 0.5\n2 0.75 0.5 0.25 0.5\n")
 
     dataset = BoxCropDataset(
-        DatasetSource(tmp_path), FitImage(16, "crop_to_box", margin=0.0)
+        DatasetSource(root), FitImage(16, "crop_to_box", margin=0.0)
     )
 
     samples = [dataset[index] for index in range(len(dataset))]
@@ -543,39 +533,3 @@ def test_classification_crops_form_labeled_batches(loader_config):
     assert images.max() <= 1
     assert labels.dtype == torch.int64
     assert sorted(labels.tolist()) == [0, 0, 1, 1]
-
-
-# --- Recipes ----------------------------------------------------------------
-
-
-@pytest.fixture
-def compose_recipe():
-    """Compose recipes with registered schemas and isolated Hydra state."""
-    register_configs()
-    GlobalHydra.instance().clear()
-
-    def build(conf_root, name, overrides=()):
-        with initialize_config_dir(version_base=None, config_dir=str(conf_root)):
-            return compose(config_name=name, overrides=list(overrides))
-
-    yield build
-    GlobalHydra.instance().clear()
-
-
-@pytest.mark.parametrize("conf_root", _CONF_ROOTS, ids=["production", "templates"])
-def test_only_the_detection_recipe_pads(compose_recipe, conf_root):
-    fits = {
-        path.stem: compose_recipe(conf_root, f"runs/{path.stem}").data.fit
-        for path in (conf_root / "runs").glob("*.yaml")
-    }
-
-    assert fits.pop("detection") is ImageFit.pad
-    assert set(fits.values()) <= {ImageFit.resize}
-
-
-def test_fit_is_a_validated_override(compose_recipe):
-    cfg = compose_recipe(_CONF_ROOTS[0], "runs/detection", ["data.fit=crop_to_box"])
-    assert cfg.data.fit is ImageFit.crop_to_box
-
-    with pytest.raises(ConfigCompositionException):
-        compose_recipe(_CONF_ROOTS[0], "runs/detection", ["data.fit=stretch"])

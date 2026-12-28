@@ -76,7 +76,7 @@ def crop_window(
     Parameters
     ----------
     boxes : array-like
-        Non-empty ``(N, 4)`` array or tensor of pixel XYXY boxes. Parts outside
+        Non-empty ``(N, 4)`` array of pixel XYXY boxes. Parts outside
         the image are ignored.
     image_size : tuple[int, int]
         Image ``(height, width)``.
