@@ -302,29 +302,6 @@ def _repository_checks(repository_root: Path, reporter: Reporter) -> None:
     )
 
 
-def _selected_recipe_check(
-    repository_root: Path, run_config_name: str, reporter: Reporter
-) -> None:
-    """Block a deployment whose selected Run Recipe has no config file.
-
-    Parameters
-    ----------
-    repository_root : Path
-        Production folder that holds ``conf/``.
-    run_config_name : str
-        Hydra config name from the saved plan, such as ``runs/detection``.
-    reporter : Reporter
-        Blocking preflight checkpoint recorder.
-    """
-    recipe = repository_root / "conf" / f"{run_config_name}.yaml"
-    reporter.assertion(
-        "PLAN_CHECKS",
-        "selected_run_recipe_exists",
-        recipe.is_file(),
-        f"run_config_name={run_config_name} must name conf/{run_config_name}.yaml",
-    )
-
-
 def _root_resources(module: dict[str, Any]) -> list[dict[str, Any]]:
     resources = list(module.get("resources", []))
     for child in module.get("child_modules", []):
@@ -545,9 +522,7 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
         "canonical_startup_script",
         (
             isinstance(startup_script, str)
-            and bool(run_config_name)
-            and run_config_name.startswith("runs/")
-            and run_config_name in startup_script
+            and f'readonly run_config_name="{run_config_name}"' in startup_script
             and "dataset-artifact.json" in startup_script
             and "dvc init" not in startup_script.lower()
             and "dvc repro" not in startup_script.lower()
@@ -966,6 +941,13 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path(__file__).resolve().parents[1] / "runs" / "training_vm",
     )
+    conf_dir = Path(__file__).resolve().parents[2] / "conf"
+    parser.add_argument(
+        "--config-name",
+        required=True,
+        choices=[path.stem for path in sorted(conf_dir.glob("runs/*.yaml"))],
+        help="Run Recipe to train: its file name in conf/runs/ without .yaml.",
+    )
     parser.add_argument("--var-file", type=Path)
     parser.add_argument("--var", action="append", default=[], metavar="NAME=VALUE")
     parser.add_argument(
@@ -1056,6 +1038,7 @@ def main() -> int:
             plan_cmd.append(f"-var-file={args.var_file.resolve()}")
         for value in args.var:
             plan_cmd.extend(["-var", value])
+        plan_cmd.extend(["-var", f"run_config_name={args.config_name}"])
         reporter.command("TERRAFORM_PLAN", "saved_plan", plan_cmd)
         shown = reporter.command(
             "TERRAFORM_PLAN",
@@ -1071,7 +1054,6 @@ def main() -> int:
         plan_json_path.write_text(shown.stdout)
         plan = json.loads(shown.stdout)
         facts = _plan_checks(plan, reporter)
-        _selected_recipe_check(repository_root, facts["run_config_name"], reporter)
         metadata.update(facts)
 
         _cloud_checks(facts, reporter, report_dir)

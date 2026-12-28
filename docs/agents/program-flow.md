@@ -69,13 +69,13 @@ See the [training guide](../guide/training.rst) for inputs, output locations and
 recovery. The generic runner does not select or replace the existing detection
 deployment below.
 
-## Existing detection deployment
+## GPU training deployment
 
 ```mermaid
 flowchart TB
     upstream["Upstream dataset publication / versioning"]
     dataset["Published Dataset Artifact\npayload + dataset-artifact.json"]
-    recipe["feral-vision/conf/runs/detection.yaml"]
+    recipe["feral-vision/conf/runs/&lt;recipe&gt;.yaml"]
     dockerfile["feral-vision/deploy/Dockerfile.gcp\nNVIDIA CUDA 13 base"]
     cloudbuild["feral-vision/deploy/cloudbuild.training-image.yaml"]
     registry["Artifact Registry\ndigest-pinned training image"]

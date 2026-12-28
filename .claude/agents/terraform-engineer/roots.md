@@ -8,14 +8,14 @@ act on them live in [`terraform-engineer.md`](../terraform-engineer.md).
 Terraform 1.16 or later within 1.x. Google provider 8.x. Each root locks its
 provider version and checksums independently.
 
-## Detection root: `feral-vision/terraform/runs/detection/`
+## Training VM root: `feral-vision/terraform/runs/training_vm/`
 
 The **only** GPU training root. It manages one disposable training VM, reused
 only after the previous instance is gone. Every run goes through this root;
 copies per run and sibling GPU roots are banned.
 
-- **Shape**: machine, GPU, Local SSD, and training recipe are fixed in
-  `locals.tf`. Add a variable only when a deployment truly varies between runs.
+- **Shape**: machine, GPU, and Local SSD are fixed in `locals.tf`. The training
+  recipe comes from preflight's `--config-name`. Add a variable only when a deployment truly varies between runs.
 - **Scope**: the one `google_compute_instance` and its data sources. Shared
   IAM, firewall, registry, bucket, and network resources live outside it.
 - **Network**: the VM attaches to an existing auto-mode VPC and gets an

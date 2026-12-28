@@ -28,7 +28,7 @@ inputs = {
     "dataset_host_mount_dir": "/mnt/disks/ssd/dataset",
     "dataset_container_mount_dir": "/data/dataset",
     "mlflow_tracking_uri": "sqlite:////data/mlflow.db",
-    "run_config_name": "runs/detection",
+    "run_config_name": "detection",
 }
 cases = [
     ("default setup", {}, None),

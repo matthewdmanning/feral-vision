@@ -109,8 +109,8 @@ def test_antigravity_allows_safe_reads(
     [
         "uv.lock",
         ".env",
-        "feral-vision/terraform/runs/detection/terraform.tfstate",
-        "feral-vision/terraform/runs/detection/run.tfvars",
+        "feral-vision/terraform/runs/training_vm/terraform.tfstate",
+        "feral-vision/terraform/runs/training_vm/run.tfvars",
         ".venv/pyvenv.cfg",
         "src/__pycache__/a.pyc",
         "docs/_build/index.html",

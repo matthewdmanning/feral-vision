@@ -4,6 +4,8 @@ on:
   # Check proposed documentation and package changes before merging to main.
   pull_request:
     branches: [main]
+    # Skip drafts; ready_for_review starts the checks when the PR leaves draft.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "mkdocs.yml"
       - "mkdocs.yaml"
@@ -22,6 +24,7 @@ permissions:
 
 jobs:
   docs-build:
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

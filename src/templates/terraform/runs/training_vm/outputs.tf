@@ -35,7 +35,7 @@ output "run_id" {
 
 output "run_config_name" {
   description = "Hydra Run Recipe selected for this training run."
-  value       = local.run_config_name
+  value       = var.run_config_name
 }
 
 output "trainer_gpu_type" {
