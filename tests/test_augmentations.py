@@ -20,13 +20,6 @@ from sightkit_learn.data.augmentations import (
     run_augment_stage,
     write_augmentation_preview_html,
 )
-from sightkit_learn.data.image_changes import (
-    compute_dataset_id,
-    hash_dataset_files,
-    read_change_records,
-    verify_dataset_changes,
-)
-
 # ---------------------------------------------------------------------------
 # Helpers / local fixtures
 # ---------------------------------------------------------------------------
@@ -354,54 +347,11 @@ def test_saved_augmentation_repeats_and_ignores_added_images(tmp_path, augment):
     augment(source, tmp_path / "more")
 
     first, second, more = (
-        hash_dataset_files(tmp_path / name) for name in ("first", "second", "more")
+        {
+            path.relative_to(tmp_path / name): path.read_bytes()
+            for path in (tmp_path / name).rglob("*.*")
+        }
+        for name in ("first", "second", "more")
     )
     assert first == second
     assert first.items() < more.items()
-
-
-@pytest.mark.parametrize("augment", [_materialize, _augment])
-def test_saved_augmentation_records_how_to_repeat_it(tmp_path, augment):
-    """The output holds one program record that identifies its input and settings."""
-    source = tmp_path / "source"
-    _add_labeled_image(source, "a", 1)
-    augment(source, tmp_path / "output")
-
-    [record] = read_change_records(tmp_path / "output")
-
-    assert record.settings["seed"] == 7
-    assert record.settings["ops"] == _RANDOM_OPS
-    assert record.output_id == compute_dataset_id(
-        hash_dataset_files(tmp_path / "output")
-    )
-    folder = source if augment is _materialize else source / "images"
-    assert record.input_id == compute_dataset_id(hash_dataset_files(folder))
-    assert verify_dataset_changes(tmp_path / "output") is True
-
-
-@pytest.mark.parametrize("augment", [_materialize, _augment])
-def test_augmentation_rejects_a_source_with_an_unrecorded_change(tmp_path, augment):
-    """A hand edit of a recorded Dataset stops the next step."""
-    _add_labeled_image(tmp_path / "source", "a", 1)
-    _materialize(tmp_path / "source", tmp_path / "recorded")
-    folder = tmp_path / "recorded"
-    if augment is _augment:  # the stage reads its record from the image folder
-        (folder / "image-changes.jsonl").rename(folder / "images/image-changes.jsonl")
-    _save_image(folder / "images" / "a.png", 2)
-
-    with pytest.raises(ValueError, match="change without a record"):
-        augment(folder, tmp_path / "output")
-
-
-def test_augmentation_does_not_write_over_an_earlier_output(tmp_path):
-    """Files from another run or a hand edit must not enter the new record."""
-    source, output = tmp_path / "source", tmp_path / "output"
-    _add_labeled_image(source, "a", 1)
-    _materialize(source, output)
-    before = hash_dataset_files(output)
-
-    with pytest.raises(FileExistsError, match="must be empty"):
-        _materialize(source, output)
-
-    assert hash_dataset_files(output) == before
-    assert len(read_change_records(output)) == 1

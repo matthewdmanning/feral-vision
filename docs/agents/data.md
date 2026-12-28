@@ -63,40 +63,36 @@ file names in `dataset-artifact.json`. It blocks two files of one used type for
 an image, and warns when an image has other extra files. A recipe with its own
 `train.dataloader` chooses its files itself, so preflight only warns.
 
-## Dataset facts
+## Conform data to a model
 
-`data.image_facts` reads image sizes, channels, and box sizes from file headers
-and labels. `read_image_records` returns one record per image, and
-`summarize_image_records` returns a JSON summary. It reads YOLO `.txt` files with the
-image's relative path, or `annotations/instances.json`.
+Image facts and image fitting have one purpose: to conform data to the
+requirements of a model, for training or inference. They are steps of those
+workflows, not a standalone module. Do not use them to version, edit, or curate
+a Dataset.
 
-## Image change records
+- `data.image_facts` reads image sizes, channels, and box sizes from file headers
+  and labels, to compare them with `model.details`. `read_image_records` returns
+  one record per image, and `summarize_image_records` returns a JSON summary. It
+  reads YOLO `.txt` files with the image's relative path, or
+  `annotations/instances.json`.
+- [`data.fit`](training.md#built-in-loader) resizes, pads, or crops images while
+  training loads them. It saves no images.
 
-**Requirement:** only a deterministic program may change Dataset images, and
-`data.image_changes` records every change. To fix an image or a label, change
-the program or its settings, then write a new Dataset. Hand edits are not
-allowed: they have no record, so verification fails.
+## Recorded changes
 
-Each program writes a new Dataset and adds one record to `image-changes.jsonl`
-in its root: the code, settings, seed, package versions, and the Dataset ID of
-the input and output.
+Images and labels change only through operations in the Hydra config, such as
+`conf/augmentation/`. Do not edit them by hand. The existing tools record each
+change:
 
-A program is deterministic only when a second run in the same environment gives
-the same pixels. Take each image's random seed from `derive_image_seed`, never
-from its position in a list, and test that two runs match.
+- The Hydra config records the operations and the seed. MLflow stores the
+  resolved config of each training run.
+- DVC versions the Dataset: see
+  [Dataset tracking boundary](#dataset-tracking-boundary).
+- `dataset-artifact.json` lists the SHA-256 of every published file.
 
-`run_augment_stage` and `materialize_detection_variant` follow this rule. They:
-
-- stop when `verify_dataset_changes` finds a source change without a record;
-- stop when the output folder is not empty, so delete an old output first;
-- write the record.
-
-`verify_dataset_changes` returns `False`, meaning unknown, when a Dataset has
-neither records nor `dataset-artifact.json`.
-
-The publisher uploads every file in the Dataset root, so the records are
-published with the images. Changes made while training loads images, such as
-`data.fit`, are not saved and have no record here.
+`run_augment_stage` and `materialize_detection_variant` seed each image from the
+configured seed and the image's path. The same config and Dataset therefore give
+the same images, and adding an image does not change the others.
 
 ## Runtime packaging for training and inference
 

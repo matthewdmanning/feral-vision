@@ -22,8 +22,5 @@ Data
 .. automodule:: sightkit_learn.data.image_facts
    :members:
 
-.. automodule:: sightkit_learn.data.image_changes
-   :members:
-
 .. automodule:: sightkit_learn.data.coco_to_yolo
    :members:

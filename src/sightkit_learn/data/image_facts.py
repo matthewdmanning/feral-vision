@@ -1,4 +1,9 @@
-"""Read image sizes, channels, and boxes of a Dataset without decoding pixels."""
+"""Read the image facts needed to conform a Dataset to a model.
+
+The sizes, channels, and boxes are compared with the requirements of a model, to
+choose how images are fitted for training or inference. This is a step of those
+workflows, not a standalone module. Pixels are not decoded.
+"""
 
 from __future__ import annotations
 
