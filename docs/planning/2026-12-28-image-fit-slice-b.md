@@ -36,8 +36,8 @@ Nothing reports image sizes, channels, or box sizes for a Dataset. The agent nee
 - A class-folder Dataset gives records with no boxes.
 - `json.dumps` accepts the summary.
 
-[b-data]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/docs/agents/data.md
-[b-ann]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/src/sightkit_learn/data/annotations.py#L70
-[b-acq]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/src/sightkit_learn/data/acquisition.py
-[b-fix]: https://github.com/matthewdmanning/feral-vision/tree/06b369b5cfe32594c19aa3094e4b7a53e324adb3/tests/fixtures
+[b-data]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/data.md
+[b-ann]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/annotations.py#L70
+[b-acq]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/data/acquisition.py
+[b-fix]: https://github.com/matthewdmanning/feral-vision/tree/041f61d367cb5145c83f823394612e461fcf3cd7/tests/fixtures
 [x-pil]: https://pillow.readthedocs.io/en/stable/reference/Image.html#PIL.Image.open

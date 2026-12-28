@@ -18,8 +18,8 @@
 
 **Not in any slice**
 
-- The `runs/detection` crash (missing `model.args`). It has its own PR in [ACTION_ITEMS.md][action]. That recipe cannot train until then.
-- Letterbox padding, pixel normalization, non-square sizes, and saving resized Datasets.
+- Letterbox padding, unless the [open question](2026-12-28-image-fit-orchestrator-handoff.md#open-question) adds it to slice C.
+- Pixel normalization, non-square sizes, and saving resized Datasets.
 
 **Rules for every slice**
 
@@ -27,7 +27,7 @@
 - Tests use small 2D images and download nothing.
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
 - Finish with the full pytest suite in parallel parts and `ruff format --check`.
-- Add no new `ruff check` errors. `main` already had 156 at `06b369b`.
+- Add no new `ruff check` errors. `main` already had 148 at `041f61d`.
 
 ## Contracts between slices
 
@@ -110,7 +110,6 @@ def check_image_fit(cfg: Any) -> None: ...
 
 B shares no file with another slice except one line in `docs/api/data.rst`.
 
-[rules]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/docs/agents/project_instructions.md
-[coding]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/docs/agents/coding-standards.md
-[testing]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/docs/agents/testing.md
-[action]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/ACTION_ITEMS.md
+[rules]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/project_instructions.md
+[coding]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/coding-standards.md
+[testing]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/docs/agents/testing.md

@@ -57,11 +57,11 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 - Run the report on a small YOLO Dataset with each fit. Check the exit codes.
 - **Whole feature:** report, then one CPU epoch, on mixed-size images with each fit.
 
-[d-skill]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/.agents/skills/training-run/SKILL.md
-[d-hand]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/.agents/skills/training-run/SKILL.md?plain=1#L29
-[d-s2]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/.agents/skills/training-run/SKILL.md?plain=1#L96
-[d-s3]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/.agents/skills/training-run/SKILL.md?plain=1#L137
-[d-s4]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/.agents/skills/training-run/SKILL.md?plain=1#L165
-[d-main]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/src/sightkit_learn/training/trainer.py#L459
-[d-test]: https://github.com/matthewdmanning/feral-vision/blob/06b369b5cfe32594c19aa3094e4b7a53e324adb3/tests/test_config_contracts.py
+[d-skill]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md
+[d-hand]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L29
+[d-s2]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L96
+[d-s3]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L137
+[d-s4]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/.agents/skills/training-run/SKILL.md?plain=1#L165
+[d-main]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/src/sightkit_learn/training/trainer.py#L459
+[d-test]: https://github.com/matthewdmanning/feral-vision/blob/041f61d367cb5145c83f823394612e461fcf3cd7/tests/test_config_contracts.py
 [x-coco]: https://cocodataset.org/#detection-eval
