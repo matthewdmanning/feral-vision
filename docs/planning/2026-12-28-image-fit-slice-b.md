@@ -54,7 +54,7 @@ Build the two parts as separate commits. Part 1 stays fast because it reads only
    - `record` keeps the original, puts the edited file in its place, and adds the record.
    - If the image has an annotation file, `record` needs `--annotation <edited file>` or `--annotation-unchanged`.
    - `--steps <file.json>` stores the exact steps from the editing tool.
-3. Seed `run_augment_stage` and `materialize_detection_variant` with `image_seed`. Each writes one program record to its output Dataset.
+3. Seed `run_augment_stage` and `materialize_detection_variant` with `image_seed`. Each writes one program record, which includes the seed, to its output Dataset.
    - The seed change gives different images than before for the same settings. Say so in the commit message.
 4. Describe the rule and the commands in `docs/agents/data.md`. Add the module to `docs/api/data.rst`.
 

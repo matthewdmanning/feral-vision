@@ -6,15 +6,36 @@ Read the [overview, rules, and contracts](2026-12-28-image-fit-contracts.md) fir
 
 A, B, and C supply facts and actions. This slice joins them. It stops bad settings before a paid GPU run, and tells the workflow agent how to choose. The [`training-run` skill][d-skill] replaced test runs with config checks, so the check must run without a GPU.
 
+Training also sets no random seed today, so two runs of one recipe differ:
+
+- New model weights are random. The training loader shuffles in a random order.
+- `augmentation.seed` exists, but `TrainConfig` has no seed.
+
+Build the work in two commits. Part 1 needs no other slice, so it can be built first.
+
 ## References
 
 - Skill: [step 2][d-s2], [step 3 table][d-s3], [step 4][d-s4], [handoff record][d-hand]
 - Command pattern to copy: [`training.trainer.main`][d-main]
 - Contract test to extend: [`test_config_contracts.py`][d-test]
 - Load the `writing-for-agents` skill before editing the skill file.
+- Seeds: [project rule](../agents/project_instructions.md#random-seeds), and PyTorch's [reproducibility notes][x-seed]
 - External: [COCO size classes][x-coco] ("small" is under 32 × 32 px)
 
 ## Work
+
+### Part 1: training seed
+
+1. Add `train.seed` and `training/seeding.py` (contract 6). Write `seed: 0` in each `conf/train/*.yaml`, so that it is easy to see and change.
+2. Call `seed_everything(cfg.train.seed)` first in `build_trainer`.
+3. In `build_dataloader`, pass `loader_generator(cfg.train.seed)` to both the built-in loader and a custom `train.dataloader`.
+   - Give `instantiate_dataloader` an optional `generator`, handled like its `collate_fn`: a loader that sets its own keeps it. Inference passes none.
+4. Seed the random images in `tests/test_trainer.py`, which have no seed today.
+5. Describe `train.seed` in the training guide and `docs/agents/configuration.md`. Say that equal seeds do not promise equal results on another GPU or PyTorch version.
+
+**Already tested:** with a seeded generator, two loaders give the same order and the same random numbers, with 0 or 2 workers. The order stays the same when other code draws random numbers. The installed PyTorch also seeds NumPy and Python in each worker, so no `worker_init_fn` is needed.
+
+### Part 2: fit check
 
 1. Add `check_image_fit(cfg)` (contract 4). It raises when:
    - `check_image_size` fails;
@@ -42,7 +63,7 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
    - Step 2: the model config must have `details`.
    - Step 3: choose `data.fit` with the table below. Add rows for size and channels.
    - Step 4: run the report on a local copy or sample. A mismatch returns to step 3.
-   - Handoff record: add `image_size` and `image_fit`, with a one-line reason.
+   - Handoff record: add `image_size`, `image_fit`, and `seed`. Give a one-line reason for the fit.
 6. Add the command to the training guide.
 
 ## Guidance text for the skill
@@ -67,6 +88,9 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 - An unrecorded edit makes the report fail. A recorded one passes.
 - With the `mlflow_database_uri` fixture and no model, `log_image_changes` stores the program record and the Dataset's records in an active run.
 - `FitImage` gives the same pixels twice for each fit, which its program record relies on.
+- `build_dataloader` gives the same image order twice for one seed, for the built-in and a custom loader. Another seed gives another order. Use small images and no model.
+- With a mocked `model_builder`, `torch.initial_seed()` equals `train.seed` when the model is built.
+- Every recipe in `conf/runs/` composes with an integer `train.seed`, and `null` is rejected. The logged resolved config holds the seed.
 - **Whole feature:** a test runs the report, then loads one batch, on mixed-size images with each fit. It checks the batch's type and shape.
 
 [d-skill]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/.agents/skills/training-run/SKILL.md
@@ -77,4 +101,5 @@ A, B, and C supply facts and actions. This slice joins them. It stops bad settin
 [d-track]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/training/tracking.py#L68
 [d-main]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/src/sightkit_learn/training/trainer.py#L463
 [d-test]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/tests/test_config_contracts.py
+[x-seed]: https://docs.pytorch.org/docs/stable/notes/randomness.html
 [x-coco]: https://cocodataset.org/#detection-eval

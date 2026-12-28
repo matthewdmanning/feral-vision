@@ -9,7 +9,7 @@
 | [A](2026-12-28-image-fit-slice-a.md) | Model size and channel needs | nothing |
 | [B](2026-12-28-image-fit-slice-b.md) | Dataset size, channel, and box facts, and image change records | nothing |
 | [C](2026-12-28-image-fit-slice-c.md) | Resize, pad, and crop in the training loader | nothing |
-| [D](2026-12-28-image-fit-slice-d.md) | Fit check, report command, agent guidance, and change records for training runs | A, B, C merged |
+| [D](2026-12-28-image-fit-slice-d.md) | Fit check, report command, agent guidance, and change records and seeds for training runs | part 1 (seeds): nothing; part 2: A, B, C merged |
 
 - A, B, and C can be built in any order or in parallel.
 - No slice changes a file region that another slice owns.
@@ -25,6 +25,7 @@
 - Read [project instructions][rules], [coding standards][coding], and [testing][testing] first.
 - Tests use small 2D images and download nothing.
 - Record every image change, as [contract 5](#contract-5-image-change-records-b-provides-d-uses) says. Until B is merged, add no random image step, and save no changed images.
+- Set and record every random seed, as the [project rule](../agents/project_instructions.md#random-seeds) says. This includes test data.
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
 - Run only the test files that cover your change, plus `mypy src` and `ruff format --check`. The full suite runs only in GitHub checks; agents must not run it.
 - Never run tests marked `as_needed`. They are for the user only, as [testing][testing] says.
@@ -175,16 +176,33 @@ def check_changes(root: str | Path) -> bool: ...
 - Adding or removing files makes a new Dataset. It is not an image change.
 - The publisher and the training VM already copy every file under the Dataset root, so records travel with the images.
 
+### Contract 6: training seed (D provides; training uses)
+
+```python
+# sightkit_learn/config/schema.py, TrainConfig
+seed: int = 0
+
+# sightkit_learn/training/seeding.py
+def seed_everything(seed: int) -> None: ...          # Python, NumPy, and PyTorch
+def loader_generator(seed: int) -> torch.Generator: ...
+```
+
+- `train.seed` is the only seed of a training run. `null` is rejected, because the field is not optional.
+- `build_trainer` calls `seed_everything` before it builds the model, so new weights repeat.
+- `build_dataloader` gives every training loader its own `loader_generator`. The image order then does not depend on how many random numbers the model uses.
+- `log_resolved_config` already stores the whole config in the MLflow run, so it records the seed. Add no second copy.
+- Augmentation keeps its own `augmentation.seed`, and stores it in the program record of contract 5.
+
 ### Shared-file ownership
 
 | File | A | C | D |
 | --- | --- | --- | --- |
-| `config/schema.py` | `ArchitectureDetails` | `DataConfig` | none |
-| `training/trainer.py` | none | built-in loader branch | one call at the top of `build_dataloader`, and one in `Trainer.fit` |
-| `docs/agents/configuration.md` | `details` paragraph | new `data.fit` paragraph | link to the report |
-| `docs/guide/training.rst` | none | resize, pad, and crop section | report command |
+| `config/schema.py` | `ArchitectureDetails` | `DataConfig` | `TrainConfig` |
+| `training/trainer.py` | none | built-in loader branch | the check and the generator in `build_dataloader`, and one call each in `build_trainer` and `Trainer.fit` |
+| `docs/agents/configuration.md` | `details` paragraph | new `data.fit` paragraph | link to the report, and `train.seed` |
+| `docs/guide/training.rst` | none | resize, pad, and crop section | report command, and seed section |
 
-B owns `data/augmentations.py`, `docs/agents/data.md`, and `docs/api/data.rst`. D owns `training/tracking.py`. No other slice changes them.
+B owns `data/augmentations.py`, `docs/agents/data.md`, and `docs/api/data.rst`. D owns `training/tracking.py`, `training/seeding.py`, `data/loading.py`, and `conf/train/*.yaml`. No other slice changes them.
 
 [rules]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/project_instructions.md
 [coding]: https://github.com/matthewdmanning/feral-vision/blob/0788e030394285ef053a6fc64101852c24235f8d/docs/agents/coding-standards.md
