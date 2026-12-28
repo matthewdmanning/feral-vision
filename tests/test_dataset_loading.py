@@ -98,7 +98,7 @@ def test_source_unmatched_image_raises(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("n,num_workers", [(1, 1), (3, 5), (10, 3)])
+@pytest.mark.parametrize(("n", "num_workers"), [(1, 1), (3, 5), (10, 3)])
 def test_source_partition_slices_are_complete_contiguous_and_ordered(
     tmp_path, n, num_workers
 ):
@@ -119,17 +119,13 @@ def test_source_partition_is_loadable(tmp_path):
     part = source.partition(1, 2)
     img, annotations = part.load(0)
     assert img.dtype == torch.uint8
-    assert img.ndim == 3 and img.shape[0] == 3
+    assert img.ndim == 3
+    assert img.shape[0] == 3
 
 
 # ---------------------------------------------------------------------------
 # AnnotationDataset — contract with source
 # ---------------------------------------------------------------------------
-
-
-def test_dataset_len_delegates_to_source(source_factory):
-    ds = AnnotationDataset(source_factory(n=7))
-    assert len(ds) == 7
 
 
 def test_dataset_getitem_returns_source_image(source_factory):
@@ -185,6 +181,7 @@ def test_streaming_dataset_applies_target_transform(source_factory):
 
 
 def test_fixture_dataset_all_images_load(fixture_dataset):
+    assert len(fixture_dataset) == 8
     for img, _ in fixture_dataset:
         assert img.dtype == torch.uint8
         assert img.shape[0] == 3
@@ -196,6 +193,7 @@ def test_fixture_dataset_mask_transform_produces_class_id_tensor(
     ds = AnnotationDataset(
         DatasetSource(fixture_dataset_root), target_transform=mask_to_tensor
     )
+    assert len(ds) == 8
     for img, mask in ds:
         assert img.dtype == torch.uint8
         assert mask.dtype == torch.int64

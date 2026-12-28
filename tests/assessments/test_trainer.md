@@ -116,36 +116,6 @@ Occurrence probability: 3
 
 #### trainer_fixture_dataset
 
-### test_bbox_net_output_shape_matches_num_boxes
-
-Purpose: Verify the bounding-box network emits four coordinates per configured box across input channels, formats, and image sizes.
-
-Load-bearing: True
-
-Occurrence probability: 3
-
-#### bbox_net_factory
-
-#### in_channels
-
-#### num_boxes
-
-#### box_format
-
-#### image_size
-
-### test_bbox_net_factory_rejects_invalid_box_format
-
-Purpose: Verify the bounding-box network factory rejects unsupported coordinate formats.
-
-Load-bearing: True
-
-Occurrence probability: 2
-
-#### bbox_net_factory
-
-#### invalid_format
-
 ### test_fit_trains_bbox_net_toward_real_annotation_boxes
 
 Purpose: Verify the training loop performs finite optimizer updates against targets loaded from real YOLO annotations using configured optimizer and loss variants; it does not prove convergence.

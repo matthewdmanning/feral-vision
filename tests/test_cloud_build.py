@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tarfile
 from pathlib import Path
@@ -86,11 +87,13 @@ def test_source_archive_holds_relative_paths(tmp_path: Path) -> None:
 
 
 def test_source_object_name_is_unique_per_call() -> None:
-    name = cloud_build.source_object_name(
-        clock=lambda: 1700000000.5, token=lambda: "abc"
-    )
+    names = [
+        cloud_build.source_object_name(clock=lambda: 1700000000.5) for _ in range(2)
+    ]
 
-    assert name == "source/1700000000-abc.tar.gz"
+    assert names[0] != names[1]
+    for name in names:
+        assert re.fullmatch(r"source/1700000000-[0-9a-f]+\.tar\.gz", name)
 
 
 def test_build_request_adds_source_values_and_identity() -> None:
@@ -166,11 +169,17 @@ def test_build_log_lines_read_every_page() -> None:
     assert cloud_build.build_log_lines(service, "p", "b1") == ["Step #0", "DONE"]
 
 
-@pytest.mark.parametrize("status", sorted(cloud_build.TERMINAL_STATUSES - {"SUCCESS"}))
+@pytest.mark.parametrize(
+    "status", ["CANCELLED", "EXPIRED", "FAILURE", "INTERNAL_ERROR", "TIMEOUT"]
+)
 def test_every_failure_status_ends_the_wait(status: str) -> None:
     service = _service("cloudbuild", "v1", [({"status": "200"}, {"status": status})])
 
-    build = cloud_build.wait_for_build(service, "projects/p/locations/r/builds/b")
+    build = cloud_build.wait_for_build(
+        service,
+        "projects/p/locations/r/builds/b",
+        sleep=lambda _: pytest.fail("the wait did not end"),
+    )
 
     assert build["status"] == status
 
