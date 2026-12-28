@@ -156,6 +156,12 @@ segmentation, or pose model type and its native criterion. A keypoint change
 keeps the values stored per keypoint (for example x, y, visibility). A provider does not gain a task it does not implement
 merely because the generic training loop supports that task.
 
+`UltralyticsAdapter.fetch` fills the model's `args` with the complete Ultralytics
+settings, including the loss gains, whether or not the head is rebuilt. Values
+the loaded model already has take precedence over the Ultralytics defaults.
+Ultralytics drops a checkpoint's custom loss gains when it loads the file, so
+those gains return to their defaults.
+
 `train.dataloader` is a Hydra `_target_` specification for the prepared dataset
 and DataLoader. It can instantiate existing library datasets and transforms;
 users do not have to edit the training source. Use `_convert_: all` when a

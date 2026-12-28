@@ -18,6 +18,7 @@ from huggingface_hub import ModelInfo
 from huggingface_hub.errors import OfflineModeIsEnabled
 from omegaconf import OmegaConf
 from torch import nn
+from ultralytics.cfg import get_cfg
 
 # project
 from sightkit_learn.models.sources.HFAdapter import HFAdapter
@@ -279,11 +280,12 @@ def test_torch_hub_adapter_uses_configured_model_name_or_default(
 def test_ultralytics_adapter_fetch_returns_native_module(monkeypatch):
     """Use this function to verify training acquisition still returns the native module."""
     model = nn.Identity()
-    model.args = {}
+    model.args = {"imgsz": 320}
     constructor = create_autospec(ultralytics.YOLO)
     constructor.return_value.model = model
     monkeypatch.setattr(ultralytics, "YOLO", constructor)
     assert UltralyticsAdapter().fetch(_make_cfg("ultralytics", "yolo11n.pt")) is model
+    assert vars(model.args) == vars(get_cfg(overrides={"imgsz": 320}))
 
 
 @pytest.mark.parametrize(
@@ -302,7 +304,7 @@ def test_ultralytics_adapter_preserves_task_when_rebuilding_configured_head(
     head = nn.Identity()
     head.nc = 80
     pretrained = nn.Module()
-    pretrained.args = {}
+    pretrained.args = {"imgsz": 320}
     pretrained.model = nn.ModuleList([head])
     pretrained.yaml = {"nc": 80}
     fine_tuning_model = create_autospec(model_class, instance=True)
@@ -322,6 +324,7 @@ def test_ultralytics_adapter_preserves_task_when_rebuilding_configured_head(
     yolo.assert_called_once_with("yolo11n.pt")
     detection_model.assert_called_once_with({"nc": 80}, nc=10, verbose=False)
     fine_tuning_model.load.assert_called_once_with(pretrained, verbose=False)
+    assert vars(fine_tuning_model.args) == vars(get_cfg(overrides={"imgsz": 320}))
 
 
 def test_ultralytics_classifier_uses_native_head_adjustment(monkeypatch):
