@@ -407,8 +407,10 @@ def build_task_adapter(cfg: Any) -> Any | None:
 def build_dataloader(cfg: Any):
     """Instantiate a prepared DataLoader through Hydra, retaining the legacy source fallback.
 
-    The fallback applies ``data.fit`` at ``data.image_size``. A configured
-    ``train.dataloader`` owns its transforms, so it ignores both settings.
+    The fallback applies ``data.fit`` at ``data.image_size`` and reads every image
+    with ``model.details.in_channels`` channels. It opens only the annotation files
+    that the task uses. A configured ``train.dataloader`` owns its reader and
+    transforms, so it ignores these settings.
 
     Parameters
     ----------
@@ -451,32 +453,32 @@ def build_dataloader(cfg: Any):
         return instantiate_dataloader(specification, collate_fn=collate_fn)
 
     from torchvision.io import ImageReadMode
-    from torchvision.transforms import v2
 
+    from sightkit_learn.config.requirements import (
+        required_image_channels,
+        used_annotation_types,
+    )
     from sightkit_learn.config.schema import ImageFit
     from sightkit_learn.data.dataset import AnnotationDataset, BoxCropDataset
-    from sightkit_learn.data.transforms import AnnotationTransform, FitImage
+    from sightkit_learn.data.transforms import FitImage
     from sightkit_learn.io_utils import DatasetSource
 
-    details = getattr(cfg.model, "details", None)
-    read_modes: dict[Any, ImageReadMode] = {1: ImageReadMode.GRAY, 3: ImageReadMode.RGB}
+    read_modes = {1: ImageReadMode.GRAY, 3: ImageReadMode.RGB}
     source = DatasetSource(
         to_absolute_path(cfg.data.root),
-        mode=read_modes.get(
-            getattr(details, "in_channels", None), ImageReadMode.UNCHANGED
-        ),
+        mode=read_modes[required_image_channels(cfg)],
+        annotation_types=used_annotation_types(cfg),
     )
-    fit = FitImage(cfg.data.image_size, cfg.data.fit, cfg.data.crop_margin)
+    image_fit = cfg.data.image_size, cfg.data.fit, cfg.data.crop_margin
     dataset: AnnotationDataset | BoxCropDataset
     if (
-        fit.fit is ImageFit.crop_to_box
+        ImageFit(cfg.data.fit) is ImageFit.crop_to_box
         and TRAINING_TASKS[cfg.train.task] == "classification"
     ):
         # Unlike the detection loss, common classification losses do not scale images.
-        scale = v2.ToDtype(torch.float32, scale=True)
-        dataset = BoxCropDataset(source, v2.Compose([fit, scale]))
+        dataset = BoxCropDataset(source, FitImage(*image_fit, scale=True))
     else:
-        dataset = AnnotationDataset(source, transforms=AnnotationTransform(fit))
+        dataset = AnnotationDataset(source, transforms=FitImage(*image_fit))
     return DataLoader(
         dataset,
         batch_size=cfg.train.batch_size,

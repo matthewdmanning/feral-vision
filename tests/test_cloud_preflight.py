@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import googleapiclient.discovery_cache
+import pytest
 from googleapiclient.http import HttpMockSequence
 
 from scripts.cloud_preflight import (
     PreflightRequest,
+    _recipe_check,
     _storage_checks,
     get_compute_instance,
 )
@@ -150,3 +153,26 @@ def test_storage_checks_record_an_api_error_and_continue() -> None:
     assert not checks[0].passed
     assert "403" in checks[0].detail
     assert all(c.passed for c in checks[1:])
+
+
+# ---------------------------------------------------------------------------
+# Recipe checks
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("overrides", "passed", "detail"),
+    [
+        (("data.root=/data",), True, "in_channels=3"),
+        (("data.root=/data", "model.details=null"), False, "in_channels is not set"),
+        (("data.root=/data", "train.nope=1"), False, "train.nope"),
+        ((), False, "expected '/data'"),
+    ],
+)
+def test_recipe_check_reports_configuration_problems(
+    overrides: tuple[str, ...], passed: bool, detail: str
+) -> None:
+    check = _recipe_check(replace(_request(), runtime_overrides=overrides))
+
+    assert check.passed is passed
+    assert detail in check.detail

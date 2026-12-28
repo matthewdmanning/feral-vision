@@ -206,18 +206,24 @@ compatible prepared dataset/loader for that task rather than changing library
 code or redesigning upstream Hydra/DVC acquisition.
 
 The built-in loader applies `data.fit` at `data.image_size` with
-`data.transforms.FitImage`, so images of mixed sizes form one batch:
+`data.transforms.FitImage`, so images of mixed sizes form one batch. It uses
+Albumentations, as augmentation does, and does not import TorchVision. A box
+without a size or past the image edge raises `ValueError`.
+
 
 - `resize` stretches the whole image to the square.
 - `pad` scales the image to fit and centers it on gray (114 for 8-bit images).
-  It raises `ValueError` for masks.
+  Its pixels equal Ultralytics' `LetterBox`. Border pixels of a mask are 255
+  (`MASK_FILL`), so set the loss to ignore 255.
 - `crop_to_box` cuts one window around all boxes. For `classification`,
   `BoxCropDataset` gives one `(crop, class_id)` sample per box instead, with
   float pixels from 0 to 1. A window that cannot be square inside the image is stretched.
 
-The loader reads gray images when `model.details.in_channels` is 1 and RGB when
-it is 3. Otherwise each image keeps its own channels, and images with different
-channel counts cannot form one batch. Inference does not apply `data.fit`: its
+The loader converts every image to gray when `model.details.in_channels` is 1 and
+to RGB when it is 3. It raises `ValueError` for a missing or other value; see
+[Image channels](data.md#image-channels). It opens only the annotation files that
+the task uses; see
+[Annotation files per image](data.md#annotation-files-per-image). Inference does not apply `data.fit`: its
 configured transforms must use the same fit as training.
 
 ## Training execution contracts
