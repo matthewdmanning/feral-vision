@@ -2,7 +2,7 @@
 
 ## State
 
-- Checked against `main` at `041f61d`, which includes the `runs/detection` crash fix (#114). Slice C is built; A, B, and D are not started.
+- Checked against `main` at `041f61d`, which includes the `runs/detection` crash fix (#114). Slice C is built; A, B, and D are not started. E is a sketch: do not build it.
 - The [contracts file](2026-12-28-image-fit-contracts.md) is the only source for shared names and types.
 
 | Slice | Status | Starts when | Commit |
@@ -11,6 +11,7 @@
 | [B](2026-12-28-image-fit-slice-b.md) | not started | now | none |
 | [C](2026-12-28-image-fit-slice-c.md) | built | done | `3944db8`, plus a pixel-type fix |
 | [D](2026-12-28-image-fit-slice-d.md) | not started | A, B, and C pass their gates | none |
+| [E](2026-12-28-image-fit-slice-e.md) | sketch only | D passes its gate, and the user asks for it | none |
 
 Update this table after each slice.
 
@@ -55,9 +56,11 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 - `pad` does not support segmentation masks.
 - Classification gets one crop per box. Other tasks get one window around all boxes.
 - Resizing happens while training loads images. No resized Dataset is saved.
+- Every image change is recorded. A deterministic program needs one record of how to repeat it. Any other change needs the exact edit for each image.
 
 ## Ask the user before
 
 - creating another branch, or starting agents;
 - changing a decision above;
+- building slice E;
 - any image build, cloud write, or GPU run. No slice needs one.

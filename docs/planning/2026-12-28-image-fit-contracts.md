@@ -10,6 +10,7 @@
 | [B](2026-12-28-image-fit-slice-b.md) | Dataset size, channel, and box facts | nothing |
 | [C](2026-12-28-image-fit-slice-c.md) | Resize, pad, and crop in the training loader | nothing |
 | [D](2026-12-28-image-fit-slice-d.md) | Fit check, report command, agent guidance | A, B, C merged |
+| [E](2026-12-28-image-fit-slice-e.md) | Records of every image change. **Sketch only.** | D, and the user's go-ahead |
 
 - A, B, and C can be built in any order or in parallel.
 - No slice changes a file region that another slice owns.
@@ -24,6 +25,7 @@
 
 - Read [project instructions][rules], [coding standards][coding], and [testing][testing] first.
 - Tests use small 2D images and download nothing.
+- Every image change must be recordable, as [slice E](2026-12-28-image-fit-slice-e.md) describes. Until E exists, add no random image step, and save no changed images.
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
 - Finish with the pytest suite, without `as_needed` tests, and `ruff format --check`.
 - Never run tests marked `as_needed`. They are for the user only, as [testing][testing] says.
@@ -109,6 +111,10 @@ def check_image_fit(cfg: Any) -> None: ...
 
 - It needs only the composed config, not the Dataset. It raises `ValueError`.
 - D adds the single call at the top of `build_dataloader`. C does not call it.
+
+### Contract 5: image change records (E provides; draft)
+
+The draft is in the [slice E sketch](2026-12-28-image-fit-slice-e.md#draft-contract-5). Do not build against it yet.
 
 ### Shared-file ownership
 
