@@ -9,7 +9,7 @@ Run Recipes are complete Hydra entrypoints for the Engine workflow.
   `sightkit_learn.training.trainer`. It has not run on the GPU deployment yet.
 
 The GPU deployment trains the recipe that preflight's `--config-name` selects.
-The name is this folder plus the file name: `detection.yaml` is `runs/detection`. It may override runtime locations such as
+The name is the file name without `.yaml`: `detection.yaml` is `detection`. It may override runtime locations such as
 the staged dataset root. Preflight accepts only recipes in this folder.
 
 Component YAML files under `data/`, `model/`, `train/`, `inference/`,

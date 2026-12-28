@@ -294,11 +294,14 @@ def test_preflight_takes_the_recipe_from_the_hydra_runs_folder(
     parse_args = runpy.run_path(str(path))["parse_args"]
 
     for recipe in (tree / "conf" / "runs").glob("*.yaml"):
-        name = f"runs/{recipe.stem}"
-        monkeypatch.setattr("sys.argv", [str(path), "--config-name", name])
-        assert parse_args().config_name == name
+        monkeypatch.setattr("sys.argv", [str(path), "--config-name", recipe.stem])
+        assert parse_args().config_name == recipe.stem
 
-    for arguments in (["--config-name", "runs/detecton"], []):
+    for arguments in (
+        ["--config-name", "runs/detection"],
+        ["--config-name", "detecton"],
+        [],
+    ):
         monkeypatch.setattr("sys.argv", [str(path), *arguments])
         with pytest.raises(SystemExit):
             parse_args()

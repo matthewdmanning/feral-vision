@@ -21,7 +21,7 @@ policy may select the VM through `instance_tags`.
 | Variable | Meaning |
 | --- | --- |
 | `run_id` | Scopes VM/evidence names; 3–40 characters. Also the `run_parameter` version to read |
-| `run_config_name` | Hydra Run Recipe to train, `runs/<recipe>` from `conf/runs/<recipe>.yaml`. Preflight sets it from `--config-name` |
+| `run_config_name` | Hydra Run Recipe to train: the file name in `conf/runs/` without `.yaml`, such as `detection`. Preflight sets it from `--config-name` |
 | `run_parameter` | Global Parameter Manager YAML parameter that holds the run settings |
 | `project_id` | Project that owns the VM and `run_parameter` |
 | `service_account_email` | Existing reviewed VM identity |
@@ -113,7 +113,7 @@ with the exact deployment inputs:
 
 ```bash
 uv run --frozen python terraform/preflight/preflight.py \
-  --config-name runs/detection --var-file /path/to/run.tfvars
+  --config-name detection --var-file /path/to/run.tfvars
 ```
 
 Preflight verifies the canonical repository shape, Terraform syntax/schema and

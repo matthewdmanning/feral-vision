@@ -124,13 +124,13 @@ variable "project_id" {
 }
 
 variable "run_config_name" {
-  description = "Hydra config name of the Run Recipe to train: runs/<name>, from conf/runs/<name>.yaml. Preflight sets it from --config-name."
+  description = "Run Recipe to train: the file name in conf/runs/ without .yaml, such as detection. Preflight sets it from --config-name."
   type        = string
   nullable    = false
 
   validation {
-    condition     = can(regex("^runs/[A-Za-z0-9][A-Za-z0-9._-]*$", var.run_config_name))
-    error_message = "run_config_name must be runs/<name>, where conf/runs/<name>.yaml exists."
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._-]*$", var.run_config_name))
+    error_message = "run_config_name must be a file name in conf/runs/ without the folder or .yaml."
   }
 }
 

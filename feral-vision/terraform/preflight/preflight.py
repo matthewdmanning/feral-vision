@@ -530,9 +530,7 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
         "canonical_startup_script",
         (
             isinstance(startup_script, str)
-            and bool(run_config_name)
-            and run_config_name.startswith("runs/")
-            and run_config_name in startup_script
+            and f'readonly run_config_name="{run_config_name}"' in startup_script
             and "dataset-artifact.json" in startup_script
             and "dvc init" not in startup_script.lower()
             and "dvc repro" not in startup_script.lower()
@@ -927,8 +925,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--config-name",
         required=True,
-        choices=[f"runs/{path.stem}" for path in sorted(conf_dir.glob("runs/*.yaml"))],
-        help="Hydra Run Recipe to train, named after its file in conf/runs/.",
+        choices=[path.stem for path in sorted(conf_dir.glob("runs/*.yaml"))],
+        help="Run Recipe to train: its file name in conf/runs/ without .yaml.",
     )
     parser.add_argument("--var-file", type=Path)
     parser.add_argument("--var", action="append", default=[], metavar="NAME=VALUE")

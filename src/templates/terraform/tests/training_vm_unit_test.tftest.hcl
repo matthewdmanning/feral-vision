@@ -49,7 +49,7 @@ variables {
   gcs_uri_prefix        = var.test_gcs_uri_prefix
   bucket_name           = "test-dataset-bucket"
   bucket_project_id     = "test-project"
-  run_config_name       = "runs/detection"
+  run_config_name       = "detection"
   run_id                = "run-20260921-abc"
   run_parameter         = "fv-run-test"
   project_id            = "test-project"
@@ -128,9 +128,9 @@ run "single_gpu_trainer_shape_is_fixed" {
 
   assert {
     condition = (
-      output.run_config_name == "runs/detection" &&
-      strcontains(google_compute_instance.trainer.metadata_startup_script, "-e CONFIG_NAME=\"$run_config_name\"") &&
-      strcontains(google_compute_instance.trainer.metadata_startup_script, "runs/detection")
+      output.run_config_name == "detection" &&
+      strcontains(google_compute_instance.trainer.metadata_startup_script, "-e CONFIG_NAME=\"runs/$run_config_name\"") &&
+      strcontains(google_compute_instance.trainer.metadata_startup_script, "readonly run_config_name=\"detection\"")
     )
     error_message = "The startup script must pass the selected run_config_name into docker run."
   }
@@ -432,7 +432,7 @@ run "custom_inputs_reach_the_vm_and_startup" {
 run "accepts_another_run_recipe" {
   command = plan
   module { source = "../runs/training_vm" }
-  variables { run_config_name = "runs/atrw_reid" }
+  variables { run_config_name = "atrw_reid" }
 
   override_data {
     target = data.google_parameter_manager_parameter_version.run
@@ -447,8 +447,8 @@ run "accepts_another_run_recipe" {
 
   assert {
     condition = (
-      output.run_config_name == "runs/atrw_reid" &&
-      strcontains(google_compute_instance.trainer.metadata_startup_script, "readonly run_config_name=\"runs/atrw_reid\"")
+      output.run_config_name == "atrw_reid" &&
+      strcontains(google_compute_instance.trainer.metadata_startup_script, "readonly run_config_name=\"atrw_reid\"")
     )
     error_message = "Another Hydra Run Recipe must reach the startup script unchanged."
   }
@@ -462,7 +462,7 @@ run "accepts_another_run_recipe" {
 run "rejects_an_invalid_run_config_name" {
   command = plan
   module { source = "../runs/training_vm" }
-  variables { run_config_name = "invalid-recipe" }
+  variables { run_config_name = "runs/detection" }
   expect_failures = [var.run_config_name]
 }
 

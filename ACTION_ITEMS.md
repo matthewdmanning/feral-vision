@@ -36,7 +36,7 @@ Open work, most blocking first. Remove an item when it is done.
   and produces a saved plan plus deployment reports, not a running VM:
 
   ```bash
-  uv run --frozen python terraform/preflight/preflight.py --config-name runs/detection --var-file terraform/runs/training_vm/run.tfvars
+  uv run --frozen python terraform/preflight/preflight.py --config-name detection --var-file terraform/runs/training_vm/run.tfvars
   ```
 
 ## Dataset and DVC remaining work

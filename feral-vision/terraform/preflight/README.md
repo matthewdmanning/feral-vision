@@ -68,19 +68,19 @@ Local state, `.terraform/`, and saved plans are private generated files.
 
 ```bash
 uv run --frozen python terraform/preflight/preflight.py \
-  --config-name runs/detection \
+  --config-name detection \
   --var-file /path/to/run.tfvars
 ```
 
 `--config-name` is required and has no default. It accepts only the recipes in
-`conf/runs/`: `conf/runs/detection.yaml` is `runs/detection`. Preflight passes
+`conf/runs/`: `conf/runs/detection.yaml` is `detection`. Preflight passes
 it to Terraform as `run_config_name`.
 
 Individual Terraform variables may also be supplied directly:
 
 ```bash
 uv run --frozen python terraform/preflight/preflight.py \
-  --config-name runs/detection \
+  --config-name detection \
   --var 'run_id=run-20260926-a' \
   --var 'run_parameter=fv-run-dev' \
   --var 'project_id=my-project' \

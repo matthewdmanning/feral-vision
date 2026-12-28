@@ -213,7 +213,7 @@ checkpoint "starting recipe=$run_config_name"
 docker run --rm \
   --gpus all \
   -v "$local_ssd_mount_dir:/data" \
-  -e CONFIG_NAME="$run_config_name" \
+  -e CONFIG_NAME="runs/$run_config_name" \
   -e TRAIN_DATA="$dataset_container_mount_dir" \
   -e DATASET_ARTIFACT_MANIFEST="$dataset_manifest_container_path" \
   -e DATASET_ARTIFACT_SHA256="$dataset_artifact_sha256" \

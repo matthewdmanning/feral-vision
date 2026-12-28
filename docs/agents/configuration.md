@@ -11,7 +11,7 @@ single mandatory experiment. Use `src/sightkit_learn/config/` as the contract;
 Hydra composition produces an OmegaConf `DictConfig`.
 
 The GPU deployment trains the recipe that preflight's `--config-name` selects
-from `conf/runs/`, for example `runs/detection`; it has no default recipe. The
+from `conf/runs/`, for example `detection`; it has no default recipe. The
 recipe name is configuration, not environment, so Parameter Manager does not
 hold it. See the
 [training guide](../guide/training.rst) for configuration and output handling.
