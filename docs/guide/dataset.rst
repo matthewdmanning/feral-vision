@@ -189,8 +189,17 @@ The implemented producers have different contracts:
   is not a Dataset-producing stage. The older image-only ``run_augment_stage``
   does not preserve detection annotations and is not the registration workflow.
 * ``materialize_detection_variant`` co-transforms YOLO boxes and images using
-  the configured operations and ``seed + image_index``. Its producer must retain
-  the source Artifact link, operations, seed, and ordering as lineage.
+  the configured operations. Each image's random seed comes from ``seed`` and the
+  image's path, so adding an image does not change the others. It records the
+  operations, seed, package versions, and input Dataset in
+  ``image-changes.jsonl``. Its producer must retain the source Artifact link as
+  lineage.
+
+Record a manual edit of an image with
+``python -m sightkit_learn.data.image_changes record``, which keeps the original.
+Its ``check`` command finds changes without a record::
+
+   uv run --frozen python -m sightkit_learn.data.image_changes check ROOT
 
 COCO acquisition requires either a compatible native reader or conversion for
 the legacy per-image annotation reader. Registering raw COCO with DVC is valid;
