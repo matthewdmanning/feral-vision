@@ -63,6 +63,48 @@ file names in `dataset-artifact.json`. It blocks two files of one used type for
 an image, and warns when an image has other extra files. A recipe with its own
 `train.dataloader` chooses its files itself, so preflight only warns.
 
+## Dataset facts
+
+`data.image_facts` reads image sizes, channels, and box sizes from file headers
+and labels. `read_image_records` returns one record per image, and
+`summarize_images` returns a JSON summary. It reads YOLO `.txt` files with the
+image's relative path, or `annotations/instances.json`.
+
+## Image change records
+
+**Requirement:** every change to a saved image has a record in
+`image-changes.jsonl`, in the Dataset root.
+
+| The change was made by | Record |
+| --- | --- |
+| A deterministic program | One program record: code, settings, package versions, and the Dataset ID of the input and output |
+| Anything else, such as a manual edit | One edit record per changed file. The original stays in `originals/`; with the edited file, it is the exact edit |
+
+A program is deterministic only when a second run in the same environment gives
+the same pixels. Take each image's random seed from
+`data.image_changes.image_seed`, never from its position in a list, and test that
+two runs match. Otherwise, record each edit.
+
+`run_augment_stage` and `materialize_detection_variant` write a program record.
+Record a manual edit with the command below. Do not change files in a Dataset by
+hand:
+
+```bash
+uv run --frozen python -m sightkit_learn.data.image_changes record ROOT images/a.jpg EDITED.jpg
+uv run --frozen python -m sightkit_learn.data.image_changes check ROOT
+```
+
+- If the image has annotations, `record` needs `--annotation EDITED` or
+  `--annotation-unchanged`.
+- `--steps FILE.json` stores the exact steps, when the editing tool exports them.
+- `check` fails on a change without a record. It reports "unknown" when the
+  Dataset has neither records nor `dataset-artifact.json`.
+- Adding or removing images makes a new Dataset. It is not an image change.
+
+The publisher uploads every file in the Dataset root, so records and originals
+are published with the images. Changes made while training loads images, such as
+`data.fit`, are not saved and have no record here.
+
 ## Runtime packaging for training and inference
 
 Dataset readers and transforms establish the native sample contract. For COCO
