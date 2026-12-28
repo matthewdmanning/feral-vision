@@ -12,7 +12,7 @@ alone they fail with `No such file or directory: 'dvc'`.
 Run the full suite in parallel, as the quality workflow does:
 
 ```bash
-OMP_NUM_THREADS=1 uv run --frozen pytest -q -n auto --dist worksteal
+OMP_NUM_THREADS=1 uv run --frozen pytest -q -m "not as_needed" -n auto --dist worksteal
 ```
 
 Tests that need an MLflow store use the `mlflow_database_uri` fixture. It copies
