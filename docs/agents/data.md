@@ -65,16 +65,17 @@ an image, and warns when an image has other extra files. A recipe with its own
 
 ## Conform data to a model
 
-Image facts and image fitting have one purpose: to conform data to the
+Image measurements and image fitting have one purpose: to conform data to the
 requirements of a model, for training or inference. They are steps of those
 workflows, not a standalone module. Do not use them to version, edit, or curate
 a Dataset.
 
-- `data.image_facts` reads image sizes, channels, and box sizes from file headers
-  and labels, to compare them with `model.details`. `read_image_records` returns
-  one record per image, and `summarize_image_records` returns a JSON summary. It
-  reads YOLO `.txt` files with the image's relative path, or
-  `annotations/instances.json`.
+- `data.image_measurements` reads image sizes, channels, and box sizes from file
+  headers and labels, to compare them with `model.details`.
+  `read_image_measurements` returns one entry per image, and
+  `summarize_image_measurements` returns a JSON summary. Boxes come from
+  `annotations/<image name>.txt` in YOLO format, as in the training loader, or
+  from `annotations/instances.json`.
 - [`data.fit`](training.md#built-in-loader) resizes, pads, or crops images while
   training loads them. It saves no images.
 

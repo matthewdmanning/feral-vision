@@ -1,4 +1,4 @@
-"""Read the image facts needed to conform a Dataset to a model.
+"""Measure a Dataset's images, to conform them to a model.
 
 The sizes, channels, and boxes are compared with the requirements of a model, to
 choose how images are fitted for training or inference. This is a step of those
@@ -22,8 +22,8 @@ from sightkit_learn.data.annotations import BBoxAnnotation
 
 
 @dataclass(frozen=True)
-class ImageRecord:
-    """Facts about one image file.
+class ImageMeasurement:
+    """Sizes of one image file and of its labeled boxes.
 
     Parameters
     ----------
@@ -44,13 +44,14 @@ class ImageRecord:
     boxes: np.ndarray
 
 
-def read_image_records(root: str | Path) -> list[ImageRecord]:
-    """Read the facts of every image under ``root/images/``.
+def read_image_measurements(root: str | Path) -> list[ImageMeasurement]:
+    """Measure every image under ``root/images/``.
 
-    Only file headers are read. Boxes come from the YOLO file with the image's
-    relative path in ``annotations/``, or else from
-    ``annotations/instances.json`` in COCO format. COCO crowd regions are left
-    out, because one surrounds many objects.
+    Only file headers are read. Boxes come from ``annotations/<image name>.txt``
+    in YOLO format, or else from ``annotations/instances.json`` in COCO format.
+    As in the training loader, a YOLO file is never in a subfolder of
+    ``annotations/``. COCO crowd regions are left out, because one surrounds many
+    objects.
 
     Parameters
     ----------
@@ -59,8 +60,8 @@ def read_image_records(root: str | Path) -> list[ImageRecord]:
 
     Returns
     -------
-    list[ImageRecord]
-        One record per image, sorted by path.
+    list[ImageMeasurement]
+        One entry per image, sorted by path.
 
     Raises
     ------
@@ -77,7 +78,7 @@ def read_image_records(root: str | Path) -> list[ImageRecord]:
         raise FileNotFoundError(f"Dataset has no images/ folder: {root}")
 
     coco_boxes = _coco_boxes(annotations / "instances.json")
-    records = []
+    measurements = []
     for file in images.rglob("*"):
         if not file.is_file() or file.suffix.lower() not in IMAGE_SUFFIXES:
             continue
@@ -85,22 +86,24 @@ def read_image_records(root: str | Path) -> list[ImageRecord]:
         with Image.open(file) as image:
             width, height = image.size
             channels = 3 if image.mode == "P" else len(image.getbands())
-        labels = annotations / path.with_suffix(".txt")
+        labels = annotations / f"{path.stem}.txt"
         if labels.is_file():
             boxes = _yolo_boxes(labels, height, width)
         else:
             boxes = coco_boxes.get(path.as_posix(), np.zeros((0, 4), np.float32))
-        records.append(ImageRecord(path, height, width, channels, boxes))
-    return sorted(records, key=lambda record: record.path)
+        measurements.append(ImageMeasurement(path, height, width, channels, boxes))
+    return sorted(measurements, key=lambda measurement: measurement.path)
 
 
-def summarize_image_records(records: Sequence[ImageRecord]) -> dict[str, Any]:
+def summarize_image_measurements(
+    measurements: Sequence[ImageMeasurement],
+) -> dict[str, Any]:
     """Summarize image and box sizes as JSON types.
 
     Parameters
     ----------
-    records : Sequence[ImageRecord]
-        Facts from :func:`read_image_records`.
+    measurements : Sequence[ImageMeasurement]
+        Result of :func:`read_image_measurements`.
 
     Returns
     -------
@@ -113,23 +116,25 @@ def summarize_image_records(records: Sequence[ImageRecord]) -> dict[str, Any]:
         ``box_coverage`` is the median share of the image inside any box. A
         value is ``None`` when there is nothing to measure.
     """
-    boxed = [record for record in records if len(record.boxes)]
+    boxed = [measurement for measurement in measurements if len(measurement.boxes)]
     short_sides = [
         side
-        for record in boxed
-        for side in (record.boxes[:, 2:] - record.boxes[:, :2]).min(axis=1).tolist()
+        for measurement in boxed
+        for side in (measurement.boxes[:, 2:] - measurement.boxes[:, :2])
+        .min(axis=1)
+        .tolist()
     ]
-    channels = Counter(record.channels for record in records)
+    channels = Counter(measurement.channels for measurement in measurements)
     return {
-        "images": len(records),
-        "height": _spread([record.height for record in records]),
-        "width": _spread([record.width for record in records]),
+        "images": len(measurements),
+        "height": _spread([measurement.height for measurement in measurements]),
+        "width": _spread([measurement.width for measurement in measurements]),
         "channels": {str(count): channels[count] for count in sorted(channels)},
         "images_with_boxes": len(boxed),
-        "boxes_per_image": _spread([len(record.boxes) for record in boxed]),
+        "boxes_per_image": _spread([len(measurement.boxes) for measurement in boxed]),
         "box_short_side": float(np.median(short_sides)) if boxed else None,
         "box_coverage": (
-            float(np.median([_box_coverage(record) for record in boxed]))
+            float(np.median([_box_coverage(measurement) for measurement in boxed]))
             if boxed
             else None
         ),
@@ -177,10 +182,10 @@ def _spread(values: Sequence[int]) -> dict[str, float] | None:
     }
 
 
-def _box_coverage(record: ImageRecord) -> float:
+def _box_coverage(measurement: ImageMeasurement) -> float:
     """Return the share of an image inside any box, counting overlaps once."""
-    limits = [record.width, record.height] * 2
-    boxes = np.clip(record.boxes.astype(np.float64), 0, limits)
+    limits = [measurement.width, measurement.height] * 2
+    boxes = np.clip(measurement.boxes.astype(np.float64), 0, limits)
     xs, ys = np.unique(boxes[:, [0, 2]]), np.unique(boxes[:, [1, 3]])
     covered = np.zeros((len(ys) - 1, len(xs) - 1), dtype=bool)
     for left, top, right, bottom in boxes:
@@ -188,4 +193,4 @@ def _box_coverage(record: ImageRecord) -> float:
         columns = slice(np.searchsorted(xs, left), np.searchsorted(xs, right))
         covered[rows, columns] = True
     area = (np.diff(ys)[:, None] * np.diff(xs)[None] * covered).sum()
-    return float(area / (record.width * record.height))
+    return float(area / (measurement.width * measurement.height))

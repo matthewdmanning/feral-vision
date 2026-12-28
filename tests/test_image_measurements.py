@@ -1,4 +1,4 @@
-"""Contracts for reading image and box facts of a Dataset."""
+"""Contracts for measuring the images and boxes of a Dataset."""
 
 from __future__ import annotations
 
@@ -9,7 +9,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from sightkit_learn.data.image_facts import read_image_records, summarize_image_records
+from sightkit_learn.data.image_measurements import (
+    read_image_measurements,
+    summarize_image_measurements,
+)
 
 
 def _save(root: Path, name: str, size: tuple[int, int], mode: str = "RGB") -> None:
@@ -29,34 +32,34 @@ def _label(root: Path, name: str, text: str) -> None:
     ("mode", "channels"),
     [("L", 1), ("I;16", 1), ("P", 3), ("RGB", 3), ("RGBA", 4)],
 )
-def test_records_hold_the_stored_size_and_channels(tmp_path, mode, channels):
+def test_measurements_hold_the_stored_size_and_channels(tmp_path, mode, channels):
     _save(tmp_path, "a.png", (12, 20), mode)
 
-    [record] = read_image_records(tmp_path)
+    [image] = read_image_measurements(tmp_path)
 
-    assert record.path == Path("a.png")
-    assert (record.height, record.width) == (12, 20)
-    assert record.channels == channels
-    assert record.boxes.shape == (0, 4)
-    assert record.boxes.dtype == np.float32
+    assert image.path == Path("a.png")
+    assert (image.height, image.width) == (12, 20)
+    assert image.channels == channels
+    assert image.boxes.shape == (0, 4)
+    assert image.boxes.dtype == np.float32
 
 
-def test_records_are_sorted_and_skip_other_files(tmp_path):
+def test_measurements_are_sorted_and_skip_other_files(tmp_path):
     for name in ("b.png", "class_2/a.jpg", "class_1/c.webp"):
         _save(tmp_path, name, (8, 8))
     (tmp_path / "images" / "notes.csv").write_text("not an image")
 
-    paths = [record.path.as_posix() for record in read_image_records(tmp_path)]
+    paths = [image.path.as_posix() for image in read_image_measurements(tmp_path)]
 
     assert paths == ["b.png", "class_1/c.webp", "class_2/a.jpg"]
 
 
-def test_yolo_and_coco_boxes_give_equal_records(tmp_path):
+def test_yolo_and_coco_boxes_give_equal_measurements(tmp_path):
     yolo, coco = tmp_path / "yolo", tmp_path / "coco"
     for root in (yolo, coco):
         _save(root, "sub/a.png", (40, 80))
         _save(root, "b.png", (30, 30))
-    _label(yolo, "sub/a.txt", "0 0.25 0.5 0.25 0.5\n1 0.75 0.5 0.25 0.5\n")
+    _label(yolo, "a.txt", "0 0.25 0.5 0.25 0.5\n1 0.75 0.5 0.25 0.5\n")
     boxes = [[10, 10, 20, 20], [50, 10, 20, 20]]
     instances = {
         "images": [
@@ -71,11 +74,11 @@ def test_yolo_and_coco_boxes_give_equal_records(tmp_path):
     _label(coco, "instances.json", json.dumps(instances))
 
     for ours, theirs in zip(
-        read_image_records(yolo), read_image_records(coco), strict=True
+        read_image_measurements(yolo), read_image_measurements(coco), strict=True
     ):
         assert ours.path == theirs.path
         np.testing.assert_allclose(ours.boxes, theirs.boxes)
-    [plain, boxed] = read_image_records(coco)
+    [plain, boxed] = read_image_measurements(coco)
     assert plain.boxes.shape == (0, 4)
     np.testing.assert_allclose(boxed.boxes, [[10, 10, 30, 30], [50, 10, 70, 30]])
 
@@ -95,7 +98,7 @@ def test_box_without_width_or_height_is_rejected(tmp_path, label_format, size):
         _label(tmp_path, "instances.json", json.dumps(instances))
 
     with pytest.raises(ValueError, match="box"):
-        read_image_records(tmp_path)
+        read_image_measurements(tmp_path)
 
 
 def test_summary_describes_sizes_channels_and_boxes(tmp_path):
@@ -106,7 +109,7 @@ def test_summary_describes_sizes_channels_and_boxes(tmp_path):
     _label(tmp_path, "a.txt", "0 0.25 0.5 0.5 0.5\n0 0.5 0.5 0.5 0.5\n")
 
     summary = json.loads(
-        json.dumps(summarize_image_records(read_image_records(tmp_path)))
+        json.dumps(summarize_image_measurements(read_image_measurements(tmp_path)))
     )
 
     assert summary == {
@@ -124,7 +127,7 @@ def test_summary_describes_sizes_channels_and_boxes(tmp_path):
 def test_summary_without_images_has_no_measurements(tmp_path):
     (tmp_path / "images").mkdir()
 
-    summary = summarize_image_records(read_image_records(tmp_path))
+    summary = summarize_image_measurements(read_image_measurements(tmp_path))
 
     assert summary["images"] == 0
     assert summary["height"] is None
@@ -133,4 +136,4 @@ def test_summary_without_images_has_no_measurements(tmp_path):
 
 def test_missing_images_folder_is_reported(tmp_path):
     with pytest.raises(FileNotFoundError, match="no images/ folder"):
-        read_image_records(tmp_path)
+        read_image_measurements(tmp_path)
