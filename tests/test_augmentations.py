@@ -12,6 +12,7 @@ import pytest
 from omegaconf import OmegaConf
 
 # project
+from sightkit_learn.data.annotations import BBoxAnnotation
 from sightkit_learn.data.augmentations import (
     AugmentationSweep,
     _instantiate_transform,
@@ -270,6 +271,25 @@ def test_materialize_detection_variant_cotransforms_yolo_boxes_without_duplicati
     np.testing.assert_allclose(
         [float(value) for value in box], [0.75, 0.5, 0.2, 0.4], rtol=1e-5
     )
+
+
+def test_materialize_detection_variant_accepts_rounded_edge_boxes(tmp_path) -> None:
+    """Six-decimal rounding can put a box that touches the edge just outside it."""
+    source = tmp_path / "raw"
+    _save_image(source / "images" / "animal.png", 0)
+    (source / "annotations").mkdir()
+    # The left edge is 0.248559 - 0.497119 / 2 = -5e-7. The blank line is ignored.
+    (source / "annotations" / "animal.txt").write_text(
+        "3 0.248559 0.5 0.497119 0.4\n\n"
+    )
+
+    destination = materialize_detection_variant(
+        source, tmp_path / "augmented", [{"name": "HorizontalFlip", "p": 1.0}], seed=7
+    )
+
+    moved = BBoxAnnotation(destination / "annotations" / "animal.txt").load()
+    assert moved.class_ids.tolist() == [3]
+    np.testing.assert_allclose(moved.boxes, [[0.751441, 0.5, 0.497119, 0.4]], atol=2e-6)
 
 
 # ---------------------------------------------------------------------------

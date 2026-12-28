@@ -13,6 +13,7 @@ import numpy as np
 from omegaconf import DictConfig, OmegaConf
 
 from sightkit_learn.config.store import register_configs
+from sightkit_learn.data.annotations import BBoxAnnotation
 from sightkit_learn.data.image_changes import (
     append_change,
     dataset_id,
@@ -638,7 +639,8 @@ def materialize_detection_variant(
     Raises
     ------
     ValueError
-        If ``images/`` or ``annotations/`` is missing.
+        If ``images/`` or ``annotations/`` is missing, or a box has no size or
+        passes the image edge.
     FileNotFoundError
         If an image cannot be read or has no annotation file.
     OSError
@@ -659,7 +661,11 @@ def materialize_detection_variant(
     output_annotations.mkdir(parents=True, exist_ok=True)
     pipeline = A.Compose(
         [_instantiate_transform(operation) for operation in operations],
-        bbox_params=A.BboxParams(format="yolo", label_fields=["class_labels"]),
+        bbox_params=A.BboxParams(
+            format="yolo",
+            label_fields=["class_labels"],
+            clip=True,  # only rounding is left to clip after loading
+        ),
     )
 
     for image_path in _image_paths(source_images):
@@ -671,14 +677,12 @@ def materialize_detection_variant(
         image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
         if image is None:
             raise FileNotFoundError(f"could not read image {image_path}")
-        rows = [
-            line.split() for line in annotation_path.read_text().splitlines() if line
-        ]
-        class_labels = [int(row[0]) for row in rows]
-        boxes = [[float(value) for value in row[1:5]] for row in rows]
+        labels = BBoxAnnotation(annotation_path).load()
         relative_image = image_path.relative_to(source_images)
         pipeline.set_random_seed(image_seed(seed, relative_image.as_posix()))
-        augmented = pipeline(image=image, bboxes=boxes, class_labels=class_labels)
+        augmented = pipeline(
+            image=image, bboxes=labels.boxes, class_labels=labels.class_ids
+        )
 
         destination_image = output_images / relative_image
         destination_image.parent.mkdir(parents=True, exist_ok=True)
