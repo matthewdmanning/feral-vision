@@ -9,7 +9,9 @@ Run pytest through `uv run`, which puts `.venv/bin` on `PATH`. The DVC
 registration tests call the `dvc` command; with `.venv/bin/python -m pytest`
 alone they fail with `No such file or directory: 'dvc'`.
 
-Run the full suite in parallel, as the quality workflow does:
+The full suite runs only in GitHub checks. Agents must not run it in a session,
+including through `tools/validate_ci.sh`. For reference, the user's command to
+run it in parallel, as the quality workflow does, is:
 
 ```bash
 OMP_NUM_THREADS=1 uv run --frozen pytest -q -m "not as_needed and not future" -n auto --dist worksteal
