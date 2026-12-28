@@ -17,6 +17,7 @@ jobs:
     uses: ./.github/workflows/quality.yml
     with:
       python-versions: '["3.12", "3.13"]'
+      as-needed: true
 
   build:
     name: Distribution build
