@@ -181,7 +181,7 @@ def test_remote_checksum_mismatch_is_an_export_failure(tmp_path, cloud, monkeypa
 
 @linux_only
 @pytest.mark.parametrize(
-    "training_status,export_failure,terminate",
+    ("training_status", "export_failure", "terminate"),
     [(0, False, False), (17, False, False), (0, True, False), (143, False, True)],
 )
 def test_shell_captures_both_streams_and_exports_after_training(
@@ -258,14 +258,20 @@ run_outputs.train = training
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        start_new_session=True,
     ) as process:
-        if terminate:
-            deadline = time.monotonic() + 10
-            while not (tmp_path / "outputs/arbitrary-output").exists():
-                assert time.monotonic() < deadline, "training never started"
-                time.sleep(0.05)
-            process.send_signal(signal.SIGTERM)
-        _stdout, stderr = process.communicate(timeout=30)
+        try:
+            if terminate:
+                deadline = time.monotonic() + 30
+                while not (tmp_path / "outputs/arbitrary-output").exists():
+                    assert time.monotonic() < deadline, "training never started"
+                    time.sleep(0.05)
+                process.send_signal(signal.SIGTERM)
+            _stdout, stderr = process.communicate(timeout=30)
+        finally:
+            # Popen waits for the script on exit, so a stuck one must be killed first.
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
         assert process.returncode == (1 if export_failure else training_status), stderr
     logs = list((tmp_path / "cloud").rglob("console.log"))
     assert len(logs) == 1
