@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
+import albumentations as A
 import cv2
 import numpy as np
 import torch
-from torchvision import tv_tensors
-from torchvision.transforms import v2
-from torchvision.transforms.v2 import functional as F
+from albumentations.augmentations.crops.transforms import BaseCrop
 
 from sightkit_learn.config.schema import ImageFit
 from sightkit_learn.data.annotations import (
@@ -20,8 +19,15 @@ from sightkit_learn.data.annotations import (
     MaskAnnotation,
 )
 
-# Border gray used by Ultralytics, as a share of the 8-bit range.
-_PAD_GRAY = 114 / 255
+# Border gray used by Ultralytics, for the value range of each image type.
+_PAD_GRAY = {
+    np.dtype(np.uint8): 114,
+    np.dtype(np.uint16): 114 * 257,
+    np.dtype(np.float32): 114 / 255,
+}
+# Mask value of border pixels, which show no part of the image. TorchVision's
+# segmentation references ignore the same value.
+MASK_FILL = 255
 
 
 def preprocess(image: np.ndarray, size: int = 256) -> torch.Tensor:
@@ -55,7 +61,7 @@ def preprocess(image: np.ndarray, size: int = 256) -> torch.Tensor:
         raise ValueError(f"unsupported image shape for preprocessing: {image.shape}")
 
     resized = cv2.resize(rgb, (size, size), interpolation=cv2.INTER_LINEAR)
-    return F.to_dtype(F.to_image(resized), dtype=torch.float32, scale=True)
+    return _to_chw_tensor(resized).float() / 255
 
 
 def crop_window(
@@ -99,7 +105,142 @@ def crop_window(
     return top, left, crop_height, crop_width
 
 
-class FitImage(v2.Transform):
+def _to_chw_tensor(image: np.ndarray) -> torch.Tensor:
+    """Convert an ``(H, W, C)`` array to a ``(C, H, W)`` tensor of the same type."""
+    return torch.from_numpy(np.ascontiguousarray(image.transpose(2, 0, 1)))
+
+
+class CropToBoxes(BaseCrop):
+    """Cut one window around all boxes; keep the whole image without boxes.
+
+    Parameters
+    ----------
+    margin : float, default=0.1
+        Border on each side, as a fraction of the joined box size.
+    """
+
+    def __init__(self, margin: float = 0.1) -> None:
+        super().__init__(p=1.0)
+        self.margin = margin
+
+    def get_params_dependent_on_data(
+        self, params: dict[str, Any], data: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Choose the window from the boxes of the sample.
+
+        Parameters
+        ----------
+        params : dict[str, Any]
+            Holds the image ``shape``.
+        data : dict[str, Any]
+            Holds ``bboxes`` as normalized XYXY rows.
+
+        Returns
+        -------
+        dict[str, Any]
+            ``crop_coords`` as pixel ``(x_min, y_min, x_max, y_max)``.
+        """
+        height, width = params["shape"][:2]
+        boxes = data["bboxes"]
+        if not len(boxes):
+            return {"crop_coords": (0, 0, width, height)}
+        # Rounding stops float noise from adding a pixel to the window.
+        corners = np.round(boxes[:, :4] * [width, height, width, height], 2)
+        top, left, crop_height, crop_width = crop_window(
+            corners, (height, width), self.margin
+        )
+        return {"crop_coords": (left, top, left + crop_width, top + crop_height)}
+
+
+class AnnotationTransform:
+    """Run Albumentations transforms on an image and its project annotations.
+
+    The image, boxes, and masks change together. A box without a size or past the
+    image edge raises ``ValueError``. Other annotation types pass through
+    unchanged.
+
+    Parameters
+    ----------
+    transforms : Sequence[albumentations.BasicTransform]
+        Transforms to run in order.
+    """
+
+    def __init__(self, transforms: Sequence[A.BasicTransform]) -> None:
+        self.pipeline = A.Compose(
+            list(transforms),
+            bbox_params=A.BboxParams(
+                format="yolo",
+                label_fields=["class_ids", "owners"],
+                clip=True,  # only rounding is left to clip after check_boxes
+            ),
+        )
+
+    def __call__(self, image: Any, annotations: list[Annotation] | None = None) -> Any:
+        """Transform one sample.
+
+        Parameters
+        ----------
+        image : torch.Tensor or array-like
+            ``(C, H, W)`` tensor, or an ``(H, W)`` or ``(H, W, C)`` array or PIL
+            image.
+        annotations : list[Annotation], optional
+            Loaded annotations of the image. They are not modified.
+
+        Returns
+        -------
+        torch.Tensor or tuple[torch.Tensor, list[Annotation]]
+            The ``(C, H, W)`` image, with new annotations when any were given.
+        """
+        if isinstance(image, torch.Tensor):
+            pixels = np.ascontiguousarray(image.permute(1, 2, 0).numpy())
+        else:
+            pixels = np.atleast_3d(np.asarray(image))
+
+        boxes = [np.zeros((0, 4), dtype=np.float32)]
+        class_ids = [np.zeros(0, dtype=np.int64)]
+        owners = [np.zeros(0, dtype=np.int64)]
+        masks: dict[int, np.ndarray] = {}
+        for index, annotation in enumerate(annotations or []):
+            if isinstance(annotation, BBoxAnnotation):
+                assert annotation.boxes is not None
+                assert annotation.class_ids is not None
+                annotation.check_boxes()
+                boxes.append(annotation.boxes)
+                class_ids.append(annotation.class_ids)
+                owners.append(np.full(len(annotation.boxes), index))
+            elif isinstance(annotation, MaskAnnotation):
+                assert annotation.mask is not None
+                masks[index] = annotation.mask
+
+        output = self.pipeline(
+            image=pixels,
+            bboxes=np.concatenate(boxes),
+            class_ids=np.concatenate(class_ids),
+            owners=np.concatenate(owners),
+            **({"masks": list(masks.values())} if masks else {}),
+        )
+        fitted = _to_chw_tensor(output["image"])
+        if annotations is None:
+            return fitted
+
+        moved_boxes = np.asarray(output["bboxes"], dtype=np.float32).reshape(-1, 4)
+        moved_ids = np.asarray(output["class_ids"], dtype=np.int64)
+        moved_owners = np.asarray(output["owners"], dtype=np.int64)
+        moved_masks = dict(zip(masks, output.get("masks", []), strict=True))
+        results: list[Annotation] = []
+        for index, annotation in enumerate(annotations):
+            if isinstance(annotation, BBoxAnnotation):
+                own = moved_owners == index
+                annotation = replace(
+                    annotation, boxes=moved_boxes[own], class_ids=moved_ids[own]
+                )
+            elif isinstance(annotation, MaskAnnotation):
+                annotation = replace(annotation, mask=moved_masks[index])
+            results.append(annotation)
+        return fitted, results
+
+
+class FitImage:
     """Give an image, its boxes, and its masks one square size.
 
     Parameters
@@ -109,198 +250,63 @@ class FitImage(v2.Transform):
     fit : str, default="resize"
         An :class:`~sightkit_learn.config.schema.ImageFit` value. ``resize``
         stretches the whole image. ``pad`` keeps the image shape and centers it
-        on a gray square. ``crop_to_box`` cuts one window around all boxes and
+        on a gray square, as Ultralytics does; border pixels of a mask get
+        :data:`MASK_FILL`. ``crop_to_box`` cuts one window around all boxes and
         resizes it; without boxes it resizes the whole image.
     margin : float, default=0.1
         ``crop_to_box`` border on each side, as a fraction of the box size.
+    scale : bool, default=False
+        Return float pixels from 0 to 1 instead of the type of the image.
     """
 
-    def __init__(self, size: int, fit: str = "resize", margin: float = 0.1) -> None:
-        super().__init__()
-        self.size = size
+    def __init__(
+        self,
+        size: int,
+        fit: str = "resize",
+        margin: float = 0.1,
+        scale: bool = False,
+    ) -> None:
         self.fit = ImageFit(fit)
-        self.margin = margin
-
-    def check_inputs(self, flat_inputs: list[Any]) -> None:
-        """Reject masks for ``pad``, where a filled pixel would count as a class.
-
-        Parameters
-        ----------
-        flat_inputs : list[Any]
-            Every value in the sample.
-
-        Raises
-        ------
-        ValueError
-            If the sample has a mask and the fit is ``pad``.
-        """
-        if self.fit is ImageFit.pad and v2.has_any(flat_inputs, tv_tensors.Mask):
-            raise ValueError(
-                "fit 'pad' does not support masks: a filled mask pixel would"
-                " count as a class. Use 'resize' or 'crop_to_box'."
-            )
-
-    def make_params(self, flat_inputs: list[Any]) -> dict[str, Any]:
-        """Choose the scaled size and border, or the window to cut out.
-
-        Parameters
-        ----------
-        flat_inputs : list[Any]
-            The images, boxes, and masks in the sample.
-
-        Returns
-        -------
-        dict[str, Any]
-            ``size`` and ``padding`` for ``pad``; ``window`` otherwise.
-        """
-        height, width = v2.query_size(flat_inputs)
-        if self.fit is ImageFit.pad:
-            scale = self.size / max(height, width)
-            new_height = max(1, round(height * scale))
-            new_width = max(1, round(width * scale))
-            top = (self.size - new_height) // 2
-            left = (self.size - new_width) // 2
-            right = self.size - new_width - left
-            bottom = self.size - new_height - top
-            return {
-                "size": [new_height, new_width],
-                "padding": [left, top, right, bottom],
-            }
-
-        window = (0, 0, height, width)
-        if self.fit is ImageFit.crop_to_box and v2.has_any(
-            flat_inputs, tv_tensors.BoundingBoxes
-        ):
-            boxes = v2.get_bounding_boxes(flat_inputs)
-            if len(boxes):
-                corners = F.convert_bounding_box_format(
-                    boxes, new_format=tv_tensors.BoundingBoxFormat.XYXY
-                )
-                window = crop_window(corners, (height, width), self.margin)
-        return {"window": window}
-
-    def transform(self, inpt: Any, params: dict[str, Any]) -> Any:
-        """Apply the chosen geometry to one image, box set, or mask.
-
-        Parameters
-        ----------
-        inpt : Any
-            Image, boxes, or mask.
-        params : dict[str, Any]
-            Result of :meth:`make_params`.
-
-        Returns
-        -------
-        Any
-            The same type at the new size.
-        """
-        if self.fit is ImageFit.pad:
-            resized = F.resize(inpt, params["size"])
-            return F.pad(resized, params["padding"], fill=_pad_fill(inpt))
-        return F.resized_crop(inpt, *params["window"], [self.size, self.size])
-
-
-def _pad_fill(image: Any) -> float:
-    """Return the border gray for the value range of an image.
-
-    Parameters
-    ----------
-    image : Any
-        Image tensor or PIL image. Floating-point images use the range 0 to 1.
-
-    Returns
-    -------
-    float
-        Fill value: 114 for 8-bit images.
-    """
-    if not isinstance(image, torch.Tensor):
-        return 114
-    if image.is_floating_point():
-        return _PAD_GRAY
-    return round(_PAD_GRAY * torch.iinfo(image.dtype).max)
-
-
-def yolo_to_pixel_boxes(
-    boxes: np.ndarray, image_size: tuple[int, int]
-) -> tv_tensors.BoundingBoxes:
-    """Convert normalized YOLO boxes to TorchVision pixel boxes.
-
-    Parameters
-    ----------
-    boxes : numpy.ndarray
-        ``(N, 4)`` normalized ``x_center y_center width height`` boxes.
-    image_size : tuple[int, int]
-        Image ``(height, width)``.
-
-    Returns
-    -------
-    torchvision.tv_tensors.BoundingBoxes
-        The same boxes in pixels, in CXCYWH format.
-    """
-    height, width = image_size
-    scale = torch.tensor([width, height, width, height], dtype=torch.float32)
-    return tv_tensors.BoundingBoxes(
-        torch.as_tensor(boxes, dtype=torch.float32) * scale,
-        format="CXCYWH",
-        canvas_size=(height, width),
-    )
-
-
-class AnnotationTransform:
-    """Run a TorchVision v2 transform on an image and its project annotations.
-
-    Boxes return to normalized YOLO values for the new image size. Annotation
-    types other than boxes and masks pass through unchanged.
-
-    Parameters
-    ----------
-    transform : callable
-        Joint v2 transform, such as :class:`FitImage`. It must keep every box,
-        because class ids are not passed to it.
-    """
-
-    def __init__(self, transform: Callable[..., Any]) -> None:
-        self.transform = transform
-
-    def __call__(
-        self, image: torch.Tensor, annotations: list[Annotation]
-    ) -> tuple[torch.Tensor, list[Annotation]]:
-        """Transform one sample.
-
-        Parameters
-        ----------
-        image : torch.Tensor
-            ``(C, H, W)`` image.
-        annotations : list[Annotation]
-            Loaded annotations of the image. They are not modified.
-
-        Returns
-        -------
-        tuple[torch.Tensor, list[Annotation]]
-            The transformed image and new annotations.
-        """
-        height, width = image.shape[-2:]
-        targets: list[Any] = []
-        for annotation in annotations:
-            if isinstance(annotation, BBoxAnnotation):
-                assert annotation.boxes is not None
-                targets.append(yolo_to_pixel_boxes(annotation.boxes, (height, width)))
-            elif isinstance(annotation, MaskAnnotation):
-                targets.append(tv_tensors.Mask(annotation.mask))
+        finish = [A.ToFloat(p=1.0)] if scale else []
+        # Averaging pixels avoids jagged edges when a large image shrinks.
+        resize = A.Resize(size, size, area_for_downscale="image", p=1.0)
+        self._transforms: dict[Any, AnnotationTransform] = {}
+        for dtype, gray in _PAD_GRAY.items():
+            if self.fit is ImageFit.pad:
+                steps = [
+                    A.LongestMaxSize(size, p=1.0),
+                    A.PadIfNeeded(
+                        size,
+                        size,
+                        border_mode=cv2.BORDER_CONSTANT,
+                        fill=gray,
+                        fill_mask=MASK_FILL,
+                        p=1.0,
+                    ),
+                ]
+            elif self.fit is ImageFit.crop_to_box:
+                steps = [CropToBoxes(margin), resize]
             else:
-                targets.append(None)
+                steps = [resize]
+            self._transforms[dtype] = AnnotationTransform([*steps, *finish])
 
-        fitted, moved = self.transform(tv_tensors.Image(image), targets)
+    def __call__(self, image: Any, annotations: list[Annotation] | None = None) -> Any:
+        """Fit one sample; see :meth:`AnnotationTransform.__call__`.
 
-        results: list[Annotation] = []
-        for annotation, target in zip(annotations, moved, strict=True):
-            if isinstance(annotation, BBoxAnnotation):
-                new_height, new_width = target.canvas_size
-                scale = torch.tensor([new_width, new_height, new_width, new_height])
-                boxes = target.as_subclass(torch.Tensor) / scale
-                annotation = replace(annotation, boxes=boxes.numpy())
-            elif isinstance(annotation, MaskAnnotation):
-                mask = target.as_subclass(torch.Tensor).numpy()
-                annotation = replace(annotation, mask=mask)
-            results.append(annotation)
-        return fitted.as_subclass(torch.Tensor), results
+        Parameters
+        ----------
+        image : torch.Tensor or array-like
+            8-bit, 16-bit, or 0 to 1 float32 image.
+        annotations : list[Annotation], optional
+            Loaded annotations of the image.
+
+        Returns
+        -------
+        torch.Tensor or tuple[torch.Tensor, list[Annotation]]
+            The square image, with new annotations when any were given.
+        """
+        # An empty slice shows the type without copying the pixels.
+        dtype = np.asarray(
+            image[:0] if isinstance(image, torch.Tensor) else image
+        ).dtype
+        return self._transforms[dtype](image, annotations)

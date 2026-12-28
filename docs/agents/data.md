@@ -90,7 +90,7 @@ and supported source bit depth, including grayscale/RGBA and uint16 PNG; RGB
 conversion, scaling, and normalization require the selected processor. `target_transform` selects an existing
 conversion when a consumer needs tensors. Their optional joint `transforms`
 receives the image and annotations together; `data.transforms.AnnotationTransform`
-adapts a TorchVision v2 transform to it and keeps boxes in normalized YOLO form.
+runs Albumentations transforms on them and keeps boxes in normalized YOLO form.
 `BoxCropDataset` yields one `(crop, class_id)` per box for classification.
 `DatasetSource(mode=...)` takes a TorchVision `ImageReadMode` to read every image
 as gray or RGB, and `load_annotations` skips the image. The training loader uses

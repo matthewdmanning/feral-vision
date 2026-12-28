@@ -206,11 +206,15 @@ compatible prepared dataset/loader for that task rather than changing library
 code or redesigning upstream Hydra/DVC acquisition.
 
 The built-in loader applies `data.fit` at `data.image_size` with
-`data.transforms.FitImage`, so images of mixed sizes form one batch:
+`data.transforms.FitImage`, so images of mixed sizes form one batch. It uses
+Albumentations, as augmentation does, and does not import TorchVision. A box
+without a size or past the image edge raises `ValueError`.
+
 
 - `resize` stretches the whole image to the square.
 - `pad` scales the image to fit and centers it on gray (114 for 8-bit images).
-  It raises `ValueError` for masks.
+  Its pixels equal Ultralytics' `LetterBox`. Border pixels of a mask are 255
+  (`MASK_FILL`), so set the loss to ignore 255.
 - `crop_to_box` cuts one window around all boxes. For `classification`,
   `BoxCropDataset` gives one `(crop, class_id)` sample per box instead, with
   float pixels from 0 to 1. A window that cannot be square inside the image is stretched.
