@@ -111,7 +111,8 @@ def test_only_the_detection_recipe_pads(conf_root: Path) -> None:
             for path in (conf_root / "runs").glob("*.yaml")
         }
 
-    assert fits.pop("detection") is ImageFit.pad
+    detection_fit = fits.pop("detection")
+    assert detection_fit is ImageFit.pad
     assert set(fits.values()) <= {ImageFit.resize}
 
 
