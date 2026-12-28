@@ -27,7 +27,7 @@
 - Copy each `feral-vision/conf/` change to `src/templates/conf/` when that file exists there.
 - Finish with the pytest suite, without `as_needed` tests, and `ruff format --check`.
 - Never run tests marked `as_needed`. They are for the user only, as [testing][testing] says.
-- Do no real training, on CPU or GPU. Tests are enough for this work.
+- Start no training runs, on CPU or GPU. The user does that at the end. Tests are enough for this work.
 - Test training code with a tiny model and one loss and backward step, on images of 32 px or less.
 - Get a provider model through its adapter, from a tiny local architecture file. Do not set by hand what the adapter should set.
 - Use the `mlflow_database_uri` fixture for an MLflow store, and pass `pip_requirements` when a test logs a model.

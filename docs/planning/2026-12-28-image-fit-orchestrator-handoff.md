@@ -50,7 +50,7 @@ Running A, B, and C in parallel needs one branch per slice. Ask the user before 
 
 ## Decisions already made
 
-- No real training during development. Tests with tiny models are enough.
+- Agents start no training runs. The user does the real training at the end, after all slices. Until then, tests with tiny models are enough.
 - `resize` is the default. Detection uses `pad`.
 - `pad` does not support segmentation masks.
 - Classification gets one crop per box. Other tasks get one window around all boxes.
