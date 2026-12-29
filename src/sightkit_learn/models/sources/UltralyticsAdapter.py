@@ -37,6 +37,8 @@ _TASK_TO_OUTPUTS: dict[str, list[CVTask]] = {
 
 # Image size that Ultralytics trains classifiers at; other tasks use its imgsz.
 _CLASSIFY_IMAGE_SIZE = 224
+# Size of the published OBB weights, from https://docs.ultralytics.com/tasks/obb.
+_OBB_IMAGE_SIZE = 1024
 
 # Ultralytics' API reference for check_imgsz, which states that an image size
 # must be a multiple of the model stride.
@@ -123,9 +125,10 @@ def _size_details(architecture: dict, task: str | None) -> dict[str, Any]:
     if task == "classify":
         # ClassificationTrainer's own default. ClassificationModel sets stride 1.
         return {"input_size": [_CLASSIFY_IMAGE_SIZE] * 2, "size_divisor": 1}
-    if task not in {"detect", "segment", "pose"}:
+    if task not in {"detect", "segment", "pose", "obb"}:
         return {}
-    details: dict[str, Any] = {"input_size": [DEFAULT_CFG.imgsz] * 2}
+    size = _OBB_IMAGE_SIZE if task == "obb" else DEFAULT_CFG.imgsz
+    details: dict[str, Any] = {"input_size": [size] * 2}
     layers = [*architecture.get("backbone", []), *architecture.get("head", [])]
     if not layers or any(layer[2] == "TorchVision" for layer in layers):
         return details  # building a TorchVision layer downloads pretrained weights
@@ -348,7 +351,8 @@ class UltralyticsAdapter(SourceAdapter):
             }
             sizes = _size_details(architecture, task)
             details.update(sizes)
-            if "input_size" in sizes:
+            # The task docs, linked below, state the size of the OBB models.
+            if "input_size" in sizes and task != "obb":
                 details["read_from"].append("Ultralytics defaults")
             if "size_divisor" in sizes and task != "classify":
                 details["read_from"].append("small build")
