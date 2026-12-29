@@ -223,3 +223,21 @@ def test_model_variant_declares_the_input_facts_of_its_model(
     assert required_image_channels(cfg) == facts["in_channels"]
     for name in size_facts:
         assert cfg.model.details[name] == facts.get(name)
+
+
+@pytest.mark.parametrize(
+    "model_path",
+    [
+        path
+        for root in _CONF_ROOTS
+        for path in sorted((root / "model").glob("*.yaml"))
+        if OmegaConf.load(path).architecture.source == "ultralytics"
+    ],
+    ids=lambda path: path.relative_to(_REPOSITORY_ROOT).as_posix(),
+)
+def test_ultralytics_model_variant_links_its_official_docs(model_path: Path) -> None:
+    """Each Ultralytics model config names the Ultralytics docs it was built from."""
+    sources = OmegaConf.load(model_path).details.get("read_from") or []
+    assert any(
+        str(source).startswith("https://docs.ultralytics.com/") for source in sources
+    )

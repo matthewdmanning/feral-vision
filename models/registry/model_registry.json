@@ -116,14 +116,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/models/yolo26",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -162,14 +161,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/models/yolo26",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -208,14 +206,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/models/yolo26",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -254,14 +251,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/models/yolo26",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -300,14 +296,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/models/yolo26",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -346,14 +341,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/models/yolo11",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -392,14 +386,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/models/yolo11",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -438,14 +431,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/models/yolo11",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -484,14 +476,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/models/yolo11",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -530,14 +521,13 @@
           640,
           640
         ],
-        "min_input_size": null,
         "size_divisor": 32,
-        "num_params": null,
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
           "small build",
-          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/models/yolo11",
+          "https://docs.ultralytics.com/tasks/pose",
           "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
@@ -554,6 +544,1111 @@
       "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
       "available_weights": [
         "yolo11x-pose.pt"
+      ]
+    }
+  },
+  "yolov8n": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8n.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/detect",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "detection"
+    ],
+    "metadata": {
+      "task": "detect",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8n.pt"
+      ]
+    }
+  },
+  "yolov8s": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8s.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/detect",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "detection"
+    ],
+    "metadata": {
+      "task": "detect",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8s.pt"
+      ]
+    }
+  },
+  "yolov8m": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8m.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/detect",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "detection"
+    ],
+    "metadata": {
+      "task": "detect",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8m.pt"
+      ]
+    }
+  },
+  "yolov8l": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8l.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/detect",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "detection"
+    ],
+    "metadata": {
+      "task": "detect",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8l.pt"
+      ]
+    }
+  },
+  "yolov8x": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8x.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/detect",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "detection"
+    ],
+    "metadata": {
+      "task": "detect",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8x.pt"
+      ]
+    }
+  },
+  "yolov8n-seg": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8n-seg.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/segment",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "seg_instance"
+    ],
+    "metadata": {
+      "task": "segment",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-seg.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8n-seg.pt"
+      ]
+    }
+  },
+  "yolov8s-seg": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8s-seg.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/segment",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "seg_instance"
+    ],
+    "metadata": {
+      "task": "segment",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-seg.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8s-seg.pt"
+      ]
+    }
+  },
+  "yolov8m-seg": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8m-seg.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/segment",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "seg_instance"
+    ],
+    "metadata": {
+      "task": "segment",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-seg.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8m-seg.pt"
+      ]
+    }
+  },
+  "yolov8l-seg": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8l-seg.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/segment",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "seg_instance"
+    ],
+    "metadata": {
+      "task": "segment",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-seg.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8l-seg.pt"
+      ]
+    }
+  },
+  "yolov8x-seg": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8x-seg.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/segment",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "seg_instance"
+    ],
+    "metadata": {
+      "task": "segment",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-seg.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8x-seg.pt"
+      ]
+    }
+  },
+  "yolov8n-cls": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8n-cls.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          224,
+          224
+        ],
+        "size_divisor": 1,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/classify"
+        ]
+      }
+    },
+    "cv_task": [
+      "classification"
+    ],
+    "metadata": {
+      "task": "classify",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-cls.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8n-cls.pt"
+      ]
+    }
+  },
+  "yolov8s-cls": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8s-cls.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          224,
+          224
+        ],
+        "size_divisor": 1,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/classify"
+        ]
+      }
+    },
+    "cv_task": [
+      "classification"
+    ],
+    "metadata": {
+      "task": "classify",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-cls.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8s-cls.pt"
+      ]
+    }
+  },
+  "yolov8m-cls": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8m-cls.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          224,
+          224
+        ],
+        "size_divisor": 1,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/classify"
+        ]
+      }
+    },
+    "cv_task": [
+      "classification"
+    ],
+    "metadata": {
+      "task": "classify",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-cls.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8m-cls.pt"
+      ]
+    }
+  },
+  "yolov8l-cls": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8l-cls.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          224,
+          224
+        ],
+        "size_divisor": 1,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/classify"
+        ]
+      }
+    },
+    "cv_task": [
+      "classification"
+    ],
+    "metadata": {
+      "task": "classify",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-cls.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8l-cls.pt"
+      ]
+    }
+  },
+  "yolov8x-cls": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8x-cls.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          224,
+          224
+        ],
+        "size_divisor": 1,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/classify"
+        ]
+      }
+    },
+    "cv_task": [
+      "classification"
+    ],
+    "metadata": {
+      "task": "classify",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-cls.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8x-cls.pt"
+      ]
+    }
+  },
+  "yolov8n-pose": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8n-pose.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/pose",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "pose"
+    ],
+    "metadata": {
+      "task": "pose",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-pose.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8n-pose.pt"
+      ]
+    }
+  },
+  "yolov8s-pose": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8s-pose.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/pose",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "pose"
+    ],
+    "metadata": {
+      "task": "pose",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-pose.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8s-pose.pt"
+      ]
+    }
+  },
+  "yolov8m-pose": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8m-pose.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/pose",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "pose"
+    ],
+    "metadata": {
+      "task": "pose",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-pose.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8m-pose.pt"
+      ]
+    }
+  },
+  "yolov8l-pose": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8l-pose.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/pose",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "pose"
+    ],
+    "metadata": {
+      "task": "pose",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-pose.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8l-pose.pt"
+      ]
+    }
+  },
+  "yolov8x-pose": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8x-pose.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [
+          640,
+          640
+        ],
+        "size_divisor": 32,
+        "read_from": [
+          "architecture YAML",
+          "Ultralytics defaults",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/pose",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "pose"
+    ],
+    "metadata": {
+      "task": "pose",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-pose.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8x-pose.pt"
+      ]
+    }
+  },
+  "yolov8n-obb": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8n-obb.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "read_from": [
+          "architecture YAML",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/obb"
+        ]
+      }
+    },
+    "cv_task": [],
+    "metadata": {
+      "task": "obb",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-obb.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8n-obb.pt"
+      ]
+    }
+  },
+  "yolov8s-obb": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8s-obb.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "read_from": [
+          "architecture YAML",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/obb"
+        ]
+      }
+    },
+    "cv_task": [],
+    "metadata": {
+      "task": "obb",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-obb.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8s-obb.pt"
+      ]
+    }
+  },
+  "yolov8m-obb": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8m-obb.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "read_from": [
+          "architecture YAML",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/obb"
+        ]
+      }
+    },
+    "cv_task": [],
+    "metadata": {
+      "task": "obb",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-obb.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8m-obb.pt"
+      ]
+    }
+  },
+  "yolov8l-obb": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8l-obb.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "read_from": [
+          "architecture YAML",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/obb"
+        ]
+      }
+    },
+    "cv_task": [],
+    "metadata": {
+      "task": "obb",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-obb.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8l-obb.pt"
+      ]
+    }
+  },
+  "yolov8x-obb": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8x-obb.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "read_from": [
+          "architecture YAML",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/obb"
+        ]
+      }
+    },
+    "cv_task": [],
+    "metadata": {
+      "task": "obb",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-obb.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8x-obb.pt"
+      ]
+    }
+  },
+  "yolov8x-pose-p6": {
+    "config": {
+      "architecture": {
+        "source": "ultralytics",
+        "id": "yolov8x-pose-p6.pt",
+        "location": "ultralytics.YOLO",
+        "location_type": "import_path",
+        "output_size": {},
+        "num_classes": null,
+        "kwargs": {}
+      },
+      "weights": null,
+      "details": {
+        "in_channels": 3,
+        "output_size": {},
+        "size_divisor": 64,
+        "read_from": [
+          "architecture YAML",
+          "small build",
+          "https://docs.ultralytics.com/models/yolov8",
+          "https://docs.ultralytics.com/tasks/pose",
+          "https://docs.ultralytics.com/reference/utils/checks/"
+        ]
+      }
+    },
+    "cv_task": [
+      "pose"
+    ],
+    "metadata": {
+      "task": "pose",
+      "nc": null,
+      "names": null,
+      "architecture_file": "ultralytics/cfg/models/v8/yolov8-pose-p6.yaml",
+      "architecture_location": "ultralytics.YOLO",
+      "documentation": "Initialize a YOLO model.\n\nThis constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or\nYOLOE) based on the loaded model, or on the filename for YAML builds.\n\nArgs:\n    model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an\n        already initialized Model instance.\n    task (str, optional): YOLO task specification, e.g. 'detect', 'segment', 'semantic', 'depth', 'classify',\n        'pose', 'obb'. Defaults to auto-detection based on model.\n    verbose (bool): Display model info on load.",
+      "available_weights": [
+        "yolov8x-pose-p6.pt"
       ]
     }
   }
