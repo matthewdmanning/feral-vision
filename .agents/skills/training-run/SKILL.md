@@ -263,10 +263,9 @@ converted Dataset is a new version.
    the [conversion README](../../../feral-vision/conf/conversion/README.md). It
    runs on a CPU. When no copy of the workspace exists, stop the chain and ask the
    user for it.
-2. When the command stops because images would lose data, show the user its
-   message. Set `conversion.accept_loss` only to the losses that they accept.
-3. When it reports rotated images, check that their boxes and masks match.
-4. Register the new `payload/` with DVC and publish it under a new version; see
+2. Show the user how many images the command reports as changed. For rotated
+   images, check that their boxes and masks match.
+3. Register the new `payload/` with DVC and publish it under a new version; see
    [Datasets](../../../docs/guide/dataset.rst). Then repeat step 4 of the chain.
 
 ### Placeholder: Dataset preparation

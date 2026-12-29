@@ -218,9 +218,10 @@ acquisition and registration. It reads one workspace (`payload/` and
   JSON and CSV lists keep the old file names.
 - Images become upright by their EXIF orientation. Annotations must describe the
   upright image.
-- Output is always 8-bit, because training scales only 8-bit pixels.
-- Extra pages, CMYK, more than 8 bits, and transparency in JPEG stop the
-  conversion until `conversion.accept_loss` lists them.
+- PNG keeps 16-bit gray images. The detection loader scales 8-bit and 16-bit
+  images to 0 to 1, each by its own type.
+- Extra pages, CMYK, color above 8 bits, and what JPEG cannot hold are reduced.
+  The converter logs how many images changed.
 - `image_conversion` in the new `dataset-input.json` records the settings and
   counts.
 

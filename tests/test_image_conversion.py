@@ -104,67 +104,61 @@ def test_record_keeps_the_source_and_adds_the_settings(tmp_path):
     images = [FORMATS / "tiff_strip_cmyk_jpeg.tif", FORMATS / "hopper.bmp"]
     workspace = _workspace(tmp_path / "raw", *images)
 
-    payload = _convert(workspace, "conversion.accept_loss=[cmyk]", name="jpeg")
+    payload = _convert(workspace, name="jpeg")
 
     record = json.loads((payload.parent / "dataset-input.json").read_text())
     assert record["dataset"] == "fixture"
     assert record["image_conversion"] == {
         "format": "jpeg",
         "quality": 95,
-        "accept_loss": ["cmyk"],
         "converted_images": {".bmp": 1, ".tif": 1},
-        "images_with_loss": {"cmyk": 1},
-        "rotated_images": 0,
+        "changed_images": {"CMYK changed to RGB": 1},
         "random_seed": None,
     }
 
 
 @pytest.mark.parametrize(
-    ("file", "loss", "output", "size", "mode"),
+    ("file", "change", "output", "size", "mode"),
     [
-        ("multipage.tiff", "pages", "png", (10, 10), "RGB"),
-        ("zPug_3.heic", "pages", "png", (64, 64), "L"),
-        ("tiff_strip_cmyk_jpeg.tif", "cmyk", "png", (100, 100), "RGB"),
-        ("transparency.avif", "transparency", "jpeg", (64, 64), "RGB"),
-        ("16bit.cropped.tif", "bit_depth", "png", (64, 64), "L"),
-        ("tiff_16bit_RGB.tiff", "bit_depth", "png", (100, 40), "RGB"),
-        ("RGB_10__29x100.heif", "bit_depth", "png", (29, 100), "RGB"),
+        ("multipage.tiff", "extra pages dropped", "png", (10, 10), "RGB"),
+        ("zPug_3.heic", "extra pages dropped", "png", (64, 64), "L"),
+        ("tiff_strip_cmyk_jpeg.tif", "CMYK changed to RGB", "png", (100, 100), "RGB"),
+        ("transparency.avif", "transparency dropped", "jpeg", (64, 64), "RGB"),
+        ("16bit.cropped.tif", "reduced to 8 bits", "jpeg", (64, 64), "L"),
+        ("tiff_16bit_RGB.tiff", "reduced to 8 bits", "png", (100, 40), "RGB"),
+        ("RGB_10__29x100.heif", "reduced to 8 bits", "png", (29, 100), "RGB"),
     ],
 )
-def test_image_loses_data_only_when_the_config_accepts_it(
-    tmp_path, caplog, file, loss, output, size, mode
+def test_data_that_the_output_cannot_hold_is_dropped_with_a_message(
+    tmp_path, caplog, file, change, output, size, mode
 ):
-    workspace = _workspace(tmp_path / "raw", FORMATS / file)
-    with pytest.raises(ValueError, match=rf"{file} \[{loss}\]"):
-        _convert(workspace, name=output)
-    assert not (tmp_path / "converted").exists()
+    payload = _convert(_workspace(tmp_path / "raw", FORMATS / file), name=output)
 
-    payload = _convert(workspace, f"conversion.accept_loss=[{loss}]", name=output)
-
-    assert file in caplog.text
+    assert f"1 images {change}" in caplog.text
     [converted] = (payload / "images").iterdir()
     with Image.open(converted) as image:
         assert (image.size, image.mode) == (size, mode)
 
 
-def test_ten_bit_avif_is_found_although_pillow_hides_it(tmp_path):
+def test_ten_bit_avif_is_reported_although_pillow_hides_it(tmp_path, caplog):
     photo = cv2.imread(str(PHOTO)).astype(np.uint16) * 4
     avif = tmp_path / "photo.avif"
     assert cv2.imwrite(str(avif), photo, [cv2.IMWRITE_AVIF_DEPTH, 10])
 
-    with pytest.raises(ValueError, match=r"photo.avif \[bit_depth\]"):
-        _convert(_workspace(tmp_path / "raw", avif))
+    _convert(_workspace(tmp_path / "raw", avif))
+
+    assert "1 images reduced to 8 bits" in caplog.text
 
 
-def test_sixteen_bit_gray_keeps_the_top_eight_bits(tmp_path):
+def test_sixteen_bit_gray_stays_the_same_in_png(tmp_path):
     file = FORMATS / "16bit.cropped.tif"
     workspace = _workspace(tmp_path / "raw", file)
 
-    payload = _convert(workspace, "conversion.accept_loss=[bit_depth]")
+    payload = _convert(workspace)
 
     original = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
     image, _ = DatasetSource(payload).load(0)
-    np.testing.assert_array_equal(image[0], original // 256)
+    np.testing.assert_array_equal(image[0], original)
 
 
 def test_transparent_image_stays_transparent_in_png(tmp_path):
@@ -185,7 +179,7 @@ def test_rotated_tiff_becomes_upright(tmp_path, caplog):
         assert actual.size == expected.size
         difference = np.asarray(actual, int) - np.asarray(expected.convert("L"), int)
     assert np.abs(difference).mean() < 0.7  # the limit in Pillow's own test
-    assert "orientation of 1 images" in caplog.text
+    assert "1 images rotated upright" in caplog.text
 
 
 def test_rotated_avif_becomes_upright(tmp_path, caplog):
@@ -197,7 +191,7 @@ def test_rotated_avif_becomes_upright(tmp_path, caplog):
     with Image.open(payload / "images" / "rot1mir0.png") as actual:
         assert actual.size == pillow_heif.open_heif(file).size
         assert actual.size != Image.open(file).size
-    assert "orientation of 1 images" in caplog.text
+    assert "1 images rotated upright" in caplog.text
 
 
 def test_images_that_would_share_a_name_stop_the_conversion(tmp_path):

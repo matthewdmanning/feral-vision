@@ -11,7 +11,7 @@ Dataset Artifact cannot change.
 
 | Config | Output |
 | --- | --- |
-| `conversion/png` | PNG. Keeps every 8-bit pixel value. Use it unless storage is a problem. |
+| `conversion/png` | PNG. Keeps 8-bit images and 16-bit gray images exactly. Use it unless storage is a problem. |
 | `conversion/jpeg` | JPEG at `quality` 95. Smaller files that lose some detail. |
 
 From your production folder, replace both workspace names and run:
@@ -31,18 +31,13 @@ refused.
 | `source`, `destination` | Workspace to read, and workspace to create. |
 | `format` | `png` or `jpeg`. |
 | `quality` | JPEG quality, from 0 to 95. PNG ignores it. |
-| `accept_loss` | Data that images may lose. Empty by default. |
 
-The step stops before it writes anything when an image would lose data. The
-message names the images and the loss. To accept it, list its name, for example
-`'conversion.accept_loss=[pages,bit_depth]'`:
+The output cannot hold everything. The step logs how many images it changed:
 
-| Loss | What happens when you accept it |
-| --- | --- |
-| `pages` | Only the main page is kept: the first in TIFF, the primary image in HEIC. |
-| `transparency` | JPEG drops the alpha channel. PNG keeps it, so PNG never stops for it. |
-| `cmyk` | Colors become RGB without the image's color profile, so they are approximate. |
-| `bit_depth` | Each channel keeps its top 8 bits. A 12-bit image stored in 16 bits becomes dark. |
+- Extra pages are dropped. TIFF keeps the first page, HEIC the primary image.
+- JPEG drops transparency. PNG keeps it.
+- CMYK becomes RGB, with approximate colors.
+- Color above 8 bits per channel becomes 8-bit. PNG keeps 16-bit gray, JPEG does not.
 
 Images in 32-bit, floating-point, or Lab color are not supported and stop the step.
 
@@ -63,5 +58,5 @@ holds the old names.
 ## Record
 
 The new `dataset-input.json` holds the source record and `image_conversion`: the
-settings, and how many images were converted, rotated, or lost data. The
+settings, and how many images were converted, rotated, or reduced. The
 publisher copies it into `dataset-artifact.json`.

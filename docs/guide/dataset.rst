@@ -105,10 +105,9 @@ detail.
   CSV lists still hold the old file names.
 - **Orientation.** Images are saved upright, as image viewers show them. Check the
   boxes and masks of the rotated images; the command logs how many there are.
-- **Lost data.** The command writes nothing when an image has several pages, CMYK
-  colors, or more than 8 bits per channel, or is transparent and becomes a JPEG.
-  To accept a loss, name it, such as
-  ``'conversion.accept_loss=[pages,bit_depth]'``.
+- **Reduced data.** Extra pages are dropped, CMYK becomes RGB, and color above 8
+  bits becomes 8-bit. JPEG also drops transparency and 16-bit gray. The command logs
+  how many images changed.
 
 The new ``dataset-input.json`` records the settings and the number of images
 converted. Then register and publish the new ``payload/``.

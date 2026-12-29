@@ -1,7 +1,6 @@
-# Convert to PNG, which keeps every 8-bit pixel value.
+# Convert to PNG, which keeps 8-bit images and 16-bit gray images exactly.
 defaults:
   - conversion_schema
   - _self_
 
 format: png
-accept_loss: []

@@ -412,17 +412,8 @@ class AcquisitionConfig:
 class ImageFormat(str, Enum):
     """File format of converted images."""
 
-    png = "png"  # keeps every 8-bit pixel value
+    png = "png"  # keeps 8-bit images and 16-bit gray images exactly
     jpeg = "jpeg"  # smaller files, but loses detail
-
-
-class ImageLoss(str, Enum):
-    """Data that an image can lose when it is converted."""
-
-    pages = "pages"  # every page except the main one
-    transparency = "transparency"  # the alpha channel, in JPEG only
-    cmyk = "cmyk"  # print colors, converted to RGB
-    bit_depth = "bit_depth"  # all but the top 8 bits of each channel
 
 
 @dataclass
@@ -431,15 +422,13 @@ class ConversionConfig:
 
     Its own entrypoint composes it, never a Run Recipe. ``source`` and
     ``destination`` are workspaces: folders that hold ``payload/`` and
-    ``dataset-input.json``. An image that would lose data stops the step, unless
-    ``accept_loss`` lists that loss.
+    ``dataset-input.json``.
     """
 
     source: str = MISSING
     destination: str = MISSING
     format: ImageFormat = ImageFormat.png
     quality: int = 95  # JPEG only
-    accept_loss: list[ImageLoss] = field(default_factory=list)
 
 
 # --- Top-level (type-hint convenience; group schemas are what get registered) ---

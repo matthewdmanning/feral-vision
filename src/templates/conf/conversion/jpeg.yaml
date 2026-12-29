@@ -5,4 +5,3 @@ defaults:
 
 format: jpeg
 quality: 95
-accept_loss: []

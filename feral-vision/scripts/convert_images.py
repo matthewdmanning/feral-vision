@@ -42,7 +42,6 @@ def run(cfg: DictConfig) -> Path:
         Path(to_absolute_path(cfg.destination)),
         image_format=cfg.format,
         quality=cfg.quality,
-        accept_loss=list(cfg.accept_loss),
     )
 
 
