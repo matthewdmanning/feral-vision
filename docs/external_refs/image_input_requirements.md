@@ -35,8 +35,9 @@ its provider. Many links go to a provider's code rather than its written docs.
    Albumentations transforms document only `uint8` and `float32`.
 5. **Size rules come from the architecture, not the file.** YOLO needs
    multiples of its largest stride (32, or 64 for P6 models), many ViT-style models
-   need the trained size unless position embeddings are interpolated, and CNN
-   classifiers and R-CNN detectors take any size ([Size](#input-size-rules)).
+   need the trained size unless position embeddings are interpolated. Among
+   TorchVision classifiers, only ViT states a fixed size, but the weights of each
+   state a smallest one. R-CNN detectors take any size ([Size](#input-size-rules)).
 
 ## Readers and file formats
 
@@ -87,8 +88,9 @@ Format-specific behavior:
 | --- | --- | --- |
 | Ultralytics YOLO detect, segment, pose, OBB | `float32` (or `float16`) in 0 to 1: `uint8` divided by 255 ([train][ul-train-255], [predict][ul-predict-pre]) | None |
 | Ultralytics YOLO classify | 0 to 1 from `ToTensor` | `DEFAULT_MEAN = (0, 0, 0)`, `DEFAULT_STD = (1, 1, 1)` ([source][ul-cls-mean], [transforms][ul-cls-tf]) |
-| TorchVision classification and segmentation weights | `convert_image_dtype` to float in 0 to 1 | ImageNet mean `(0.485, 0.456, 0.406)`, std `(0.229, 0.224, 0.225)` ([source][tv-presets-cls], [segmentation][tv-presets-seg]) |
+| TorchVision classification and segmentation weights | `convert_image_dtype` to float in 0 to 1 | The preset default is ImageNet mean `(0.485, 0.456, 0.406)`, std `(0.229, 0.224, 0.225)` ([source][tv-presets-cls], [segmentation][tv-presets-seg]). Weights can replace it: `EfficientNet_V2_L_Weights` uses 0.5 and 0.5 ([source][tv-effnet-v2l-norm]), and `VGG16_Weights.IMAGENET1K_FEATURES` uses mean `(0.48235, 0.45882, 0.40784)`, std 1/255 ([source][tv-vgg-norm]). Read `transforms()` of the weights |
 | TorchVision R-CNN and RetinaNet detectors | Float in 0 to 1; integer tensors raise `TypeError` ([source][tv-rcnn-float]) | The model normalizes with ImageNet mean and std ([source][tv-frcnn-mean]) |
+| TorchVision SSD, SSDlite | As for R-CNN: the same transform checks the type | Inside the model. `ssd300_vgg16`: mean `(0.48235, 0.45882, 0.40784)`, std 1/255 ([source][tv-ssd-norm]). `ssdlite320_mobilenet_v3_large`: 0.5 and 0.5 ([source][tv-ssdlite-norm]) |
 | Transformers ViT | `rescale_factor = 1/255` ([source][hf-rescale]) | `[0.5, 0.5, 0.5]` / `[0.5, 0.5, 0.5]` ([processor][hf-vit-proc], [constants][hf-constants]) |
 | Transformers DETR | 1/255 | ImageNet mean and std ([source][hf-detr-proc]) |
 | Transformers RT-DETR | 1/255 | `do_normalize = False` ([source][hf-rtdetr-proc]) |
@@ -113,16 +115,16 @@ Higher bit depths:
 
 | Family | Size rule | Default size | Resize method |
 | --- | --- | --- | --- |
-| Ultralytics YOLO detect, segment, pose, OBB | Each side a multiple of the max stride (32, or 64 for P6 models); other values are rounded **up** with a warning ([source][ul-checkimgsz]). Training takes one integer; predict and export take `[h, w]` ([docs][ul-predict-rect]). Tensor input to `predict` must already be a stride multiple or it raises ([source][ul-tensor]) | `imgsz: 640` ([default.yaml][ul-default]). The published OBB weights use 1024 ([docs][ul-obb-size]). The header of each architecture YAML states the strides ([example][ul-obb-yaml]) | Letterbox: aspect kept, padded with value 114 ([source][ul-letterbox]); `predict` pads only to the next stride multiple when `rect=True` ([docs][ul-predict-rect]) |
+| Ultralytics YOLO detect, segment, pose, OBB | Each side a multiple of the max stride (32, or 64 for P6 models); other values are rounded **up** with a warning ([source][ul-checkimgsz]). Training takes one integer; predict and export take `[h, w]` ([docs][ul-predict-rect]). Tensor input to `predict` must already be a stride multiple or it raises ([source][ul-tensor]) | `imgsz: 640` ([default.yaml][ul-default]). The published OBB weights use 1024 ([YOLO26][ul-obb-size], [YOLO11][ul-obb-size-11], [YOLOv8][ul-obb-size-v8]). The header of each architecture YAML states the strides ([example][ul-obb-yaml]) | Letterbox: aspect kept, padded with value 114 ([source][ul-letterbox]); `predict` pads only to the next stride multiple when `rect=True` ([docs][ul-predict-rect]) |
 | Ultralytics RT-DETR | Same `imgsz` rounding | 640 | Stretched to the full `imgsz`, no padding ([docs][ul-predict-rect]) |
 | Ultralytics YOLO classify | The model has stride 1, so no constraint ([source][ul-cls-stride]). Ultralytics' trainer still rounds `imgsz` up to a multiple of 32 ([source][ul-train-stride]) | 224 for training ([source][ul-cls-default]) | Training: random resized crop. Validation and inference: resize, then center crop to a square ([docs][ul-cls-crop]) |
 | TorchVision ViT | **Fixed**: height and width must equal `image_size` ([source][tv-vit-fixed]). Pretrained weights need new position embeddings for another resolution ([docstring][tv-vit-interp]). `image_size` must be a multiple of the patch size ([source][tv-vit-patch]) | 224 for the `IMAGENET1K_V1` weights; 384 to 518 for the `SWAG_E2E` weights; 224 for `SWAG_LINEAR` ([source][tv-vit-weights]) | Weights' `ImageClassification` preset |
-| TorchVision Swin | Pads internally to the window size, to fit other sizes ([source][tv-swin-pad]) | Weights' preset | Weights' preset |
-| TorchVision MaxViT | Not stated that other sizes fail | Weights' preset | Weights' preset |
-| TorchVision CNN classifiers (ResNet, EfficientNet) | No fixed size: global average pooling ([ResNet][tv-resnet-pool], [EfficientNet][tv-effnet-pool]) | Per weight: ResNet-18 V1 crops 224 ([source][tv-resnet-crop]); EfficientNet B0 to B7 crop 224 to 600 ([source][tv-effnet-crop]) | Resize to `resize_size`, center crop to `crop_size` ([preset][tv-presets-cls]) |
-| TorchVision R-CNN, RetinaNet | Any size; images in one batch may differ ([source][tv-frcnn-input]) | `min_size=800`, `max_size=1333` ([Faster R-CNN][tv-frcnn-size], [RetinaNet][tv-retina-size]). The docs state no single size for Keypoint R-CNN or `fasterrcnn_mobilenet_v3_large_320_fpn` | Resized inside the model, then padded to a multiple of `size_divisible=32` ([source][tv-size-divisible]) |
+| TorchVision Swin | Pads internally to the window size, to fit other sizes ([source][tv-swin-pad]). Smallest size that the weights state: 224 for Swin, 256 for Swin V2 ([V1][tv-swin-min], [V2][tv-swin2-min]) | Weights' preset | Weights' preset |
+| TorchVision MaxViT | Not stated that other sizes fail. Smallest size that the weights state: 224 ([source][tv-maxvit-min]) | Weights' preset | Weights' preset |
+| TorchVision CNN classifiers (ResNet, EfficientNet) | No fixed size: global average pooling ([ResNet][tv-resnet-pool], [EfficientNet][tv-effnet-pool]). The weights state a [smallest size](#smallest-size-of-torchvision-weights) | Per weight: ResNet-18 V1 crops 224 ([source][tv-resnet-crop]); EfficientNet B0 to B7 crop 224 to 600 ([source][tv-effnet-crop]) | Resize to `resize_size`, center crop to `crop_size` ([preset][tv-presets-cls]) |
+| TorchVision R-CNN, RetinaNet | Any size; images in one batch may differ ([source][tv-frcnn-input]) | `min_size=800`, `max_size=1333` ([Faster R-CNN][tv-frcnn-size], [RetinaNet][tv-retina-size]). `fasterrcnn_mobilenet_v3_large_320_fpn` uses 320 and 640 ([source][tv-frcnn-320]). Keypoint R-CNN has six `min_size` values, 640 to 800 ([source][tv-keypoint-size]) | Resized inside the model, then padded to a multiple of `size_divisible=32` ([source][tv-size-divisible]) |
 | TorchVision SSD, SSDlite | Any size; images are resized to one fixed size ([docs][tv-ssd-size]) | 300 for `ssd300_vgg16`, by its name; 320 for `ssdlite320_mobilenet_v3_large` ([docs][tv-ssdlite-size]) | Resized inside the model |
-| TorchVision DeepLabV3 | Not stated | `resize_size=520` ([source][tv-deeplab]) | Weights' `SemanticSegmentation` preset |
+| TorchVision DeepLabV3 | No fixed size stated. Smallest size that the weights state: 1 ([source][tv-deeplab-min]) | `resize_size=520` ([source][tv-deeplab]) | Weights' `SemanticSegmentation` preset |
 | Transformers ViT | Must match `config.image_size` unless `interpolate_pos_encoding=True` ([docs][hf-vit-doc], [source][hf-vit-size]) | `224 x 224` ([source][hf-vit-proc]) | Processor resizes |
 | Transformers DeiT, Hiera, I-JEPA | As ViT: the docs say that higher resolutions need `interpolate_pos_encoding=True` ([DeiT][hf-deit-doc], [Hiera][hf-hiera-doc], [I-JEPA][hf-ijepa-doc]) | `config.image_size` | Processor resizes |
 | Transformers CLIP, SigLIP, LeViT, PVT | Not stated that other sizes fail | `config.image_size` | Processor resizes |
@@ -130,7 +132,25 @@ Higher bit depths:
 | DINOv2 (official) | Each side a multiple of the patch size, 14 ([source][dino-patch], [default][dino-backbone]) | Resize 256, crop 224 for evaluation ([source][dino-eval]) | Resize, center crop |
 | Transformers DETR | Not stated | `shortest_edge: 800`, `longest_edge: 1333`, `do_pad = True` ([source][hf-detr-proc]); `detr-resnet-50` uses the same size ([config][hf-detr-pre]) | Aspect kept, then padded |
 | Transformers RT-DETR | Not stated | `640 x 640`, `do_pad = False` ([source][hf-rtdetr-proc]); `rtdetr_r50vd` uses the same ([config][hf-rtdetr-pre], not pinned, read 2026-12-29) | Stretched |
-| timm ViT-style models | `strict_img_size=True` by default: must equal the model size; when off, each side a multiple of the patch size ([source][timm-patch]) | Model's `pretrained_cfg` | `resolve_data_config` ([source][timm-config]) |
+| timm ViT-style models | `strict_img_size=True` by default: must equal the model size; when off, each side a multiple of the patch size, unless `dynamic_img_pad=True` pads the image ([source][timm-patch]) | Model's `pretrained_cfg` | `resolve_data_config` ([source][timm-config]) |
+
+### Smallest size of TorchVision weights
+
+`meta["min_size"]` of the weights states the smallest height and width. The model
+inspector records it as `min_input_size`, and preflight blocks a smaller image.
+
+| Weights | Smallest side in pixels |
+| --- | --- |
+| ResNet, EfficientNet B0 to B7 | 1 ([ResNet][tv-resnet-min], [EfficientNet][tv-effnet-min]) |
+| GoogLeNet | 15 ([source][tv-googlenet-min]) |
+| SqueezeNet | 21 for 1.0, 17 for 1.1 ([1.0][tv-squeeze10-min], [1.1][tv-squeeze11-min]) |
+| DenseNet | 29 ([source][tv-densenet-min]) |
+| ConvNeXt, VGG | 32 ([ConvNeXt][tv-convnext-min], [VGG][tv-vgg-min]) |
+| EfficientNetV2 | 33 ([source][tv-effnet-v2-min]) |
+| AlexNet | 63 ([source][tv-alexnet-min]) |
+| Inception V3 | 75 ([source][tv-inception-min]) |
+
+For other weights, read `meta["min_size"]`.
 
 ## EXIF orientation
 
@@ -156,6 +176,8 @@ produces. A Dataset read by two readers with different EXIF handling can give
 each reader a different picture for the same labels.
 
 ## Infrared trail camera images
+
+Page numbers are the ones printed in the manuals.
 
 - **What the cameras save.** Night images are monochrome: Reconyx HyperFire
   makes "color images by day; monochrome by night" ([manual, p. 3][reconyx]).
@@ -346,3 +368,26 @@ Unknown, with no evidence either way:
 [repo-tv]: ../../src/sightkit_learn/models/sources/TorchHubAdapter.py
 [repo-hf]: ../../src/sightkit_learn/models/sources/HFAdapter.py
 [repo-ul]: ../../src/sightkit_learn/models/sources/UltralyticsAdapter.py
+[tv-resnet-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/resnet.py#L307
+[tv-effnet-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/efficientnet.py#L428
+[tv-effnet-v2-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/efficientnet.py#L435
+[tv-googlenet-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/googlenet.py#L284
+[tv-squeeze10-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/squeezenet.py#L130
+[tv-squeeze11-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/squeezenet.py#L151
+[tv-densenet-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/densenet.py#L260
+[tv-convnext-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/convnext.py#L199
+[tv-vgg-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/vgg.py#L110
+[tv-alexnet-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/alexnet.py#L61
+[tv-inception-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/inception.py#L416
+[tv-swin-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/swin_transformer.py#L661
+[tv-swin2-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/swin_transformer.py#L736
+[tv-maxvit-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/maxvit.py#L782
+[tv-deeplab-min]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/segmentation/deeplabv3.py#L134
+[tv-effnet-v2l-norm]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/efficientnet.py#L725-L726
+[tv-vgg-norm]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/vgg.py#L220-L221
+[tv-ssd-norm]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/ssd.py#L673-L674
+[tv-ssdlite-norm]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/ssdlite.py#L315-L316
+[tv-frcnn-320]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/faster_rcnn.py#L761-L762
+[tv-keypoint-size]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/keypoint_rcnn.py#L210-L211
+[ul-obb-size-11]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/models/yolo11.md?plain=1#L112-L116
+[ul-obb-size-v8]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/models/yolov8.md?plain=1#L126-L130
