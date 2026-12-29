@@ -122,7 +122,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -166,7 +168,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -210,7 +214,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -254,7 +260,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -298,7 +306,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo26/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -342,7 +352,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -386,7 +398,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -430,7 +444,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -474,7 +490,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
@@ -518,7 +536,9 @@
         "read_from": [
           "architecture YAML",
           "Ultralytics defaults",
-          "small build"
+          "small build",
+          "https://docs.ultralytics.com/models/yolo11/",
+          "https://docs.ultralytics.com/reference/utils/checks/"
         ]
       }
     },
