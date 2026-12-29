@@ -35,13 +35,15 @@ from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 from urllib.parse import urlsplit
 
+from sightkit_learn.config.requirements import UNREADABLE_IMAGE_SUFFIXES
 from sightkit_learn.utils import get_logger
 
 logger = get_logger(__name__)
 
 PAYLOAD_DIRNAME = "payload"
 INPUT_RECORD_NAME = "dataset-input.json"
-IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"})
+# The built-in loader cannot read all of these: data.image_conversion converts them.
+IMAGE_SUFFIXES = UNREADABLE_IMAGE_SUFFIXES | {".jpg", ".jpeg", ".png", ".webp"}
 _CHUNK_BYTES = 1 << 20
 
 Opener = Callable[..., BinaryIO]

@@ -408,6 +408,29 @@ class AcquisitionConfig:
     timeout_seconds: float = DOWNLOAD_TIMEOUT_SECONDS
 
 
+# --- Image conversion -------------------------------------------------------
+class ImageFormat(str, Enum):
+    """File format of converted images."""
+
+    png = "png"  # keeps 8-bit images and 16-bit gray images exactly
+    jpeg = "jpeg"  # smaller files, but loses detail
+
+
+@dataclass
+class ConversionConfig:
+    """Data-workflow step that makes images readable for the built-in loader.
+
+    Its own entrypoint composes it, never a Run Recipe. ``source`` and
+    ``destination`` are workspaces: folders that hold ``payload/`` and
+    ``dataset-input.json``.
+    """
+
+    source: str = MISSING
+    destination: str = MISSING
+    format: ImageFormat = ImageFormat.png
+    quality: int = 95  # JPEG only
+
+
 # --- Top-level (type-hint convenience; group schemas are what get registered) ---
 @dataclass
 class Config:

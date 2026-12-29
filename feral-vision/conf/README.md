@@ -29,6 +29,10 @@ they are not additional deployment configurations.
 `scripts/acquire.py`. It is the starting point for bringing in a new Dataset,
 including Cloud Storage–hosted and archived sources.
 
+[`conversion/`](conversion/README.md) converts BMP, TIFF, AVIF, and HEIC images,
+which the built-in loader cannot read, with `scripts/convert_images.py`. Run it
+before a Dataset is registered and published.
+
 Cloud infrastructure and image-build inputs are intentionally not represented
 as Hydra configuration. GPU infrastructure is owned by
 `terraform/runs/training_vm/`, and the canonical training image is built through

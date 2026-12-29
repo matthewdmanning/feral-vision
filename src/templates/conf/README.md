@@ -20,6 +20,12 @@ Component YAML files under `data/`, `model/`, `train/`, `inference/`,
 `tracking/`, and `augmentation/` remain implementation components of
 recipes; they are not additional deployment configurations.
 
+## Data workflow
+
+[`conversion/`](conversion/README.md) converts BMP, TIFF, AVIF, and HEIC images,
+which the built-in loader cannot read, with `scripts/convert_images.py`. Run it
+before a Dataset is registered and published.
+
 Cloud infrastructure and image-build inputs are intentionally not represented
 as Hydra configuration. GPU infrastructure is owned by
 `terraform/runs/training_vm/`, and the canonical training image is built through

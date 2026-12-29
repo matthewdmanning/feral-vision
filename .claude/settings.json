@@ -74,7 +74,6 @@
   "permissions": {
     "deny": [
       "Read(.env.local)",
-      "Read(.venv/**)",
       "Edit(.venv/**)",
       "Read(**/__pycache__/**)",
       "Edit(**/__pycache__/**)",

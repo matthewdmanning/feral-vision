@@ -23,7 +23,9 @@ from sightkit_learn.tasks import TRAINING_TASKS
 # Channel counts that the built-in loader can decode every image to.
 BUILT_IN_LOADER_CHANNELS = (1, 3)
 # Image formats that TorchVision's decode_image documents that it cannot decode.
-UNREADABLE_IMAGE_SUFFIXES = frozenset({".bmp", ".tif", ".tiff", ".avif", ".heic"})
+UNREADABLE_IMAGE_SUFFIXES = frozenset(
+    {".bmp", ".tif", ".tiff", ".avif", ".heic", ".heif"}
+)
 # Label files that a preflight reads. A Dataset has thousands, so it samples them.
 BOX_FILE_SAMPLE = 20
 
@@ -278,7 +280,9 @@ def check_image_files(cfg: Any, files: Iterable[str]) -> Finding:
             name,
             "FAIL",
             f"TorchVision cannot decode {len(unreadable)} of {len(images)} images,"
-            f" such as {unreadable[0].name}; convert them to JPEG or PNG",
+            f" such as {unreadable[0].name}. Convert them, then publish the result:"
+            " python scripts/convert_images.py --config-name conversion/png"
+            " conversion.source=<workspace> conversion.destination=<new workspace>",
         )
     ignored = [path for path in paths if path.parent != folder]
     if ignored:

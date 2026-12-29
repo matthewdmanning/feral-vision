@@ -307,7 +307,8 @@ Preflight also blocks a recipe that does not fit its model or Dataset:
   the Dataset's ``annotations/names.yaml``.
 - ``annotations/names.yaml`` does not number its classes from 0 without gaps.
 - ``data.image_size`` breaks a size rule in ``model.details``.
-- An image for the built-in loader is BMP, TIFF, AVIF, or HEIC.
+- An image for the built-in loader is BMP, TIFF, AVIF, or HEIC. Convert it first; see
+  :ref:`convert-images`.
 - One of up to 20 sampled label files has a polygon, an invalid box, or a class ID
   that is not below ``train.num_classes``.
 

@@ -82,6 +82,36 @@ Dataset; 1,505 unlabelled images are left out and counted. It is a dry run by
 default. Its license, CC BY-NC-SA 4.0, forbids commercial use. Train on it with
 ``--config-name runs/atrw_reid``; see :doc:`training`.
 
+.. _convert-images:
+
+Convert images for the built-in loader
+--------------------------------------
+
+The built-in loader reads JPEG, PNG, GIF, and WebP. Convert BMP, TIFF, AVIF, and
+HEIC images before you register and publish the Dataset, because a published
+Artifact cannot change. From the repository root, replace both workspace names:
+
+.. code-block:: bash
+
+   uv run --frozen python feral-vision/scripts/convert_images.py --config-name conversion/png conversion.source=data/raw/WORKSPACE conversion.destination=data/raw/NEW_WORKSPACE
+
+A workspace is the folder that an acquisition writes, with ``payload/`` and
+``dataset-input.json``. The command writes a new workspace and leaves the source
+unchanged. ``--config-name conversion/jpeg`` writes smaller files that lose some
+detail.
+
+- **Names.** Each image keeps its file stem, so it still matches its annotation
+  file. The command stops when two images would get the same name. COCO JSON and
+  CSV lists still hold the old file names.
+- **Orientation.** Images are saved upright, as image viewers show them. Check the
+  boxes and masks of the rotated images; the command logs how many there are.
+- **Reduced data.** Extra pages are dropped, CMYK becomes RGB, and color above 8
+  bits becomes 8-bit. JPEG also drops transparency and 16-bit gray. The command logs
+  how many images changed.
+
+The new ``dataset-input.json`` records the settings and the number of images
+converted. Then register and publish the new ``payload/``.
+
 Register one prepared Dataset
 -----------------------------
 

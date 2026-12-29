@@ -1,0 +1,7 @@
+# Convert to JPEG: smaller files, but every converted image loses some detail.
+defaults:
+  - conversion_schema
+  - _self_
+
+format: jpeg
+quality: 95
