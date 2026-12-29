@@ -163,10 +163,11 @@ The type of model decides which method gives its facts:
   timm model gives its size in ``pretrained_cfg``.
 * Ultralytics lists installed architecture YAMLs and known checkpoint names.
   Inspection reads architecture YAML and constructor documentation; details
-  (``nc``, ``kpt_shape``, channels) come from that YAML because Ultralytics
-  cannot build on the meta device. ``nc`` is an architecture default, not a
-  measurement of a checkpoint; class names remain unknown when no published
-  vocabulary is available. ``input_size`` is the size that Ultralytics trains at
+  (channels) come from that YAML because Ultralytics cannot build on the meta
+  device. The YAML's ``nc`` and ``kpt_shape`` are placeholders that Ultralytics
+  replaces with the dataset's counts, so inspection records no output size;
+  class names remain unknown when no published vocabulary is available.
+  ``input_size`` is the size that Ultralytics trains at
   by default: 224 for classification, and 640 for detection, segmentation and
   pose. ``size_divisor`` is the largest stride of a small random-weight build of
   the YAML on the CPU. It is 1 for classifiers, and it is left out for

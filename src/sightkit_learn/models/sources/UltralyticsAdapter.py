@@ -281,6 +281,15 @@ class UltralyticsAdapter(SourceAdapter):
             raise ValueError(
                 f"no published architecture metadata for {model_id!r}; supply an architecture YAML identifier"
             )
+        # A packaged YAML is stored relative to the package, so the registry
+        # holds no machine-specific path.
+        architecture_file = None
+        if architecture_path is not None:
+            architecture_file = (
+                (Path(ROOT.name) / architecture_path.relative_to(ROOT)).as_posix()
+                if architecture_path.is_relative_to(ROOT)
+                else str(architecture_path)
+            )
         checkpoints = {stem + ".pt"}
         if path.suffix in {".yaml", ".yml"}:
             base, separator, suffix = stem.partition("-")
@@ -293,18 +302,13 @@ class UltralyticsAdapter(SourceAdapter):
             # Ultralytics cannot build on the meta device (its constructor runs a
             # forward pass), so most facts come from the architecture YAML; channels
             # default to the constructor's ch=3. Only the stride needs a small build.
+            # The YAML's nc and kpt_shape are placeholders that Ultralytics replaces
+            # with the dataset's counts, so no output size is recorded from them.
             details = {
                 "in_channels": architecture.get("ch")
                 or architecture.get("channels")
                 or 3,
-                "output_size": {
-                    key: value
-                    for key, value in (
-                        ("classes", architecture.get("nc")),
-                        ("keypoints", (architecture.get("kpt_shape") or [None])[0]),
-                    )
-                    if value is not None
-                },
+                "output_size": {},
                 "read_from": ["architecture YAML"],
             }
             details = {
@@ -319,9 +323,9 @@ class UltralyticsAdapter(SourceAdapter):
         metadata = {
             "details": details,
             "task": task,
-            "nc": architecture.get("nc"),
+            "nc": None,
             "names": None,
-            "architecture_file": str(architecture_path) if architecture_path else None,
+            "architecture_file": architecture_file,
             "architecture_location": f"ultralytics.{class_name}",
             "documentation": inspect.getdoc(getattr(ultralytics, class_name).__init__),
             "available_weights": sorted(checkpoints & GITHUB_ASSETS_NAMES),

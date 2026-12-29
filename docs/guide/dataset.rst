@@ -189,8 +189,13 @@ The implemented producers have different contracts:
   is not a Dataset-producing stage. The older image-only ``run_augment_stage``
   does not preserve detection annotations and is not the registration workflow.
 * ``materialize_detection_variant`` co-transforms YOLO boxes and images using
-  the configured operations and ``seed + image_index``. Its producer must retain
-  the source Artifact link, operations, seed, and ordering as lineage.
+  the operations and ``seed`` of the Hydra augmentation config. Each image's
+  random seed comes from ``seed`` and the image's path, so adding an image does
+  not change the others. Its producer must retain the source Artifact link,
+  operations, and seed as lineage.
+
+Images and labels change only through operations in the Hydra config. Do not edit
+them by hand.
 
 COCO acquisition requires either a compatible native reader or conversion for
 the legacy per-image annotation reader. Registering raw COCO with DVC is valid;
@@ -286,8 +291,8 @@ needs integration with the exact registered DVC Dataset version.
 Remaining training seam
 -----------------------
 
-``feral-vision/scripts/cloud/materialize_detection_variant.sh`` ends by importing the absent
-``publish_dataset_variant_artifact``, so it cannot publish a Variant yet.
+No workflow produces a detection Dataset Variant yet. Issue #138 tracks one
+that registers each Variant with DVC before publication.
 
 GPU deployment accepts any annotation format, including class directories with
 no annotation files. Preflight checks that the stored payload is exactly the

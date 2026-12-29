@@ -234,14 +234,14 @@ def test_hugging_face_size_falls_back_to_the_preprocessor(
 
 
 def test_ultralytics_details_come_from_architecture_yaml():
-    """Use this function to verify Ultralytics facts come from its YAML, including keypoints."""
+    """Use this function to verify Ultralytics facts come from its YAML, without its placeholder nc or kpt_shape."""
     cfg = OmegaConf.create(
         {"architecture": {"id": "yolo11n-pose.pt", "location": "ultralytics.YOLO"}}
     )
     _, metadata = UltralyticsAdapter().inspect(cfg)
     assert metadata["details"] == {
         "in_channels": 3,
-        "output_size": {"classes": 80, "keypoints": 17},
+        "output_size": {},
         "input_size": [640, 640],
         "size_divisor": 32,
         "read_from": ["architecture YAML", "Ultralytics defaults", "small build"],

@@ -75,6 +75,7 @@ def test_recipe_composes_without_missing_values(recipe_path: Path) -> None:
 
     assert _REQUIRED_CONCERNS <= set(cfg)
     assert isinstance(resolved_config, dict)
+    assert type(resolved_config["train"]["seed"]) is int
 
 
 @pytest.mark.parametrize("recipe_path", _recipe_paths(), ids=_config_name)
@@ -91,6 +92,12 @@ def test_recipe_rejects_unknown_structured_override() -> None:
         ConfigCompositionException, match="Could not override 'train.nope'"
     ):
         _compose_recipe(_CANONICAL_RECIPE, ["train.nope=1"])
+
+
+def test_recipe_requires_a_training_seed() -> None:
+    """A run without a seed cannot be repeated, so null is not a value."""
+    with pytest.raises(ConfigCompositionException, match="train.seed"):
+        _compose_recipe(_CANONICAL_RECIPE, ["train.seed=null"])
 
 
 def test_recipe_accepts_only_known_image_fits() -> None:

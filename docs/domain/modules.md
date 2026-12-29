@@ -14,8 +14,8 @@ The released library, starter assets, and project implementation follow this spl
 
 **Library**: distribution name `sightkit-learn`, import name `sightkit_learn`.
 
-**Ignored for now**: `mcp/` is a separate tool. It gives agents access to
-Hugging Face model signatures.
+**Not a module**: `mcp/` is the model-inspector server. It inspects Hugging Face,
+Torch Hub, Ultralytics, and in-repository models.
 
 ## Responsibilities after migration
 
@@ -43,11 +43,11 @@ The current code in these modules needs a large refactor.
 
 | Module | Contents |
 | --- | --- |
-| `config` | `schema.py`: dataclasses that define the configuration structure. `store.py`: reads the configuration in the production folder against those dataclasses. |
-| `data` | Datasets, annotations, augmentations. |
-| `models` | Model Source Adapters, model properties. |
-| `engine` | Runs the model object. Training and inference differ only in model mode. Holds the trainer, losses, optimizers, and Task Adapters. |
-| `tracking` | Experiment tracking. |
+| `config` | `schema.py`: dataclasses that define the configuration structure. `store.py`: registers them with Hydra. |
+| `data` | Datasets, annotations, augmentations, acquisition, Dataset Artifacts. |
+| `models` | Model Source Adapters, model properties, offline and MLflow registries. |
+| `training` | Trainer, loss execution, optimizers, Task Adapters, MLflow tracking. |
+| `inference` | Loads MLflow models and runs prepared inputs. |
 
 ## Production workflows
 
@@ -59,7 +59,7 @@ visualizing model performance metrics.
 | Workflow | Input | Output | Modules |
 | --- | --- | --- | --- |
 | Data | External Data Source or Dataset | Dataset, Dataset Variant | `data`, `config` |
-| Engine | Dataset Variant, model, Run Recipe | Checkpoints, metrics, predictions, Run Record | `engine`, `models`, `data`, `tracking`, `config` |
+| Engine | Dataset Variant, model, Run Recipe | Checkpoints, metrics, predictions, Run Record | `training`, `inference`, `models`, `data`, `config` |
 
 - **Data workflow**: acquires Datasets and prepares Dataset Variants.
 - **Engine workflow**: runs the model. Training, evaluation, and inference differ only in model mode.

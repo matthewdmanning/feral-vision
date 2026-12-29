@@ -63,6 +63,38 @@ file names in `dataset-artifact.json`. It blocks two files of one used type for
 an image, and warns when an image has other extra files. A recipe with its own
 `train.dataloader` chooses its files itself, so preflight only warns.
 
+## Conform data to a model
+
+Image measurements and image fitting have one purpose: to conform data to the
+requirements of a model, for training or inference. They are steps of those
+workflows, not a standalone module. Do not use them to version, edit, or curate
+a Dataset.
+
+- `data.image_measurements` reads image sizes, channels, and box sizes from file
+  headers and labels, to compare them with `model.details`.
+  `read_image_measurements` returns one entry per image, and
+  `summarize_image_measurements` returns a JSON summary. Boxes come from
+  `annotations/<image name>.txt` in YOLO format, as in the training loader, or
+  from `annotations/instances.json`.
+- [`data.fit`](training.md#built-in-loader) resizes, pads, or crops images while
+  training loads them. It saves no images.
+
+## Recorded changes
+
+Images and labels change only through operations in the Hydra config, such as
+`conf/augmentation/`. Do not edit them by hand. The existing tools record each
+change:
+
+- The Hydra config records the operations and the seed. MLflow stores the
+  resolved config of each training run.
+- DVC versions the Dataset: see
+  [Dataset tracking boundary](#dataset-tracking-boundary).
+- `dataset-artifact.json` lists the SHA-256 of every published file.
+
+`run_augment_stage` and `materialize_detection_variant` seed each image from the
+configured seed and the image's path. The same config and Dataset therefore give
+the same images, and adding an image does not change the others.
+
 ## Runtime packaging for training and inference
 
 Dataset readers and transforms establish the native sample contract. For COCO
@@ -188,8 +220,10 @@ Git ignore changes in Git. Ignore rules allow these metadata files under
   GPU training must continue consuming the published manifest without DVC.
 - `publish_dataset_artifact` checks directories and basic metadata, not
   annotation semantics, non-empty payloads, or full provenance.
-- `feral-vision/scripts/cloud/materialize_detection_variant.sh` imports an absent Variant
-  publisher, so it cannot publish.
+- No workflow produces a detection Dataset Variant. DVC is the only way to
+  record a Dataset modification or Variant, and the removed
+  `materialize_detection_variant.sh` published without it. Issue #138 tracks a
+  Variant workflow that registers each Variant with DVC.
 
 The publication Dockerfile is
 [`feral-vision/deploy/dataset-publisher/Dockerfile`](../../feral-vision/deploy/dataset-publisher/Dockerfile).

@@ -329,6 +329,7 @@ class TrainConfig:
     optim: OptimConfig = MISSING
     loss_fn: Optional[LossFnConfig] = None
     scheduler: Optional[SchedulerConfig] = None
+    seed: int = 0  # the only seed of a training run
 
 
 # --- Inference --------------------------------------------------------------

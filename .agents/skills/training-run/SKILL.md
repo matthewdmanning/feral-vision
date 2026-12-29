@@ -106,6 +106,8 @@ Done when: each value is known, and an existing recipe is chosen or ruled out.
 - The first two describe a model before training. They hold no weights.
 - MLflow names the Registered Model after `architecture.id`, not after the
   config. `yolo11n` and `yolo11n_binary` both register as `yolo11n.pt`.
+  `log_model` replaces `/` and `:` with `--`, so `org/model` registers as
+  `org--model`.
 - With the default tracking URI, each VM starts an empty MLflow database. Every
   run therefore registers version 1. The `run_id` tells the runs apart.
 

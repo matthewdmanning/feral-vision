@@ -48,7 +48,8 @@ From the repository root, run:
 
    bash feral-vision/scripts/runs/cloud_train.sh
 
-The runner uses the selected Hydra configuration as written, with no overrides.
+The runner uses the selected Hydra configuration; script arguments are
+forwarded as Hydra overrides.
 Relative paths resolve from ``RUN_OUTPUT_DIR``. Configured absolute checkpoint
 and local tracking paths are also collected, under
 ``external/<absolute-path-without-leading-slash>/``. Their original locations
@@ -109,9 +110,8 @@ Availability
 ~~~~~~~~~~~~
 
 The scripts are mirrored in ``src/templates/scripts/runs/`` and included by
-the training Dockerfile when an image is built. The existing detection
-Terraform deployment does not select this runner automatically. No new VM/GPU
-deployment or image rebuild has been validated as part of this change.
+the training Dockerfile when an image is built. The training VM deployment
+runs the runner through the image entrypoint, ``container_train.sh``.
 
 Training and tracking errors
 ----------------------------
@@ -306,6 +306,30 @@ does not read ``data.fit``: configure the matching transform in
 ``inference.dataloader``. ``sightkit_learn.data.transforms.FitImage`` is the
 transform that training uses.
 
+.. _training-seed:
+
+Random seed
+-----------
+
+``train.seed`` is the only seed of a training run. It is an integer from 0 to
+2\ :sup:`32` - 1, and 0 by default. It sets the weights of new model layers, the
+order of the training images, and the random numbers that loader workers draw.
+To see how much a result depends on chance, train again with another seed::
+
+   uv run python -m sightkit_learn.training.trainer \
+       --config-dir feral-vision/conf --config-name runs/detection train.seed=1
+
+MLflow stores the seed with the rest of the resolved configuration, in
+``run_config/resolved_config.json``. Offline augmentation has its own
+``augmentation.seed``.
+
+A configured ``train.dataloader`` also uses ``train.seed``, unless it sets its own
+``generator``. A custom ``sampler`` needs its own ``generator``.
+
+Equal seeds do not promise equal results on another GPU or PyTorch version. Some
+GPU operations can also differ between two runs on the same machine. See PyTorch's
+`reproducibility notes <https://docs.pytorch.org/docs/stable/notes/randomness.html>`__.
+
 MLflow publication
 ------------------
 
@@ -329,8 +353,8 @@ By default, MLflow loads the model in a subprocess to infer its Python
 requirements. To skip that step, set ``tracking.pip_requirements`` to the
 complete list, for example ``'tracking.pip_requirements=[torch==2.12.1]'``.
 
-Dataset boundary in the detection deployment
---------------------------------------------
+Dataset boundary in the training VM deployment
+----------------------------------------------
 
 Dataset versioning and publication happen upstream of GPU training. The
 published Dataset Artifact is the handoff boundary. Training requires its
@@ -343,8 +367,8 @@ the dataset. Deployment preflight parses the published manifest and records its
 SHA-256; VM startup stages and re-hashes the exact manifest before training.
 The container verifies the same SHA-256 again before starting the trainer.
 
-Detection training image
-------------------------
+Training image
+--------------
 
 The only supported GPU training image is ``feral-vision/deploy/Dockerfile.gcp``. Build it
 through ``feral-vision/scripts/cloud/build_training_image.sh``, which uses
@@ -357,8 +381,8 @@ Check Artifact Registry for an existing image before requesting a build.
 Verify the selected digest against the run requirements; image age and commit
 timestamps do not determine whether a build is needed.
 
-Existing detection deployment
------------------------------
+Training VM deployment
+----------------------
 
 Preflight needs no local Docker. It confirms the deployment image digest
 exists in Artifact Registry. It also parses the rendered startup script and

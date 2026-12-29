@@ -19,5 +19,17 @@ Data
 .. automodule:: sightkit_learn.data.transforms
    :members:
 
+.. automodule:: sightkit_learn.data.image_measurements
+   :members:
+
 .. automodule:: sightkit_learn.data.coco_to_yolo
+   :members:
+
+.. automodule:: sightkit_learn.data.acquisition
+   :members:
+
+.. automodule:: sightkit_learn.data.dataset_artifact
+   :members:
+
+.. automodule:: sightkit_learn.data.stage_dataset_artifact
    :members:
