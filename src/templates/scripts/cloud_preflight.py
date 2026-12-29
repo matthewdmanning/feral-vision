@@ -28,7 +28,10 @@ from hydra.errors import HydraException
 from omegaconf import OmegaConf
 from omegaconf.errors import OmegaConfBaseException
 
-from sightkit_learn.config.requirements import required_image_channels
+from sightkit_learn.config.requirements import (
+    check_recipe_model,
+    required_image_channels,
+)
 from sightkit_learn.config.store import register_configs
 from sightkit_learn.google_cloud import (
     create_service,
@@ -221,7 +224,7 @@ def _manifest_checks(request: PreflightRequest) -> list[Check]:
 
 
 def _recipe_check(request: PreflightRequest) -> Check:
-    """Compose the recipe; require its data-root override and image channel count."""
+    """Compose the recipe; require its data-root override and a fit with its model."""
     try:
         register_configs()
         with initialize_config_dir(
@@ -235,6 +238,9 @@ def _recipe_check(request: PreflightRequest) -> Check:
         channels = required_image_channels(cfg)
     except (HydraException, OmegaConfBaseException, ValueError) as exc:
         return Check("run_recipe_composes", False, str(exc))
+    misfits = [f.detail for f in check_recipe_model(cfg) if f.status == "FAIL"]
+    if misfits:
+        return Check("run_recipe_composes", False, "; ".join(misfits))
     if actual_root != request.data_root:
         return Check(
             "run_recipe_composes",

@@ -162,7 +162,8 @@ working on GPU deployment without an explicit task to do so.
 For GPU training, `dataset-artifact.json` is the provenance record. Preflight
 reads it at the generation pinned by `dataset_manifest_generation`, records its
 SHA-256, and checks that the stored payload is exactly the files and generations
-it lists. No annotation format or file name is assumed. The VM then stages the
+it lists. It then checks that they fit the recipe and its model; see
+[Dataset, recipe, and model fit](data.md#dataset-recipe-and-model-fit). The VM stages the
 whole payload and exact manifest onto Local SSD, checks each file's SHA-256,
 re-hashes the manifest, and passes that hash into the training container.
 MLflow and terminal evidence record the same hash.

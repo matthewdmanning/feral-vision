@@ -15,7 +15,10 @@ preflight stop when it is missing. See
 ## Input size
 
 The other `details` fields are optional. Record only what the provider documents,
-and add the doc's link to `read_from`. Never find a value by trying sizes.
+and add the doc's link to `read_from`. For a class defined in code, read its
+comments, its input layer, and any later layer that fixes the size, and add its
+import path. Never find a value by trying sizes. Preflight blocks a recipe whose
+`data.image_size` breaks these facts.
 
 | Field | Meaning |
 | --- | --- |

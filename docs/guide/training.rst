@@ -298,7 +298,17 @@ stop when the value is missing, or when the loader cannot read it. A configured
 
 The loader opens only the annotation files that the task uses. For example,
 ``detection`` reads the ``.txt`` boxes of an image and ignores a mask with the same
-name. Preflight blocks an image that has two files of the type in use.
+name. Preflight blocks an image that has two files of the type in use, or none.
+
+Preflight also blocks a recipe that does not fit its model or Dataset:
+
+- ``train.task`` differs from the task of the model.
+- ``train.num_classes`` differs from the model head, ``data.class_similarity``, or
+  the Dataset's ``annotations/names.yaml``.
+- ``data.image_size`` breaks a size rule in ``model.details``.
+
+It warns when nothing states the fact to compare. Read each warning before you
+launch.
 
 Use the same fit for inference as for training. A model trained on padded or
 cropped images gives worse predictions on images prepared another way. Inference

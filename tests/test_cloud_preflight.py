@@ -166,6 +166,7 @@ def test_storage_checks_record_an_api_error_and_continue() -> None:
         (("data.root=/data",), True, "in_channels=3"),
         (("data.root=/data", "model.details=null"), False, "in_channels is not set"),
         (("data.root=/data", "train.nope=1"), False, "train.nope"),
+        (("data.root=/data", "data.image_size=641"), False, "size_divisor"),
         ((), False, "expected '/data'"),
     ],
 )
