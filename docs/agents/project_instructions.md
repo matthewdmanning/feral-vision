@@ -1,5 +1,8 @@
 # Project Instructions
 
+**Use only the provider's docs for facts about a model. Never run a model to find
+or verify a fact.** When the docs do not state it, leave it out and tell the user.
+
 This is the canonical shared guidance for agents working in Feral Vision.
 Platform entrypoints link here instead of maintaining copies.
 
