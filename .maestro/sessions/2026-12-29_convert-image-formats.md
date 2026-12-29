@@ -30,7 +30,7 @@ All in PR #146, from `dev/keen-keller-zbmwkr`:
 
 ## Open Issues
 
-- PR #146 is open. CodeQL fails on `tests/test_image_conversion.py:193`: an `assert` calls `cv2.imwrite`, which has a side effect. The Quality check was still running at capture time.
+- PR #146 is open. The CodeQL error in `tests/test_image_conversion.py` is fixed; its checks were rerunning at capture time.
 - `pillow-heif` wheels bundle x265, which is GPL. Check this before a release that redistributes it.
 - #144: preflight checks for models that need extra pages, extra bands, or more than 8 bits, such as multispectral YOLO and Prithvi-EO-2.0. No model that needs CMYK was found.
 - #145: preflight check for Dataset paths and file names. COCO JSON and CSV lists keep the old names after a conversion.
@@ -39,7 +39,7 @@ All in PR #146, from `dev/keen-keller-zbmwkr`:
 
 ## Next Steps
 
-1. In `tests/test_image_conversion.py:193`, call `cv2.imwrite` before the `assert`, then confirm that CodeQL and Quality pass on #146.
+1. Confirm that CodeQL and Quality pass on #146.
 2. Review and merge #146, which closes #142.
 3. Decide whether the GPL code in `pillow-heif` is acceptable for the `sightkit-learn` release.
 4. Do #145 before #144: wrong file names affect the Datasets in use now.

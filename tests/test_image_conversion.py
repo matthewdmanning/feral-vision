@@ -143,7 +143,8 @@ def test_data_that_the_output_cannot_hold_is_dropped_with_a_message(
 def test_ten_bit_avif_is_reported_although_pillow_hides_it(tmp_path, caplog):
     photo = cv2.imread(str(PHOTO)).astype(np.uint16) * 4
     avif = tmp_path / "photo.avif"
-    assert cv2.imwrite(str(avif), photo, [cv2.IMWRITE_AVIF_DEPTH, 10])
+    written = cv2.imwrite(str(avif), photo, [cv2.IMWRITE_AVIF_DEPTH, 10])
+    assert written
 
     _convert(_workspace(tmp_path / "raw", avif))
 
