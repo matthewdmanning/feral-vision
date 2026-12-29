@@ -4,6 +4,7 @@ This is a step of the Data workflow, between acquisition and publication. It
 reads one workspace, ``payload/`` with its sibling ``dataset-input.json``, and
 writes another. The source stays unchanged.
 
+HEIC images are not converted here: convert them before they join the workspace.
 PNG keeps 16-bit gray images. Other data that the output cannot hold is dropped,
 logged, and counted in the new record.
 """
@@ -16,20 +17,17 @@ import shutil
 import tempfile
 from collections import Counter
 from pathlib import Path
-from typing import Any
 
+import cv2
 import numpy as np
-import pillow_heif
-from PIL import ExifTags, Image, ImageOps
+from PIL import ExifTags, Image, ImageOps, TiffImagePlugin
 
-from sightkit_learn.config.requirements import UNREADABLE_IMAGE_SUFFIXES
+from sightkit_learn.config.requirements import CONVERTIBLE_IMAGE_SUFFIXES, HEIC_SUFFIXES
 from sightkit_learn.config.schema import ImageFormat
 from sightkit_learn.data.acquisition import INPUT_RECORD_NAME, PAYLOAD_DIRNAME
 from sightkit_learn.utils import get_logger
 
 logger = get_logger(__name__)
-
-pillow_heif.register_heif_opener()  # Pillow itself reads BMP, TIFF, and AVIF
 
 _SUFFIXES = {ImageFormat.png: ".png", ImageFormat.jpeg: ".jpg"}
 
@@ -41,7 +39,7 @@ def convert_images(
     image_format: ImageFormat,
     quality: int,
 ) -> Path:
-    """Copy a workspace, converting its BMP, TIFF, AVIF, and HEIC images.
+    """Copy a workspace, converting its BMP, TIFF, and AVIF images.
 
     Each converted image keeps its folder and file stem, so it still matches its
     annotation file. All other files are copied unchanged. An EXIF orientation is
@@ -56,7 +54,7 @@ def convert_images(
         Workspace to create. Its ``dataset-input.json`` is the source record plus
         ``image_conversion``: the settings and the number of images changed.
     image_format : ImageFormat
-        Format of the converted images. PNG loses no detail.
+        Format of the converted images. PNG adds no compression loss.
     quality : int
         JPEG quality, from 0 to 95. PNG ignores it.
 
@@ -70,8 +68,8 @@ def convert_images(
     FileExistsError
         If ``destination`` exists.
     ValueError
-        If no image needs conversion, two images would get the same name, or a
-        color mode is not supported.
+        If no image needs conversion, an image is HEIC, two images would get the
+        same name, or a color mode is not supported.
     """
     if destination.exists():
         raise FileExistsError(f"Refusing to overwrite a workspace: {destination}")
@@ -81,7 +79,7 @@ def convert_images(
     targets = _target_paths(files, payload, _SUFFIXES[image_format])
     converted = [file for file in files if targets[file].suffix != file.suffix]
     if not converted:
-        raise ValueError(f"No BMP, TIFF, AVIF, or HEIC image in {payload / 'images'}")
+        raise ValueError(f"No BMP, TIFF, or AVIF image in {payload / 'images'}")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(
@@ -117,14 +115,19 @@ def convert_images(
 
 
 def _target_paths(files: list[Path], payload: Path, suffix: str) -> dict[Path, Path]:
-    """Map each file to its path in the new payload, and reject a shared path."""
+    """Map each file to its new path; reject HEIC images and shared paths."""
     images = payload / "images"
     targets: dict[Path, Path] = {}
     owners: dict[Path, Path] = {}
     for file in files:
         target = file.relative_to(payload)
-        if images in file.parents and file.suffix.lower() in UNREADABLE_IMAGE_SUFFIXES:
-            target = target.with_suffix(suffix)
+        if images in file.parents:
+            if file.suffix.lower() in HEIC_SUFFIXES:
+                raise ValueError(
+                    f"Convert HEIC images with another tool first, such as {file.name}"
+                )
+            if file.suffix.lower() in CONVERTIBLE_IMAGE_SUFFIXES:
+                target = target.with_suffix(suffix)
         if target in owners:
             raise ValueError(
                 f"{owners[target].name} and {file.name} would both become {target}"
@@ -134,14 +137,14 @@ def _target_paths(files: list[Path], payload: Path, suffix: str) -> dict[Path, P
     return targets
 
 
-def _bit_depth(file: Path, image: Image.Image) -> int:
-    """Return the bits per channel in the file, which Pillow's mode can hide."""
-    if image.format == "TIFF":
-        tags: Any = getattr(image, "tag_v2")
-        return max(tags.get(ExifTags.Base.BitsPerSample, (1,)))
+def _exceeds_8_bits(file: Path, image: Image.Image) -> bool:
+    """Return whether the file has over 8 bits per channel; Pillow's mode can hide it."""
+    if isinstance(image, TiffImagePlugin.TiffImageFile):
+        return max(image.tag_v2.get(ExifTags.Base.BitsPerSample, (1,))) > 8
     if image.format == "AVIF":  # Pillow reads AVIF as 8-bit without a message
-        return pillow_heif.open_heif(file).info["bit_depth"]
-    return image.info.get("bit_depth", 8)
+        pixels = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
+        return pixels is not None and pixels.dtype == np.uint16
+    return False
 
 
 def _convert_image(
@@ -159,7 +162,7 @@ def _convert_image(
             "extra pages dropped": getattr(image, "n_frames", 1) > 1,
             "transparency dropped": jpeg and image.has_transparency_data,
             "CMYK changed to RGB": image.mode == "CMYK",
-            "reduced to 8 bits": _bit_depth(file, image) > 8 and (jpeg or not gray16),
+            "reduced to 8 bits": _exceeds_8_bits(file, image) and (jpeg or not gray16),
         }
         profile = image.info.get("icc_profile")
         upright = ImageOps.exif_transpose(image)

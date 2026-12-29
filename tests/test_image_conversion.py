@@ -1,6 +1,6 @@
 """Test the conversion of images that the built-in loader cannot read.
 
-The images are the official test files of Pillow and pillow-heif.
+The images are the official test files of Pillow.
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import pillow_heif
 import pytest
 from hydra import compose, initialize_config_dir
 from PIL import ExifTags, Image
@@ -64,9 +63,7 @@ def _image_finding(payload: Path):
 
 
 @pytest.mark.parametrize("output", ["png", "jpeg"])
-@pytest.mark.parametrize(
-    "file", ["hopper.bmp", "hopper.tif", "hopper.avif", "hopper.heif"]
-)
+@pytest.mark.parametrize("file", ["hopper.bmp", "hopper.tif", "hopper.avif"])
 def test_converted_image_loads_with_its_annotation(tmp_path, file, output):
     """Preflight blocks the Dataset before the conversion, and the loader reads it after."""
     workspace = _workspace(tmp_path / "raw", FORMATS / file, PHOTO)
@@ -121,12 +118,10 @@ def test_record_keeps_the_source_and_adds_the_settings(tmp_path):
     ("file", "change", "output", "size", "mode"),
     [
         ("multipage.tiff", "extra pages dropped", "png", (10, 10), "RGB"),
-        ("zPug_3.heic", "extra pages dropped", "png", (64, 64), "L"),
         ("tiff_strip_cmyk_jpeg.tif", "CMYK changed to RGB", "png", (100, 100), "RGB"),
         ("transparency.avif", "transparency dropped", "jpeg", (64, 64), "RGB"),
         ("16bit.cropped.tif", "reduced to 8 bits", "jpeg", (64, 64), "L"),
         ("tiff_16bit_RGB.tiff", "reduced to 8 bits", "png", (100, 40), "RGB"),
-        ("RGB_10__29x100.heif", "reduced to 8 bits", "png", (29, 100), "RGB"),
     ],
 )
 def test_data_that_the_output_cannot_hold_is_dropped_with_a_message(
@@ -197,18 +192,13 @@ def test_rotated_uncompressed_gray_photo_becomes_upright(tmp_path):
 
 
 def test_rotated_avif_becomes_upright(tmp_path, caplog):
-    """libheif gives the upright size; Pillow gives the stored size and a tag."""
+    """OpenCV ignores the rotation and the mirroring, which transpose this image."""
     file = FORMATS / "rot1mir0.avif"
 
     payload = _convert(_workspace(tmp_path / "raw", file))
 
-    upright_size = pillow_heif.open_heif(file).size
-    with (
-        Image.open(file) as stored,
-        Image.open(payload / "images" / "rot1mir0.png") as actual,
-    ):
-        assert actual.size == upright_size
-        assert actual.size != stored.size
+    actual = cv2.imread(str(payload / "images" / "rot1mir0.png"))
+    np.testing.assert_array_equal(actual, cv2.imread(str(file)).transpose(1, 0, 2))
     assert "1 images rotated upright" in caplog.text
 
 
@@ -220,6 +210,24 @@ def test_images_that_would_share_a_name_stop_the_conversion(tmp_path):
         _convert(workspace)
 
 
+@pytest.mark.parametrize("photo", ["IMG_0001.HEIC", "DSC00001.HIF"])
+def test_preflight_leaves_heic_to_the_user(photo):
+    """Phones write .HEIC and cameras write .HIF; the converter reads neither."""
+    finding = check_image_files(_compose("runs/detection"), [f"images/{photo}"])
+    assert finding.status == "FAIL"
+    assert "Convert HEIC images with a tool of your choice" in finding.detail
+    assert "convert_images.py" not in finding.detail
+
+
+def test_heic_stops_the_conversion(tmp_path):
+    workspace = _workspace(tmp_path / "raw", FORMATS / "hopper.bmp")
+    # Only the name is read, so any bytes stand in for a phone photo.
+    shutil.copyfile(PHOTO, workspace / "payload" / "images" / "IMG_0001.HEIC")
+    with pytest.raises(ValueError, match="with another tool first.*IMG_0001.HEIC"):
+        _convert(workspace)
+    assert not (tmp_path / "converted").exists()
+
+
 def test_existing_destination_is_not_overwritten(tmp_path):
     workspace = _workspace(tmp_path / "raw", FORMATS / "hopper.bmp")
     _convert(workspace)
@@ -229,7 +237,7 @@ def test_existing_destination_is_not_overwritten(tmp_path):
 
 
 def test_acquisition_and_measurements_accept_every_convertible_format(tmp_path):
-    names = ["hopper.bmp", "multipage.tiff", "rot1mir0.avif", "zPug_3.heic"]
+    names = ["hopper.bmp", "multipage.tiff", "rot1mir0.avif"]
     workspace = _workspace(tmp_path / "raw", *(FORMATS / name for name in names))
 
     measured = read_image_measurements(workspace / "payload")

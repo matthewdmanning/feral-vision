@@ -3,9 +3,12 @@
 ## Purpose
 
 The built-in loader reads JPEG, PNG, GIF, and WebP. This Data-workflow step
-converts BMP, TIFF, AVIF, and HEIC images to PNG or JPEG. Run it after
+converts BMP, TIFF, and AVIF images to PNG or JPEG. Run it after
 acquisition and before DVC registration and publication, because a published
 Dataset Artifact cannot change.
+
+HEIC images are not converted. Convert them with a tool of your choice before you
+add them to the Dataset, and save them upright. The step stops when it finds one.
 
 ## Selection
 
@@ -34,7 +37,7 @@ refused.
 
 The output cannot hold everything. The step logs how many images it changed:
 
-- Extra pages are dropped. TIFF keeps the first page, HEIC the primary image.
+- Extra pages are dropped. The first page is kept.
 - JPEG drops transparency. PNG keeps it.
 - CMYK becomes RGB, with approximate colors.
 - Color above 8 bits per channel becomes 8-bit. PNG keeps 16-bit gray, JPEG does not.

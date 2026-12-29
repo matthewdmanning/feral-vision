@@ -87,9 +87,15 @@ default. Its license, CC BY-NC-SA 4.0, forbids commercial use. Train on it with
 Convert images for the built-in loader
 --------------------------------------
 
-The built-in loader reads JPEG, PNG, GIF, and WebP. Convert BMP, TIFF, AVIF, and
-HEIC images before you register and publish the Dataset, because a published
-Artifact cannot change. From the repository root, replace both workspace names:
+The built-in loader reads JPEG, PNG, GIF, and WebP. Convert other images
+before you register and publish the Dataset, because a published Artifact cannot
+change.
+
+Convert HEIC images yourself, with any tool, before you add them to the Dataset.
+Save them upright, and keep each file stem that an annotation file uses.
+
+For BMP, TIFF, and AVIF images, use the command below. From the repository root,
+replace both workspace names:
 
 .. code-block:: bash
 
