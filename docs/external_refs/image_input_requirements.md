@@ -1,0 +1,265 @@
+# Image input requirements for common still-image models
+
+Reference for what an image must be before a model, its preprocessing, or this
+repository's loader can use it: file format, channels and their order, bit
+depth and value range, size, and EXIF orientation. It covers common still-image
+models (classification, detection, segmentation, pose, OBB, re-ID backbones)
+and infrared (IR) trail camera images.
+
+Every rule links its source. Library sources are pinned to the versions in
+`uv.lock` (TorchVision 0.27.1, Ultralytics 8.4.184, Transformers 5.20.2,
+Albumentations 2.0.8, OpenCV 4.13.0, Pillow 13.0.0) and were read on
+2026-12-29. timm and DINOv2 are not dependencies; their pinned sources are named
+where used. **Not stated** means the source has no rule for it: record nothing
+and do not guess a value.
+
+## Rules that decide most cases
+
+1. **A model takes a tensor, not a file.** The file format only matters to the
+   reader. Each reader has its own format list and its own channel order
+   ([Readers](#readers-and-file-formats)).
+2. **Channel count is fixed by the model's first layer.** A pretrained RGB
+   model takes 3 channels. Ultralytics and timm can rebuild the first layer for
+   another count ([Channels](#channels-and-channel-order)).
+3. **Every model here takes RGB floats.** OpenCV and Ultralytics load BGR, and
+   Ultralytics flips to RGB before the model. The value range and
+   normalization differ by family ([Value range](#bit-depth-value-range-and-normalization)).
+4. **16-bit images often become 8-bit while loading.** Ultralytics and
+   Transformers' `load_image` reduce them. TorchVision keeps 16-bit PNG, and
+   OpenCV keeps 16 bits only with `IMREAD_ANYDEPTH`. Albumentations documents
+   only `uint8` and `float32`.
+5. **Size rules come from the architecture, not the file.** YOLO needs
+   multiples of its stride (32 for detection), ViT-style models need the
+   trained size unless position embeddings are interpolated, and CNN
+   classifiers and R-CNN detectors take any size ([Size](#input-size-rules)).
+
+## Readers and file formats
+
+| Reader | Formats it decodes | Channel order | Bit depth kept | EXIF orientation |
+| --- | --- | --- | --- | --- |
+| TorchVision `decode_image` / `read_image` ([source][tv-decode]) | JPEG, PNG, GIF, WebP. AVIF and HEIC need `decode_avif` / `decode_heic` | RGB | 16-bit PNG returns `uint16`; all else `uint8` | Off by default; `apply_exif_orientation=True` works for JPEG and PNG |
+| OpenCV `imread` ([header][cv-flags]) | BMP, JPEG, PNG, WebP, AVIF, TIFF and others, by build ([list][cv-formats]) | **BGR** ([note][cv-bgr]) | 8-bit unless `IMREAD_ANYDEPTH` | Applied, unless `IMREAD_IGNORE_ORIENTATION` or `IMREAD_UNCHANGED` ([flags][cv-flags], [note][cv-exif]) |
+| Ultralytics `imread` ([source][ul-imread]) | `IMG_FORMATS`: avif, bmp, dng, heic, heif, jp2, jpeg, jpg, mpo, png, tif, tiff, webp ([list][ul-formats]) | **BGR** | Cuts 16-bit to the high byte, unless the flag includes `IMREAD_ANYDEPTH` | AVIF/HEIC/HEIF go through Pillow with `exif_transpose`; others follow OpenCV |
+| Pillow `Image.open` ([modes][pil-modes]) | Many; modes include `L`, `P`, `RGB`, `RGBA`, `CMYK`, `I;16` | RGB | Mode-dependent (`I;16` is 16-bit) | Only with `ImageOps.exif_transpose` ([source][pil-exif]) |
+| Transformers `load_image` ([source][hf-load]) | What Pillow opens | RGB | Converts to `RGB` (8-bit) | Applies `exif_transpose` |
+
+Format-specific behavior:
+
+- **GIF, WebP:** TorchVision ignores `ImageReadMode.GRAY` for them; gray modes
+  work only for PNG and JPEG ([source][tv-mode]).
+- **Multi-page TIFF:** Ultralytics stacks same-size gray pages as channels, and
+  keeps every band of a color TIFF, only with `IMREAD_UNCHANGED`. Other flags
+  read the first page ([source][ul-imread]). Ultralytics' multispectral example
+  stores pages in `(channel, height, width)` order and requires `uint8`
+  ([docs][ul-multispectral]).
+- **Very small images:** Ultralytics rejects images under 10 pixels on a side
+  when it verifies a dataset ([source][ul-minsize]).
+- **CMYK, palette (`P`), transparency:** no model here takes them. Pillow's
+  `convert("RGB")` or `convert("L")` produces a mode the models take. `L` uses
+  `L = R * 299/1000 + G * 587/1000 + B * 114/1000` ([source][pil-luma]).
+
+## Channels and channel order
+
+| Family | Channels accepted | Order the model expects | Changing the count |
+| --- | --- | --- | --- |
+| Ultralytics YOLO detect, segment, pose, OBB | Dataset YAML `channels`, default 3 ([source][ul-channels-default]); 1 reads gray, 3 reads color, others read unchanged ([source][ul-cv2flag]) | RGB, after a BGR-to-RGB flip of 3-channel images ([train][ul-format], [predict][ul-predict-pre]) | `channels: 1` trains RGB data as gray ([docs][ul-gray]). Pretrained weights load into a first layer of another width: filters are reused, and summed for 1 channel ([source][ul-load]) |
+| Ultralytics YOLO classify | 3: images are read BGR and converted to RGB PIL ([source][ul-cls-read]) | RGB | Not stated |
+| TorchVision classifiers, detectors, segmenters | 3: every bundled weight's normalization has three means ([presets][tv-presets-cls], [R-CNN][tv-frcnn-mean]) | RGB | Not stated |
+| Transformers image processors | 1 or 3, and the channel axis first or last ([source][hf-channels]) | RGB | The model checks `pixel_values` against `config.num_channels` and raises on a mismatch ([ViT][hf-vit-channels]) |
+| timm models | `in_chans`, default 3 | RGB | `adapt_input_conv` repeats and rescales the pretrained first-layer filters, or sums them for 1 channel ([source][timm-adapt]) |
+
+- Ambiguous shapes: Transformers assumes channels first when both the first
+  and last axis are 1 or 3, and logs a warning. Pass `input_data_format` to
+  avoid that ([source][hf-channels]).
+- Ultralytics `predict` takes PIL images as RGB, NumPy arrays as BGR `uint8`,
+  and tensors as RGB `float32` in 0 to 1 ([docs][ul-predict-sources]).
+
+## Bit depth, value range, and normalization
+
+| Family | dtype and range at the model | Normalization |
+| --- | --- | --- |
+| Ultralytics YOLO detect, segment, pose, OBB | `float32` (or `float16`) in 0 to 1: `uint8` divided by 255 ([train][ul-train-255], [predict][ul-predict-pre]) | None |
+| Ultralytics YOLO classify | 0 to 1 from `ToTensor` | `DEFAULT_MEAN = (0, 0, 0)`, `DEFAULT_STD = (1, 1, 1)` ([source][ul-cls-mean], [transforms][ul-cls-tf]) |
+| TorchVision classification and segmentation weights | `convert_image_dtype` to float in 0 to 1 | ImageNet mean `(0.485, 0.456, 0.406)`, std `(0.229, 0.224, 0.225)` ([source][tv-presets-cls], [segmentation][tv-presets-seg]) |
+| TorchVision R-CNN and RetinaNet detectors | Float in 0 to 1; integer tensors raise `TypeError` ([source][tv-rcnn-float]) | The model normalizes with ImageNet mean and std ([source][tv-frcnn-mean]) |
+| Transformers ViT | `rescale_factor = 1/255` ([source][hf-rescale]) | `[0.5, 0.5, 0.5]` / `[0.5, 0.5, 0.5]` ([processor][hf-vit-proc], [constants][hf-constants]) |
+| Transformers DETR | 1/255 | ImageNet mean and std ([source][hf-detr-proc]) |
+| Transformers RT-DETR | 1/255 | `do_normalize = False` ([source][hf-rtdetr-proc]) |
+| DINOv2 (official) | 0 to 1 | ImageNet mean and std ([source][dino-eval]) |
+| Albumentations transforms | Every pixel transform documents image types `uint8`, `float32` ([example][alb-types]) | `Normalize` assumes `max_pixel_value = 255` by default ([source][alb-normalize]) |
+
+Higher bit depths:
+
+- TorchVision returns `uint16` for 16-bit PNG and recommends `to_dtype(...,
+  scale=True)` after decoding, because PyTorch's `uint16` support is limited
+  ([source][tv-decode]).
+- Ultralytics cuts 16-bit images to 8 bits in `imread` and in its PIL and
+  NumPy prediction paths ([imread][ul-imread], [predict][ul-predict-pil]).
+- The `1/255` factors above fit 0 to 255 input. A 16-bit image passed to them
+  unchanged is not scaled to 0 to 1. This follows from the factor; no source
+  states it as a rule.
+- No `uint16` type is listed for Albumentations transforms. Behavior on
+  `uint16` is not stated.
+
+## Input size rules
+
+| Family | Size rule | Default size | Resize method |
+| --- | --- | --- | --- |
+| Ultralytics YOLO (all tasks) | Each side a multiple of the max stride; other values are rounded **up** with a warning ([source][ul-checkimgsz]). Training takes one integer; predict and export take `[h, w]` ([docs][ul-predict-rect]). Tensor input to `predict` must already be a stride multiple or it raises ([source][ul-tensor]) | `imgsz: 640` ([default.yaml][ul-default]) | Letterbox: aspect kept, padded with value 114 ([source][ul-letterbox]); `predict` pads only to the next stride multiple when `rect=True` ([docs][ul-predict-rect]) |
+| Ultralytics RT-DETR | Same `imgsz` rounding | 640 | Stretched to the full `imgsz`, no padding ([docs][ul-predict-rect]) |
+| Ultralytics classify | Not stated beyond `imgsz` | The `imgsz` argument ([source][ul-cls-size]) | Resize, then center crop to a square ([docs][ul-cls-crop]) |
+| TorchVision ViT | **Fixed**: height and width must equal `image_size` ([source][tv-vit-fixed]); `image_size` must be a multiple of the patch size ([source][tv-vit-patch]) | 224 for the `IMAGENET1K_V1` weights; 384 to 518 for the SWAG weights ([source][tv-vit-weights]) | Weights' `ImageClassification` preset |
+| TorchVision Swin | Pads internally to the window size, so other sizes run ([source][tv-swin-pad]) | Weights' preset | Weights' preset |
+| TorchVision CNN classifiers (ResNet, EfficientNet) | No fixed size: global average pooling ([ResNet][tv-resnet-pool], [EfficientNet][tv-effnet-pool]) | Per weight: ResNet-18 V1 crops 224 ([source][tv-resnet-crop]); EfficientNet B0 to B7 crop 224 to 600 ([source][tv-effnet-crop]) | Resize to `resize_size`, center crop to `crop_size` ([preset][tv-presets-cls]) |
+| TorchVision R-CNN, RetinaNet | Any size; images in one batch may differ ([source][tv-frcnn-input]) | `min_size=800`, `max_size=1333` ([Faster R-CNN][tv-frcnn-size], [RetinaNet][tv-retina-size]) | Resized inside the model, then padded to a multiple of `size_divisible=32` ([source][tv-size-divisible]) |
+| TorchVision DeepLabV3 | Not stated | `resize_size=520` ([source][tv-deeplab]) | Weights' `SemanticSegmentation` preset |
+| Transformers ViT | Must match `config.image_size` unless `interpolate_pos_encoding=True` ([source][hf-vit-size]) | `224 x 224` ([source][hf-vit-proc]) | Processor resizes |
+| Transformers DINOv2 | Position embeddings always interpolated to the input size ([source][hf-dino-interp]) | Not read: model hub blocked | Processor resizes |
+| DINOv2 (official) | Each side a multiple of the patch size, 14 ([source][dino-patch], [default][dino-backbone]) | Resize 256, crop 224 for evaluation ([source][dino-eval]) | Resize, center crop |
+| Transformers DETR | Not stated | `shortest_edge: 800`, `longest_edge: 1333`, `do_pad = True` ([source][hf-detr-proc]) | Aspect kept, then padded |
+| Transformers RT-DETR | Not stated | `640 x 640`, `do_pad = False` ([source][hf-rtdetr-proc]) | Stretched |
+| timm ViT-style models | `strict_img_size=True` by default: must equal the model size; when off, each side a multiple of the patch size ([source][timm-patch]) | Model's `pretrained_cfg` | `resolve_data_config` ([source][timm-config]) |
+
+## EXIF orientation
+
+A camera can save a rotated image with an EXIF tag that says how to turn it
+upright. Readers differ:
+
+- TorchVision does not apply it unless asked ([source][tv-decode]).
+- OpenCV applies it, except with `IMREAD_UNCHANGED` or
+  `IMREAD_IGNORE_ORIENTATION` ([flags][cv-flags]).
+- Ultralytics' PIL paths, Transformers `load_image`, and Pillow's
+  `exif_transpose` turn the image upright ([Ultralytics][ul-predict-pil],
+  [Transformers][hf-load]).
+- Ultralytics reads color and multi-page TIFFs with `imdecodemulti` and
+  `IMREAD_UNCHANGED` ([source][ul-imread]), a flag that ignores EXIF
+  orientation in OpenCV ([flags][cv-flags]).
+
+Boxes and masks must describe the same orientation that the training reader
+produces. A Dataset read by two readers with different EXIF handling can give
+each reader a different picture for the same labels.
+
+## Infrared trail camera images
+
+- **What the cameras save.** Night images are monochrome: Reconyx HyperFire
+  makes "color images by day; monochrome by night" ([manual, p. 3][reconyx]).
+  Bushnell Core takes "color photos ... under sufficient daylight" and black
+  and white in the dark, saved as `.jpg` ([manual][bushnell]).
+- **Stored channels.** The manuals do not state whether night JPEGs hold 1
+  channel or 3. MegaDetector estimates whether an image is a night image by
+  the fraction of pixels with `R == G == B`, for when EXIF holds no flash
+  information ([source][md-gray]). Its authors therefore expect 3-channel night
+  images with equal channels; that is an inference, not a vendor statement.
+- **Feeding them to an RGB model.** MegaDetector converts every `L` and `RGBA`
+  image to RGB before detection ([source][md-open]). For a 1-channel model,
+  Ultralytics `channels: 1` and timm `in_chans=1` sum the pretrained filters
+  ([Ultralytics][ul-load], [timm][timm-adapt]).
+- **Imprinted data strip.** Cameras print date, time, temperature and moon
+  phase onto the photo ([Bushnell][bushnell], [Reconyx p. 22][reconyx]).
+  MegaDetector crops the top and bottom before its gray check to skip this
+  overlay ([source][md-gray]).
+- **Resolution.** Settings vary by model: Reconyx offers 1080p or 3.1 MP
+  ([p. 16][reconyx]); Bushnell lists 3, 8 and 24 MP, with 24 MP at
+  6528 x 3672 ([manual][bushnell]). Neither manual states whether larger sizes
+  are interpolated.
+- **Camera-trap detector size.** MegaDetector v5 letterboxes to 1280 on the
+  long side by default ([source][md-size]).
+- **IR wavelength.** Not stated in either manual: Reconyx names only "Lo-glow"
+  and "No-glow" models ([p. 3][reconyx]).
+
+## This repository
+
+Checked at `main` commit `cfee198`.
+
+- The built-in loader decodes with TorchVision `read_image` and asks for gray
+  or RGB by `model.details.in_channels` ([io_utils][repo-read],
+  [trainer][repo-modes]). It passes no `apply_exif_orientation`, so EXIF
+  orientation is not applied.
+- Preflight blocks `.bmp`, `.tif`, `.tiff`, `.avif` and `.heic`, which
+  `decode_image` does not read ([requirements][repo-unreadable]). See
+  [Image channels](../agents/data.md#image-channels) for the channel rule.
+- Models trained through this repository's loader get RGB tensors, so the
+  BGR order of OpenCV and Ultralytics' own readers does not apply there.
+
+## Sources that could not be read
+
+- Hugging Face model hub files (`config.json`, `preprocessor_config.json`):
+  blocked from this environment. Per-checkpoint sizes for DINOv2, DETR and
+  RT-DETR checkpoints are therefore not given; the processor class defaults
+  above come from the Transformers source.
+
+[tv-decode]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/io/image.py#L294-L338
+[tv-mode]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/io/image.py#L29-L56
+[tv-presets-cls]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/transforms/_presets.py#L39-L64
+[tv-presets-seg]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/transforms/_presets.py#L147-L187
+[tv-vit-fixed]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/vision_transformer.py#L271-L272
+[tv-vit-patch]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/vision_transformer.py#L180
+[tv-vit-weights]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/vision_transformer.py#L351-L593
+[tv-swin-pad]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/swin_transformer.py#L153-L155
+[tv-resnet-pool]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/resnet.py#L205
+[tv-resnet-crop]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/resnet.py#L315
+[tv-effnet-pool]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/efficientnet.py#L314
+[tv-effnet-crop]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/efficientnet.py#L440-L637
+[tv-frcnn-input]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/faster_rcnn.py#L47-L48
+[tv-frcnn-size]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/faster_rcnn.py#L172-L173
+[tv-frcnn-mean]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/faster_rcnn.py#L277-L280
+[tv-retina-size]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/retinanet.py#L422
+[tv-size-divisible]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/transform.py#L104
+[tv-rcnn-float]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/detection/transform.py#L160-L165
+[tv-deeplab]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/models/segmentation/deeplabv3.py#L145
+[cv-flags]: https://github.com/opencv/opencv/blob/4.13.0/modules/imgcodecs/include/opencv2/imgcodecs.hpp#L70-L83
+[cv-formats]: https://github.com/opencv/opencv/blob/4.13.0/modules/imgcodecs/include/opencv2/imgcodecs.hpp#L333-L343
+[cv-bgr]: https://github.com/opencv/opencv/blob/4.13.0/modules/imgcodecs/include/opencv2/imgcodecs.hpp#L350
+[cv-exif]: https://github.com/opencv/opencv/blob/4.13.0/modules/imgcodecs/include/opencv2/imgcodecs.hpp#L365-L366
+[pil-modes]: https://github.com/python-pillow/Pillow/blob/13.0.0/docs/handbook/concepts.rst#L33-L61
+[pil-luma]: https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1034-L1036
+[pil-exif]: https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L745
+[ul-imread]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/utils/patches.py#L22-L63
+[ul-formats]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/utils.py#L38-L52
+[ul-minsize]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/utils.py#L274
+[ul-channels-default]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/utils.py#L786
+[ul-cv2flag]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/base.py#L153
+[ul-format]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/augment.py#L2521
+[ul-train-255]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/models/yolo/detect/train.py#L119
+[ul-predict-pre]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/engine/predictor.py#L183-L205
+[ul-predict-pil]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/loaders.py#L586-L596
+[ul-tensor]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/loaders.py#L673-L692
+[ul-load]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/nn/tasks.py#L326-L336
+[ul-checkimgsz]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/utils/checks.py#L224-L287
+[ul-default]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/cfg/default.yaml#L16
+[ul-letterbox]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/augment.py#L1700-L1712
+[ul-cls-mean]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/augment.py#L24-L25
+[ul-cls-size]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/dataset.py#L1277
+[ul-cls-tf]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/augment.py#L2917-L2961
+[ul-cls-read]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/dataset.py#L1296-L1299
+[ul-gray]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/datasets/detect/coco8-grayscale.md?plain=1#L53
+[ul-multispectral]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/datasets/detect/coco8-multispectral.md?plain=1#L73
+[ul-predict-sources]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/modes/predict.md?plain=1#L113-L118
+[ul-predict-rect]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/modes/predict.md?plain=1#L403-L414
+[ul-cls-crop]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/tasks/classify.md?plain=1#L86-L87
+[hf-load]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/image_utils.py#L475-L514
+[hf-channels]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/image_utils.py#L290-L325
+[hf-rescale]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/image_processing_utils.py#L192
+[hf-constants]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/utils/constants.py#L1-L6
+[hf-vit-proc]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/vit/image_processing_vit.py#L20-L27
+[hf-detr-proc]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/detr/image_processing_detr.py#L428-L436
+[hf-rtdetr-proc]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/rt_detr/image_processing_rt_detr.py#L132-L140
+[hf-vit-channels]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/vit/modeling_vit.py#L61-L67
+[hf-vit-size]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/vit/modeling_vit.py#L149-L158
+[hf-dino-interp]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/dinov2/modeling_dinov2.py#L143-L144
+[timm-adapt]: https://github.com/huggingface/pytorch-image-models/blob/v1.0.32/timm/models/_manipulate.py#L293-L341
+[timm-patch]: https://github.com/huggingface/pytorch-image-models/blob/v1.0.32/timm/layers/patch_embed.py#L119-L134
+[timm-config]: https://github.com/huggingface/pytorch-image-models/blob/v1.0.32/timm/data/config.py#L10-L15
+[dino-patch]: https://github.com/facebookresearch/dinov2/blob/7764ea0f912e53c92e82eb78a2a1631e92725fc8/dinov2/layers/patch_embed.py#L72-L73
+[dino-backbone]: https://github.com/facebookresearch/dinov2/blob/7764ea0f912e53c92e82eb78a2a1631e92725fc8/dinov2/hub/backbones.py#L33-L34
+[dino-eval]: https://github.com/facebookresearch/dinov2/blob/7764ea0f912e53c92e82eb78a2a1631e92725fc8/dinov2/data/transforms.py#L77-L91
+[alb-types]: https://github.com/albumentations-team/albumentations/blob/2.0.8/albumentations/augmentations/pixel/transforms.py#L152
+[alb-normalize]: https://github.com/albumentations-team/albumentations/blob/2.0.8/albumentations/augmentations/pixel/transforms.py#L214
+[reconyx]: https://images.reconyx.com/file/HyperFireManual.pdf
+[bushnell]: https://www.bushnell.com/on/demandware.static/-/Library-Sites-HuntShootAccessoriesSharedLibrary/default/v079dd9968c6e82ec3b2465c1bf5c3e58ea3cc2eb/bushnell/nonProductPdf/119936C_119938C__119975C_119977C_Core%20Trail%20Camera%20rev15.pdf
+[md-open]: https://megadetector.readthedocs.io/en/latest/_modules/megadetector/visualization/visualization_utils.html
+[md-gray]: https://megadetector.readthedocs.io/en/latest/_modules/megadetector/visualization/visualization_utils.html
+[md-size]: https://github.com/agentmorris/MegaDetector/blob/80a5dc8b4c231abc7a9609353ab42b49163ad78e/megadetector/detection/pytorch_detector.py#L780-L789
+[repo-read]: https://github.com/matthewdmanning/feral-vision/blob/cfee1987553f080f5d9f169de682a6b14ed55ca4/src/sightkit_learn/io_utils.py#L100
+[repo-modes]: https://github.com/matthewdmanning/feral-vision/blob/cfee1987553f080f5d9f169de682a6b14ed55ca4/src/sightkit_learn/training/trainer.py#L479
+[repo-unreadable]: https://github.com/matthewdmanning/feral-vision/blob/cfee1987553f080f5d9f169de682a6b14ed55ca4/src/sightkit_learn/config/requirements.py#L25-L26

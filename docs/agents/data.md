@@ -45,6 +45,10 @@ One Dataset can hold gray and color files; what counts is the decoded image.
 both preflight scripts. Preflight does not open image files, so it cannot check
 the output of a configured `train.dataloader`.
 
+What each reader and model family accepts, including formats, bit depth, value
+range, and EXIF orientation, is in
+[Image input requirements](../external_refs/image_input_requirements.md).
+
 ## Annotation files per image
 
 **Requirement:** a Dataset for the built-in loader has at most one annotation

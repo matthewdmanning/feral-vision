@@ -27,6 +27,9 @@ import path. Never find a value by trying sizes. Preflight blocks a recipe whose
 | `size_divisor` | each side must be a multiple of it |
 | `fixed_input_size` | `true`: only `input_size` is accepted |
 
+The size, channel, and value-range rules of each model family, with sources,
+are in [Image input requirements](../../../docs/external_refs/image_input_requirements.md).
+
 Copy them from the model inspector's `inspect_model` output by hand:
 `save_model` drops comments and interpolations such as `${train.num_classes}`.
 
