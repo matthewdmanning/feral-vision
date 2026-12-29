@@ -343,9 +343,8 @@ class UltralyticsAdapter(SourceAdapter):
             )
         details: dict = {}
         if architecture_path is not None and architecture:
-            # Ultralytics cannot build on the meta device (its constructor runs a
-            # forward pass), so the facts come from the architecture YAML; channels
-            # default to the constructor's ch=3.
+            # The facts come from the architecture YAML; channels default to the
+            # constructor's ch=3.
             # The YAML's nc and kpt_shape are placeholders that Ultralytics replaces
             # with the dataset's counts, so no output size is recorded from them.
             details = {

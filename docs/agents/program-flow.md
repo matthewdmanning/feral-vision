@@ -20,8 +20,9 @@ metadata inspection, offline save and retrieval. Search and exact-match filters
 are arguments to ``list_models``. ``save_model`` writes the registry entry and
 the Hydra model config ``feral-vision/conf/model/<name>.yaml``. Prep does not
 edit source files, load weights, download repository archives or run
-downloaded code; it builds installed-library and in-repository models only on
-the meta device (no weight data) to record architecture ``details``.
+downloaded code. Architecture ``details`` of a provider's model come from its docs
+and published metadata, without building the model. Only a class in this
+repository is built, on the meta device (no weight data), to read its layers.
 
 ## Training and inference
 

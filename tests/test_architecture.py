@@ -11,7 +11,6 @@ import pytest
 import torchvision
 from omegaconf import OmegaConf
 from torch import nn
-from torchvision.models.detection.transform import GeneralizedRCNNTransform
 from transformers import AutoConfig
 
 from sightkit_learn.config.schema import ArchitectureDetails, ModelConfig
@@ -19,7 +18,6 @@ from sightkit_learn.models.architecture import (
     check_image_size,
     meta_build,
     module_details,
-    torchvision_detection_details,
 )
 from sightkit_learn.models.default import Net
 from sightkit_learn.models.offline_registry import write_model_config
@@ -33,6 +31,11 @@ from sightkit_learn.models.sources.TorchHubAdapter import _vision_details
 from sightkit_learn.models.sources.UltralyticsAdapter import (
     UltralyticsAdapter,
     _size_details,
+)
+
+
+VISION_DOCS = (
+    "https://docs.pytorch.org/vision/stable/models/generated/torchvision.models"
 )
 
 
@@ -100,7 +103,7 @@ def test_image_size_check_ignores_unknown_facts(details):
                 "input_size": [224, 224],
                 "image_mean": [0.485, 0.456, 0.406],
                 "image_std": [0.229, 0.224, 0.225],
-                "read_from": ["meta build", "weights metadata"],
+                "read_from": ["weights metadata"],
             },
         ),
         (
@@ -108,8 +111,24 @@ def test_image_size_check_ignores_unknown_facts(details):
             {
                 "in_channels": 3,
                 "output_size": {"classes": 2, "keypoints": 17},
+                "size_divisor": 1,
+                "fixed_input_size": False,
+                "read_from": [
+                    "weights metadata",
+                    f"{VISION_DOCS}.detection.keypointrcnn_resnet50_fpn.html",
+                ],
+            },
+        ),
+        (
+            "fasterrcnn_resnet50_fpn",
+            {
+                "in_channels": 3,
+                "output_size": {"classes": 91},
                 "input_size": [800, 800],
-                "read_from": ["meta build", "model resize step", "weights metadata"],
+                "read_from": [
+                    "weights metadata",
+                    f"{VISION_DOCS}.detection.fasterrcnn_resnet50_fpn.html",
+                ],
             },
         ),
         (
@@ -118,11 +137,14 @@ def test_image_size_check_ignores_unknown_facts(details):
                 "in_channels": 3,
                 "output_size": {"classes": 91},
                 "input_size": [300, 300],
-                "read_from": ["meta build", "model resize step", "weights metadata"],
+                "read_from": [
+                    "weights metadata",
+                    f"{VISION_DOCS}.detection.ssd300_vgg16.html",
+                ],
             },
         ),
         (
-            "regnet_y_400mf",  # cannot be built on the meta device
+            "regnet_y_400mf",
             {
                 "in_channels": 3,
                 "output_size": {"classes": 1000},
@@ -136,15 +158,14 @@ def test_image_size_check_ignores_unknown_facts(details):
                 "in_channels": 3,
                 "output_size": {"classes": 21},
                 "input_size": [520, 520],
-                "read_from": ["meta build", "weights metadata"],
+                "read_from": ["weights metadata"],
             },
         ),
     ],
 )
 def test_torchvision_details_use_the_method_of_the_model_type(entrypoint, expected):
-    """Use this function to verify TorchVision facts come from its installed builders and weight metadata."""
-    builder = torchvision.models.get_model_builder(entrypoint)
-    details = _vision_details(torchvision, entrypoint, builder)
+    """Use this function to verify TorchVision facts come from its weight metadata and docs."""
+    details = _vision_details(torchvision, entrypoint)
     assert expected.items() <= details.items()
     assert details["num_params"] > 0
     assert "out_features" not in details["output_size"]
@@ -161,8 +182,7 @@ def test_torchvision_details_use_the_method_of_the_model_type(entrypoint, expect
     ],
 )
 def test_torchvision_transformers_with_one_size_reject_others(entrypoint, kwargs, size):
-    builder = torchvision.models.get_model_builder(entrypoint)
-    details = _vision_details(torchvision, entrypoint, builder, kwargs)
+    details = _vision_details(torchvision, entrypoint, kwargs)
     assert details["input_size"] == [size, size]
     check_image_size(details, size)
     with pytest.raises(ValueError, match="fixed_input_size"):
@@ -173,44 +193,67 @@ def test_torchvision_transformers_with_one_size_reject_others(entrypoint, kwargs
     "entrypoint", ["resnet18", "swin_t", "fasterrcnn_resnet50_fpn"]
 )
 def test_torchvision_models_that_take_any_size_are_not_fixed(entrypoint):
-    builder = torchvision.models.get_model_builder(entrypoint)
-    details = _vision_details(torchvision, entrypoint, builder)
+    details = _vision_details(torchvision, entrypoint)
     assert not details.get("fixed_input_size")
 
 
 def test_torchvision_detection_models_normalize_their_own_input():
     entrypoint = "fasterrcnn_resnet50_fpn"
-    builder = torchvision.models.get_model_builder(entrypoint)
-    details = _vision_details(torchvision, entrypoint, builder)
+    details = _vision_details(torchvision, entrypoint)
     assert "image_mean" not in details
     assert "image_std" not in details
 
 
-def test_detection_size_is_stored_as_height_and_width():
-    """Use this function to verify TorchVision's (width, height) fixed size is reversed."""
-    transform = GeneralizedRCNNTransform(
-        300, 500, [0.0] * 3, [1.0] * 3, fixed_size=(500, 300)
-    )
-    assert torchvision_detection_details(transform)["input_size"] == [300, 500]
+@pytest.mark.parametrize(
+    ("entrypoint", "kwargs", "size"),
+    [
+        ("keypointrcnn_resnet50_fpn", {}, None),  # trains at several sizes
+        ("fasterrcnn_mobilenet_v3_large_320_fpn", {}, None),
+        ("fasterrcnn_mobilenet_v3_large_320_fpn", {"min_size": 320}, [320, 320]),
+        ("retinanet_resnet50_fpn_v2", {"min_size": 640}, [640, 640]),
+        ("ssdlite320_mobilenet_v3_large", {}, [320, 320]),
+    ],
+)
+def test_detection_size_is_recorded_only_when_the_docs_state_it(
+    entrypoint, kwargs, size
+):
+    details = _vision_details(torchvision, entrypoint, kwargs)
+    assert details.get("input_size") == size
 
 
-def test_hugging_face_details_use_config_and_installed_class():
-    """Use this function to verify Hub config facts and a meta build of the installed Transformers class."""
+@pytest.mark.parametrize("entrypoint", ["vit_b_16", "ssd300_vgg16", "resnet18"])
+def test_torchvision_and_hugging_face_inspection_builds_no_model(entrypoint):
+    # Every one of these models has a convolution; TorchVision's image presets do not.
+    with mock.patch("torch.nn.Conv2d.__init__", autospec=True) as constructor:
+        assert _vision_details(torchvision, entrypoint)
+        assert _config_details(
+            {"model_type": "vit", "architectures": ["ViTForImageClassification"]}
+        )
+    constructor.assert_not_called()
+
+
+def test_hugging_face_details_use_hub_files_and_config_class_defaults():
     details = _config_details(
         {
             "model_type": "resnet",
             "architectures": ["ResNetForImageClassification"],
-            "num_channels": 3,
             "id2label": {"0": "cat", "1": "dog"},
             "image_size": 224,
-        }
+        },
+        num_params=25,
     )
-    assert details["in_channels"] == 3
-    assert details["output_size"] == {"classes": 2}
-    assert details["input_size"] == [224, 224]
-    assert details["num_params"] > 0
-    assert details["read_from"] == ["Hub config.json", "meta build"]
-    unknown = _config_details({"architectures": ["NotInTransformers"], "num_labels": 4})
+    assert details == {
+        "in_channels": 3,
+        "output_size": {"classes": 2},
+        "input_size": [224, 224],
+        "num_params": 25,
+        "read_from": [
+            "Hub config.json",
+            "Hub safetensors metadata",
+            "Transformers config class",
+        ],
+    }
+    unknown = _config_details({"model_type": "not_in_transformers", "num_labels": 4})
     assert unknown == {"output_size": {"classes": 4}, "read_from": ["Hub config.json"]}
 
 
@@ -313,6 +356,7 @@ def test_hugging_face_size_falls_back_to_the_preprocessor(
         pipeline_tag=None,
         sha="0" * 40,
         siblings=[SimpleNamespace(rfilename=path.name) for path in tmp_path.iterdir()],
+        safetensors=None,
     )
     source = "sightkit_learn.models.sources.HFAdapter"
     with (

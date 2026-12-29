@@ -165,7 +165,9 @@ class HFAdapter(SourceAdapter):
                     )
                 ],
             }
-            metadata["details"] = _config_details(model_cfg, processor_cfg)
+            metadata["details"] = _config_details(
+                model_cfg, processor_cfg, getattr(info.safetensors, "total", None)
+            )
             return props, metadata
         except Exception as exc:
             raise RuntimeError(
@@ -178,6 +180,47 @@ class HFAdapter(SourceAdapter):
 # https://huggingface.co/docs/transformers/model_doc/<type>. The Swin docs say so
 # too, but its position embeddings are off by default.
 _FIXED_SIZE_MODEL_TYPES = frozenset({"deit", "hiera", "ijepa", "vit"})
+
+
+def _config_class_details(model_type: str, model_cfg: dict) -> dict:
+    """Use this function to read the channels and fixed size from the installed Transformers config class.
+
+    A Hub config.json leaves out fields that keep their documented default, and the
+    config class fills them in. The class holds settings only: no model is built.
+
+    Parameters
+    ----------
+    model_type : str
+        ``model_type`` of the Hub config.json.
+    model_cfg : dict
+        Contents of the Hub config.json.
+
+    Returns
+    -------
+    dict
+        ``in_channels``, and the facts of :func:`_fixed_size_details`. Empty when
+        the installed Transformers cannot read the config.
+    """
+    fields = {
+        key: value
+        for key, value in model_cfg.items()
+        if key not in {"model_type", "transformers_version"}
+    }
+    try:
+        import transformers
+
+        config = transformers.AutoConfig.for_model(model_type, **fields)
+        details = _fixed_size_details(config)
+    # Hub configs can break an installed class in any way: a missing package
+    # (ImportError), an unknown type, or a bad value (KeyError, ZeroDivisionError).
+    # The facts that the files state stay valid.
+    except Exception as exc:  # noqa: BLE001 - see above; stay with the files
+        log.info("config class of %s skipped: %s", model_type, exc)
+        return {}
+    channels = getattr(getattr(config, "vision_config", config), "num_channels", None)
+    if channels is not None:
+        details["in_channels"] = channels
+    return details
 
 
 def _fixed_size_details(config: Any) -> dict:
@@ -270,17 +313,30 @@ def _timm_details(model_cfg: dict) -> dict:
     return details
 
 
-def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
-    """Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
+def _config_details(
+    model_cfg: dict, processor_cfg: dict | None = None, num_params: int | None = None
+) -> dict:
+    """Use this function to read architecture facts from the files and metadata that a Hub model publishes.
 
-    The class is the config's first ``architectures`` entry, looked up in the
-    installed Transformers package; repository code is never loaded. Without an
-    ``image_size`` in the config, the input size comes from the preprocessor config,
-    which also gives the normalization.
-    A timm model states its input size in ``pretrained_cfg``.
+    Without an ``image_size`` in the config, the input size comes from the
+    preprocessor config, which also gives the normalization. A timm model states its
+    input size in ``pretrained_cfg``. No model is built, and repository code is never
+    loaded.
+
+    Parameters
+    ----------
+    model_cfg : dict
+        Contents of the Hub config.json.
+    processor_cfg : dict, optional
+        Contents of the Hub preprocessor_config.json.
+    num_params : int, optional
+        Parameter count in the Hub's safetensors metadata.
+
+    Returns
+    -------
+    dict
+        Facts for ``model.details``.
     """
-    from sightkit_learn.models.architecture import meta_build, module_details
-
     details: dict = {"read_from": [], **_timm_details(model_cfg)}
     labels = model_cfg.get("num_labels") or len(model_cfg.get("id2label") or {})
     if labels:
@@ -308,31 +364,16 @@ def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
     if processor_facts:
         details.update(processor_facts)
         details["read_from"].append("Hub preprocessor_config.json")
-    architecture = (model_cfg.get("architectures") or [None])[0]
+    if num_params is not None:
+        details["num_params"] = num_params
+        details["read_from"].append("Hub safetensors metadata")
     model_type = model_cfg.get("model_type")
-    try:
-        import transformers
-
-        model_class = getattr(transformers, architecture or "", None)
-        if model_class is not None and model_type:
-            config = transformers.AutoConfig.for_model(
-                model_type,
-                **{
-                    key: value
-                    for key, value in model_cfg.items()
-                    if key not in {"model_type", "transformers_version"}
-                },
-            )
-            details.update(_fixed_size_details(config))
-            built = module_details(meta_build(lambda: model_class(config)))
-            details["num_params"] = built["num_params"]
-            details.setdefault("in_channels", built.get("in_channels"))
-            details["read_from"].append("meta build")
-    # Hub configs can break an installed class in any way: a missing package
-    # (ImportError), a rejected field, or a bad value (KeyError, ZeroDivisionError).
-    # The facts read before the failure stay valid.
-    except Exception as exc:  # noqa: BLE001 - see above; stay config-only
-        log.info("meta build of %s skipped: %s", architecture, exc)
+    if model_type:
+        details_from_class = _config_class_details(model_type, model_cfg)
+        # The config class fills in what the file leaves out, and never replaces it.
+        if any(key not in details for key in details_from_class):
+            details["read_from"].append("Transformers config class")
+        details.update(details_from_class)
     details = {key: value for key, value in details.items() if value is not None}
     return details if details["read_from"] else {}
 

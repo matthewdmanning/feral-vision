@@ -1,9 +1,9 @@
-"""Architecture facts read from a model built on PyTorch's meta device.
+"""Architecture facts of a model, and the check of an image size against them.
 
-A meta-device build creates every layer but no weight data, so it costs
-milliseconds and a few megabytes, yet it still runs the model's constructor
-code. Only build models from installed libraries or this repository's own code,
-never from code downloaded at inspection time.
+Facts of a provider's model come from what the provider documents. Only a class in
+this repository, which has no provider docs, is built to read its layers. That
+build uses PyTorch's meta device: every layer, but no weight data, and no image is
+passed through it.
 """
 
 from __future__ import annotations
@@ -181,35 +181,3 @@ def torchvision_weight_details(weights: Any) -> dict[str, Any]:
         details["image_mean"] = [float(value) for value in mean]
         details["image_std"] = [float(value) for value in transforms.std]
     return details
-
-
-def torchvision_fixed_size(model: nn.Module) -> bool:
-    """Use this function to tell whether TorchVision documents that a model has one image size.
-
-    The docstring of ``interpolate_embeddings`` in
-    ``torchvision.models.vision_transformer`` says that a pretrained
-    ``VisionTransformer`` needs new position embeddings for another resolution.
-    """
-    from torchvision.models import VisionTransformer
-
-    return isinstance(model, VisionTransformer)
-
-
-def torchvision_detection_details(transform: Any) -> dict[str, Any]:
-    """Use this function to read the input size of a TorchVision detection model from its own resize step.
-
-    TorchVision documents that these models take images of any size and resize
-    them: SSD to ``fixed_size`` (width, height), and the others so that the
-    shorter side is ``min_size``. Several ``min_size`` values are for training;
-    inference uses the last one.
-
-    Parameters
-    ----------
-    transform : torchvision.models.detection.transform.GeneralizedRCNNTransform
-        ``model.transform`` of the detection model.
-    """
-    if transform.fixed_size is not None:
-        size = _size(transform.fixed_size[::-1])
-    else:
-        size = _size(transform.min_size[-1])
-    return {"input_size": size, "size_divisor": 1, "fixed_input_size": False}

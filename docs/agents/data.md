@@ -55,6 +55,12 @@ it. The built-in loader applies the tag to JPEG, PNG, and WebP images, and
 `data.image_measurements` reports the upright size. `data.orientation` reads the
 tag. OpenCV applies it to masks too.
 
+- Labels drawn on the unrotated pixels of a tagged photo do not match the loaded
+  image. Convert the image or correct the labels.
+- The loader finds WebP by its suffix, so a WebP file named `.jpg` is not turned.
+- `run_augment_stage` and the sweep preview read images without the tag, so their
+  output can stay on its side. `materialize_detection_variant` applies it.
+
 ## Annotation files per image
 
 **Requirement:** a Dataset for the built-in loader has at most one annotation
