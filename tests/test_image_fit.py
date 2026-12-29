@@ -12,9 +12,10 @@ import numpy as np
 import pytest
 import torch
 from omegaconf import OmegaConf
-from PIL import Image
+from PIL import ExifTags, Image, ImageOps
 from torch.testing import make_tensor
 from torchvision.io import ImageReadMode
+from torchvision.models import ResNet18_Weights
 from torchvision.ops import box_convert
 from torchvision.transforms.v2 import functional as F
 from torchvision.tv_tensors import BoundingBoxes
@@ -426,6 +427,38 @@ def test_source_mode_applies_to_every_image_format(
     assert image.shape == (channels, 6, 8)
 
 
+@pytest.mark.parametrize("orientation", range(1, 9))
+@pytest.mark.parametrize(
+    ("suffix", "options"),
+    [("png", {}), ("jpg", {"quality": 100}), ("webp", {"lossless": True})],
+)
+def test_source_loads_the_upright_image(write_sample, suffix, options, orientation):
+    """The pixels must equal those that Pillow turns upright, as viewers show them."""
+    pixels = np.zeros((16, 32, 3), np.uint8)
+    pixels[:8], pixels[:, :16, 0] = 90, 200  # four different corners
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    root = write_sample(f"a.{suffix}", pixels)
+    path = root / "images" / f"a.{suffix}"
+    Image.fromarray(pixels).save(path, exif=exif, **options)
+
+    image, _ = DatasetSource(root, mode=ImageReadMode.RGB).load(0)
+
+    with Image.open(path) as stored:
+        upright = np.asarray(ImageOps.exif_transpose(stored).convert("RGB"))
+    np.testing.assert_allclose(_hwc(image).astype(int), upright.astype(int), atol=2)
+
+
+@pytest.mark.parametrize("mode", [ImageReadMode.GRAY, ImageReadMode.RGB])
+def test_source_names_an_animation_that_it_cannot_load(write_sample, mode):
+    root = write_sample("a.gif", _hwc(_image((6, 8))))
+    frames = [Image.new("RGB", (8, 6), color) for color in ("red", "blue")]
+    frames[0].save(root / "images" / "a.gif", save_all=True, append_images=frames[1:])
+
+    with pytest.raises(ValueError, match="a.gif is an animation with 2 images"):
+        DatasetSource(root, mode=mode).load(0)
+
+
 def test_source_loads_annotations_without_the_image(yolo_root):
     source = DatasetSource(yolo_root)
     (yolo_root / "images" / "a_wide_rgb.png").unlink()
@@ -533,3 +566,36 @@ def test_classification_crops_form_labeled_batches(loader_config):
     assert images.max() <= 1
     assert labels.dtype == torch.int64
     assert sorted(labels.tolist()) == [0, 0, 1, 1]
+
+
+def test_classification_crops_get_the_normalization_of_the_model(
+    loader_config, yolo_root
+):
+    """The crops must equal those that the preset of the weights normalizes."""
+    preset = ResNet18_Weights.DEFAULT.transforms()
+    cfg = loader_config("crop_to_box", task="classification")
+    cfg.model.details.image_mean = list(preset.mean)
+    cfg.model.details.image_std = list(preset.std)
+
+    [(images, _)] = build_dataloader(cfg)
+
+    gray = torch.full((3, 32, 32), 200, dtype=torch.uint8)  # as in yolo_root
+    expected = F.normalize(
+        F.to_dtype(gray, torch.float32, scale=True), preset.mean, preset.std
+    )
+    torch.testing.assert_close(images, expected.expand(4, -1, -1, -1))
+
+
+@pytest.mark.parametrize("task", ["detection", "classification"])
+def test_only_classification_crops_are_normalized(loader_config, task):
+    """Detection losses scale and normalize their own images."""
+    cfg = loader_config("crop_to_box", task=task)
+    before = next(iter(build_dataloader(cfg)))
+    cfg.model.details.image_mean = [0.5] * 3
+    cfg.model.details.image_std = [0.25] * 3
+    after = next(iter(build_dataloader(cfg)))
+
+    if task == "detection":
+        assert after.images.dtype == before.images.dtype == torch.uint8
+    else:
+        assert after[0].max() > 1 >= before[0].max()

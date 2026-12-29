@@ -218,7 +218,13 @@ def test_model_variant_declares_the_input_facts_of_its_model(
     else:
         _, metadata = get_adapter(cfg.model.architecture.source).inspect(cfg.model)
         facts = metadata["details"]
-        size_facts = ("input_size", "size_divisor", "fixed_input_size")
+        size_facts = (
+            "input_size",
+            "size_divisor",
+            "fixed_input_size",
+            "image_mean",
+            "image_std",
+        )
 
     assert required_image_channels(cfg) == facts["in_channels"]
     for name in size_facts:

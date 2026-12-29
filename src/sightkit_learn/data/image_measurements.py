@@ -19,6 +19,7 @@ from PIL import Image
 
 from sightkit_learn.data.acquisition import IMAGE_SUFFIXES
 from sightkit_learn.data.annotations import BBoxAnnotation
+from sightkit_learn.data.orientation import SIDEWAYS_ORIENTATIONS, exif_orientation
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,7 @@ class ImageMeasurement:
     path : Path
         Image path relative to ``images/``.
     height, width : int
-        Stored size in pixels.
+        Size in pixels of the upright image, after its EXIF orientation.
     channels : int
         Channels stored in the file. A palette image counts as 3.
     boxes : numpy.ndarray
@@ -85,6 +86,8 @@ def read_image_measurements(root: str | Path) -> list[ImageMeasurement]:
         path = file.relative_to(images)
         with Image.open(file) as image:
             width, height = image.size
+            if exif_orientation(image) in SIDEWAYS_ORIENTATIONS:
+                width, height = height, width  # as the loader and the labels see it
             channels = 3 if image.mode == "P" else len(image.getbands())
         labels = annotations / f"{path.stem}.txt"
         if labels.is_file():

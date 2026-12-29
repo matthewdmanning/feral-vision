@@ -1,5 +1,8 @@
 # Project Instructions
 
+**Use only the provider's docs for facts about a model. Never run a model to find
+or verify a fact.** When the docs do not state it, leave it out and tell the user.
+
 This is the canonical shared guidance for agents working in Feral Vision.
 Platform entrypoints link here instead of maintaining copies.
 
@@ -149,6 +152,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 | a Cloud Storage path: where a raw source, Dataset version, model checkpoint, or run output goes | [Bucket layout](bucket-layout.md) | One folder rule named after Hydra config groups and files; earlier paths. |
 | data ingestion, dataset layout, or publication | [Data and ingestion](data.md) | Dataset layout, publication, lineage, and acquisition. Tool ownership: **DVC**. |
 | choosing an Ultralytics YOLO family or model config | [Ultralytics YOLO model families](../external_refs/ultralytics_yolo_models.md) | Tasks, benchmarks, strengths and weaknesses of YOLOv8, YOLO11 and YOLO26, and the YOLOv8 architecture variants, from the official docs. |
+| image formats, channels, bit depth, value range, input size, or EXIF orientation that a model or reader accepts, including IR trail camera images | [Image input requirements](../external_refs/image_input_requirements.md) | Rules for each reader (TorchVision, OpenCV, Ultralytics, Pillow, Transformers) and model family (YOLO, TorchVision, Transformers, DINOv2, timm), with pinned sources. |
 | Hydra or model configuration | [Configuration](configuration.md) | Recipe and reproducibility requirements. Tool ownership: **Hydra**. |
 | locating a Hydra configuration concern | [Hydra configuration index](hydra.md) | Configuration README index by concern. Tool ownership: **Hydra**. |
 | a new cloud resource, or Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |

@@ -15,7 +15,6 @@ details:
   read_from:
     - architecture YAML
     - Ultralytics defaults
-    - small build
     - https://docs.ultralytics.com/models/yolo11
     - https://docs.ultralytics.com/tasks/detect
     - https://docs.ultralytics.com/reference/utils/checks/

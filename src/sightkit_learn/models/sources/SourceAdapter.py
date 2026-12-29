@@ -21,6 +21,8 @@ from sightkit_learn.tasks import CVTask
 
 
 class SourceAdapter:
+    """Read models of one provider: list, load, and describe them."""
+
     discovery_filters = frozenset({"model_id", "architecture_location", "cv_task"})
     # How this source's architecture.location is read (schema LocationType value).
     location_type = "import_path"
@@ -59,6 +61,7 @@ class SourceAdapter:
         raise NotImplementedError("this adapter does not implement model discovery")
 
     def fetch(self, cfg: DictConfig) -> nn.Module:
+        """Return the configured model, with its weights when the config selects them."""
         raise NotImplementedError
 
     def inspect(self, cfg: DictConfig) -> tuple[ModelProperties, dict]:
@@ -67,7 +70,7 @@ class SourceAdapter:
         extra_metadata holds provider facts useful for training setup, such as
         class information, available weights and constructor documentation.
         Its optional ``details`` dict holds ``ArchitectureDetails`` fields.
-        Inspection must not load weights or execute downloaded repository code;
-        it may build installed-library models on the meta device.
+        Inspection must not load weights, build a model, or execute downloaded
+        repository code: facts come from what the provider documents.
         """
         raise NotImplementedError

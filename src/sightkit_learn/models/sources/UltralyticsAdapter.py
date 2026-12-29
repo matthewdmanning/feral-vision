@@ -37,6 +37,8 @@ _TASK_TO_OUTPUTS: dict[str, list[CVTask]] = {
 
 # Image size that Ultralytics trains classifiers at; other tasks use its imgsz.
 _CLASSIFY_IMAGE_SIZE = 224
+# Size of the published OBB weights, from https://docs.ultralytics.com/tasks/obb.
+_OBB_IMAGE_SIZE = 1024
 
 # Ultralytics' API reference for check_imgsz, which states that an image size
 # must be a multiple of the model stride.
@@ -96,56 +98,66 @@ def _architecture_task(
     return architecture_path, architecture, task
 
 
-def _size_details(architecture: dict, task: str | None) -> dict[str, Any]:
-    """Use this function to read input-size facts from Ultralytics' settings and a small build.
+def _largest_stride(architecture_path: Path) -> int | None:
+    """Use this function to read the largest output stride that an Ultralytics architecture YAML states.
 
-    The build is the bare network with random weights that are thrown away. The
-    public constructors, such as ``YOLO``, are not used, because they can load
-    pretrained weights.
+    Ultralytics writes it in a header comment, such as ``# Ultralytics YOLOv8-obb
+    Oriented Bounding Boxes (OBB) model with P3/8 - P5/32 outputs``. YAML parsing
+    drops comments, so the file is read as text. No model is built.
 
     Parameters
     ----------
-    architecture : dict
-        Parsed architecture YAML. The nano scale is built when it has one; the
-        stride is the same at every scale.
+    architecture_path : Path
+        Architecture YAML installed with Ultralytics or given by path.
+
+    Returns
+    -------
+    int or None
+        Stride of the last output level, such as 32, or ``None`` when no comment
+        states the output levels.
+    """
+    import re
+
+    stated = re.search(
+        r"^#.*\bP\d+/\d+ - P\d+/(\d+) outputs",
+        architecture_path.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    return int(stated.group(1)) if stated else None
+
+
+def _size_details(architecture_path: Path, task: str | None) -> dict[str, Any]:
+    """Use this function to read input-size facts from Ultralytics' settings and an architecture YAML.
+
+    Parameters
+    ----------
+    architecture_path : Path
+        Architecture YAML, whose header states the output strides.
     task : str or None
         Ultralytics task name.
 
     Returns
     -------
     dict[str, Any]
-        ``input_size`` and, when it can be read, ``size_divisor``. Tasks
+        ``input_size`` and, when the YAML states it, ``size_divisor``. Tasks
         without a known default size give no facts.
     """
     from ultralytics.cfg import DEFAULT_CFG
-    from ultralytics.nn.tasks import DetectionModel, WorldModel, YOLOEModel
 
     if task == "classify":
         # ClassificationTrainer's own default. ClassificationModel sets stride 1.
         return {"input_size": [_CLASSIFY_IMAGE_SIZE] * 2, "size_divisor": 1}
-    if task not in {"detect", "segment", "pose"}:
+    if task not in {"detect", "segment", "pose", "obb"}:
         return {}
-    details: dict[str, Any] = {"input_size": [DEFAULT_CFG.imgsz] * 2}
-    layers = [*architecture.get("backbone", []), *architecture.get("head", [])]
-    if not layers or any(layer[2] == "TorchVision" for layer in layers):
-        return details  # building a TorchVision layer downloads pretrained weights
-    head = layers[-1][2]
-    # DetectionModel sets the stride of every box, mask, pose and RT-DETR head.
-    # Text-prompted heads need the class that feeds them placeholder text.
-    model_class = DetectionModel
-    if head.startswith("World"):
-        model_class = WorldModel
-    elif head.startswith("YOLOE"):
-        model_class = YOLOEModel
-    scales = architecture.get("scales") or {}
-    scale = "n" if "n" in scales else next(iter(scales), None)
-    channels = architecture.get("ch") or architecture.get("channels") or 3
-    model = model_class({**architecture, "scale": scale}, ch=channels, verbose=False)
-    details["size_divisor"] = int(max(model.stride))
-    if details["size_divisor"] > 32:
-        # The default imgsz belongs to the P3-P5 models. The docs list P6 models
-        # at other sizes, such as yolov8x-pose-p6 at 1280, so none is recorded.
-        del details["input_size"]
+    size = _OBB_IMAGE_SIZE if task == "obb" else DEFAULT_CFG.imgsz
+    details: dict[str, Any] = {"input_size": [size] * 2}
+    stride = _largest_stride(architecture_path)
+    if stride is not None:
+        details["size_divisor"] = stride
+        if stride > 32:
+            # The default imgsz belongs to the P3-P5 models. The docs list P6 models
+            # at other sizes, such as yolov8x-pose-p6 at 1280, so none is recorded.
+            del details["input_size"]
     return details
 
 
@@ -331,9 +343,8 @@ class UltralyticsAdapter(SourceAdapter):
             )
         details: dict = {}
         if architecture_path is not None and architecture:
-            # Ultralytics cannot build on the meta device (its constructor runs a
-            # forward pass), so most facts come from the architecture YAML; channels
-            # default to the constructor's ch=3. Only the stride needs a small build.
+            # The facts come from the architecture YAML; channels default to the
+            # constructor's ch=3.
             # The YAML's nc and kpt_shape are placeholders that Ultralytics replaces
             # with the dataset's counts, so no output size is recorded from them.
             details = {
@@ -346,12 +357,11 @@ class UltralyticsAdapter(SourceAdapter):
             details = {
                 key: value for key, value in details.items() if value is not None
             }
-            sizes = _size_details(architecture, task)
+            sizes = _size_details(architecture_path, task)
             details.update(sizes)
-            if "input_size" in sizes:
+            # The task docs, linked below, state the size of the OBB models.
+            if "input_size" in sizes and task != "obb":
                 details["read_from"].append("Ultralytics defaults")
-            if "size_divisor" in sizes and task != "classify":
-                details["read_from"].append("small build")
             # The pages that document this model and its task, then the page
             # that states the stride rule behind size_divisor.
             details["read_from"].extend(_documentation_links(architecture_path))

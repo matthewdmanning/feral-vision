@@ -45,6 +45,26 @@ One Dataset can hold gray and color files; what counts is the decoded image.
 both preflight scripts. Preflight does not open image files, so it cannot check
 the output of a configured `train.dataloader`.
 
+What each reader and model family accepts, including formats, bit depth, value
+range, and EXIF orientation, is in
+[Image input requirements](../external_refs/image_input_requirements.md).
+
+## Image orientation
+
+**Requirement:** boxes and masks describe the upright image, which is the one that
+image viewers and labeling tools show.
+
+A camera can store a photo on its side, with an EXIF tag that tells how to turn
+it. The built-in loader applies the tag to JPEG, PNG, and WebP images, and
+`data.image_measurements` reports the upright size. `data.orientation` reads the
+tag. OpenCV applies it to masks too.
+
+- Labels drawn on the unrotated pixels of a tagged photo do not match the loaded
+  image. Convert the image or correct the labels.
+- The loader finds WebP by its suffix, so a WebP file named `.jpg` is not turned.
+- `run_augment_stage` and the sweep preview read images without the tag, so their
+  output can stay on its side. `materialize_detection_variant` applies it.
+
 ## Annotation files per image
 
 **Requirement:** a Dataset for the built-in loader has at most one annotation
@@ -74,12 +94,13 @@ a VM exists. The rules are in `config.requirements`, and return a `Finding` with
 | `model_task` | `train.task` with the task that the model's source states | They differ, or the task or source is unknown | The source states no task, or the task is `generic` |
 | `model_classes` | `train.num_classes` with the model head and the length of `data.class_similarity` | They differ, or the count is below 1 | The config states no head size, the task is `generic`, or a Torch Hub count differs: TorchVision detection models count the background |
 | `image_size` | `data.image_size` with the size facts in `model.details` | It breaks a rule of `check_image_size` | It only differs from `input_size`, no `input_size` is recorded, or `train.dataloader` does not use `data.image_size` |
-| `image_files` | Names of the files in `images/` with what the built-in loader reads | No image is directly in `images/`, or one is BMP, TIFF, AVIF, or HEIC, which TorchVision cannot decode: [convert it](#image-formats) | Images in subfolders, which the loader ignores, or `train.dataloader` reads the images |
+| `image_normalization` | `model.details.image_mean` and `image_std` with `in_channels`. Only for `classification` with `data.fit=crop_to_box` and the built-in loader | One is missing, a count differs, or a standard deviation is not positive | A Hugging Face or Torch Hub model config states neither |
+| `image_files` | Names of the files in `images/` with what the built-in loader reads | No image is directly in `images/`, or a file name there is not JPEG, PNG, GIF, or WebP: see [Image formats](#image-formats) | Images in subfolders, which the loader ignores, or `train.dataloader` reads the images |
 | `annotation_type` | File names with the type that the task needs | An image has no annotation of that type | `train.dataloader` reads the annotations, or the task has no rule in the table above |
 | `dataset_classes` | `train.num_classes` with `annotations/names.yaml`, or the class folders that `ImageFolder` reads | They differ, or `names.yaml` does not number its classes from 0 without gaps | The Dataset does not name its classes |
 | `box_files` | Up to 20 label files, when the built-in loader trains on boxes | A row is not a box, such as a polygon, a box passes the image edge, or a class ID is not below `train.num_classes` | No sampled file has a box |
 
-[`check_recipe.py`](../../feral-vision/scripts/check_recipe.py) runs the first three
+[`check_recipe.py`](../../feral-vision/scripts/check_recipe.py) runs the first four
 checks without a cloud call, while you write a recipe. `cloud_preflight.py` runs
 them on a running VM. No check opens an image, and `box_files` reads only a
 sample of the labels: a damaged image, or a wrong label outside the sample, still
@@ -93,7 +114,8 @@ workflows, not a standalone module. Do not use them to version, edit, or curate
 a Dataset.
 
 - `data.image_measurements` reads image sizes, channels, and box sizes from file
-  headers and labels, to compare them with `model.details`.
+  headers and labels, to compare them with `model.details`. Sizes are those of the
+  upright image: see [Image orientation](#image-orientation).
   `read_image_measurements` returns one entry per image, and
   `summarize_image_measurements` returns a JSON summary. Boxes come from
   `annotations/<image name>.txt` in YOLO format, as in the training loader, or
@@ -205,8 +227,11 @@ Add Python only for a new label format, as a new converter in
 
 ## Image formats
 
-**Requirement:** a Dataset for the built-in loader holds no BMP, TIFF, AVIF, or
-HEIC image. TorchVision cannot decode them, and preflight blocks them.
+**Requirement:** `images/` in a Dataset for the built-in loader holds only JPEG,
+PNG, GIF, and WebP files, the formats that TorchVision's `decode_image` documents.
+Preflight blocks every other file name, such as BMP, HEIC, JPEG 2000, raw photos,
+and text files. It does not open images, so it cannot find an animated GIF: the
+loader stops at one with a `ValueError` that names the file.
 
 `feral-vision/scripts/convert_images.py` converts BMP, TIFF, and AVIF to PNG or
 JPEG, between acquisition and registration. It reads one workspace (`payload/` and
@@ -227,8 +252,8 @@ JPEG, between acquisition and registration. It reads one workspace (`payload/` a
 - `image_conversion` in the new `dataset-input.json` records the settings and
   counts.
 
-`config.requirements` lists the formats: `CONVERTIBLE_IMAGE_SUFFIXES` for the
-converter, and `UNREADABLE_IMAGE_SUFFIXES`, which adds HEIC, for preflight.
+`config.requirements` lists the formats: `READABLE_IMAGE_SUFFIXES` for preflight,
+and `CONVERTIBLE_IMAGE_SUFFIXES` for the converter.
 
 TorchCodec does not replace this step: its docs list AVIF and HEIC, but not BMP
 or TIFF.

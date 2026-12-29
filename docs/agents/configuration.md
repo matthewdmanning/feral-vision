@@ -35,7 +35,9 @@ them only from what the provider documents. The size facts are
 must be a multiple of it), and `fixed_input_size` (true when the model accepts
 only `input_size`). `check_image_size` in `sightkit_learn.models.architecture`
 compares a square image size with them and names the broken rule; preflight
-blocks on it. When the model
+blocks on it. `image_mean` and `image_std` hold one value for each channel, for
+pixels from 0 to 1. The built-in loader normalizes classification crops with them;
+see [Built-in loader](training.md#built-in-loader). When the model
 inspector does not match the library's own methods for a model, read the model's
 official docs before anything else. Never find a requirement by trying values: a
 model can accept a wrong size without an error. Copy the facts into `conf/model/*.yaml` by hand from `inspect_model` output, because
