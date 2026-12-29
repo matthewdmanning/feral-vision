@@ -17,11 +17,10 @@ import shutil
 import tempfile
 from collections import Counter
 from pathlib import Path
-from typing import Any
 
 import cv2
 import numpy as np
-from PIL import ExifTags, Image, ImageOps
+from PIL import ExifTags, Image, ImageOps, TiffImagePlugin
 
 from sightkit_learn.config.requirements import CONVERTIBLE_IMAGE_SUFFIXES, HEIC_SUFFIXES
 from sightkit_learn.config.schema import ImageFormat
@@ -55,7 +54,7 @@ def convert_images(
         Workspace to create. Its ``dataset-input.json`` is the source record plus
         ``image_conversion``: the settings and the number of images changed.
     image_format : ImageFormat
-        Format of the converted images. PNG loses no detail.
+        Format of the converted images. PNG adds no compression loss.
     quality : int
         JPEG quality, from 0 to 95. PNG ignores it.
 
@@ -77,16 +76,6 @@ def convert_images(
     payload = source / PAYLOAD_DIRNAME
     record = json.loads((source / INPUT_RECORD_NAME).read_text())
     files = sorted(path for path in payload.rglob("*") if path.is_file())
-    heic = [
-        file
-        for file in files
-        if payload / "images" in file.parents and file.suffix.lower() in HEIC_SUFFIXES
-    ]
-    if heic:
-        raise ValueError(
-            f"Convert {len(heic)} HEIC images with another tool first,"
-            f" such as {heic[0].name}"
-        )
     targets = _target_paths(files, payload, _SUFFIXES[image_format])
     converted = [file for file in files if targets[file].suffix != file.suffix]
     if not converted:
@@ -126,14 +115,19 @@ def convert_images(
 
 
 def _target_paths(files: list[Path], payload: Path, suffix: str) -> dict[Path, Path]:
-    """Map each file to its path in the new payload, and reject a shared path."""
+    """Map each file to its new path; reject HEIC images and shared paths."""
     images = payload / "images"
     targets: dict[Path, Path] = {}
     owners: dict[Path, Path] = {}
     for file in files:
         target = file.relative_to(payload)
-        if images in file.parents and file.suffix.lower() in CONVERTIBLE_IMAGE_SUFFIXES:
-            target = target.with_suffix(suffix)
+        if images in file.parents:
+            if file.suffix.lower() in HEIC_SUFFIXES:
+                raise ValueError(
+                    f"Convert HEIC images with another tool first, such as {file.name}"
+                )
+            if file.suffix.lower() in CONVERTIBLE_IMAGE_SUFFIXES:
+                target = target.with_suffix(suffix)
         if target in owners:
             raise ValueError(
                 f"{owners[target].name} and {file.name} would both become {target}"
@@ -145,9 +139,8 @@ def _target_paths(files: list[Path], payload: Path, suffix: str) -> dict[Path, P
 
 def _exceeds_8_bits(file: Path, image: Image.Image) -> bool:
     """Return whether the file has over 8 bits per channel; Pillow's mode can hide it."""
-    if image.format == "TIFF":
-        tags: Any = getattr(image, "tag_v2")
-        return max(tags.get(ExifTags.Base.BitsPerSample, (1,))) > 8
+    if isinstance(image, TiffImagePlugin.TiffImageFile):
+        return max(image.tag_v2.get(ExifTags.Base.BitsPerSample, (1,))) > 8
     if image.format == "AVIF":  # Pillow reads AVIF as 8-bit without a message
         pixels = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
         return pixels is not None and pixels.dtype == np.uint16

@@ -19,8 +19,8 @@ from sightkit_learn.config.schema import (
     AdamWConfig,
     AugmentationConfig,
     BCEWithLogitsConfig,
-    # Scheduler variants
     ConversionConfig,
+    # Scheduler variants
     CosineAnnealingConfig,
     CosineWarmRestartsConfig,
     # Loss variants
