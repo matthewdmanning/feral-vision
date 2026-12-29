@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import math
 from typing import Any
 
 from huggingface_hub import hf_hub_download, model_info
@@ -129,10 +130,7 @@ class HFAdapter(SourceAdapter):
                 )
                 model_cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
             processor_cfg = {}
-            if (
-                model_cfg.get("image_size") is None
-                and "preprocessor_config.json" in files
-            ):
+            if "preprocessor_config.json" in files:
                 processor_path = hf_hub_download(
                     repo_id=cfg.architecture.id,
                     filename="preprocessor_config.json",
@@ -175,6 +173,55 @@ class HFAdapter(SourceAdapter):
             ) from exc
 
 
+# Transformers model types whose docs state that images of another size than the
+# pretrained one need interpolate_pos_encoding, which this project does not pass:
+# https://huggingface.co/docs/transformers/model_doc/<type>. The Swin docs say so
+# too, but its position embeddings are off by default.
+_FIXED_SIZE_MODEL_TYPES = frozenset({"deit", "hiera", "ijepa", "vit"})
+
+
+def _fixed_size_details(config: Any) -> dict:
+    """Use this function to read the only input size that a Transformers model accepts.
+
+    Parameters
+    ----------
+    config : transformers.PreTrainedConfig
+        Config of the installed class, with its defaults filled in.
+
+    Returns
+    -------
+    dict
+        ``input_size`` and ``fixed_input_size``, or nothing when the model type is
+        not documented to have a fixed size.
+    """
+    if config.model_type not in _FIXED_SIZE_MODEL_TYPES:
+        return {}
+    size = config.image_size
+    return {
+        "input_size": [size, size] if isinstance(size, int) else list(size),
+        "fixed_input_size": True,
+    }
+
+
+def _processor_normalization(processor_cfg: dict) -> dict:
+    """Use this function to read the mean and std that a Hub preprocessor_config.json gives 0 to 1 pixels.
+
+    A file that turns the step off, or that does not scale 8-bit pixels to 0 to 1
+    first, states values for another pixel range, so it gives no facts.
+    """
+    mean, std = processor_cfg.get("image_mean"), processor_cfg.get("image_std")
+    scales = (
+        processor_cfg.get("do_rescale", True)
+        and math.isclose(
+            processor_cfg.get("rescale_factor", 1 / 255), 1 / 255, rel_tol=1e-3
+        )
+        and not processor_cfg.get("rescale_offset")
+    )
+    if not (mean and std and scales and processor_cfg.get("do_normalize", True)):
+        return {}
+    return {"image_mean": mean, "image_std": std}
+
+
 def _processor_input_size(processor_cfg: dict) -> list[int] | None:
     """Use this function to read the [height, width] that a Hub preprocessor_config.json gives the model.
 
@@ -201,10 +248,11 @@ def _processor_input_size(processor_cfg: dict) -> list[int] | None:
 
 
 def _timm_details(model_cfg: dict) -> dict:
-    """Use this function to read the input size that timm states in a Hub config.json.
+    """Use this function to read the input size and normalization that timm states in a Hub config.json.
 
     timm documents ``pretrained_cfg.input_size`` as (channels, height, width) and
-    ``fixed_input_size`` as whether the model accepts only one size. Other
+    ``fixed_input_size`` as whether the model accepts only one size. ``mean`` and
+    ``std`` are for pixels from 0 to 1. Other
     libraries do not write ``pretrained_cfg``, and get no facts here.
     """
     pretrained = model_cfg.get("pretrained_cfg") or {}
@@ -214,6 +262,9 @@ def _timm_details(model_cfg: dict) -> dict:
     details = {"in_channels": channels, "input_size": [height, width]}
     if "fixed_input_size" in pretrained:
         details["fixed_input_size"] = pretrained["fixed_input_size"]
+    if "mean" in pretrained and "std" in pretrained:
+        details["image_mean"] = list(pretrained["mean"])
+        details["image_std"] = list(pretrained["std"])
     if model_cfg.get("num_classes"):
         details["output_size"] = {"classes": model_cfg["num_classes"]}
     return details
@@ -224,7 +275,8 @@ def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
 
     The class is the config's first ``architectures`` entry, looked up in the
     installed Transformers package; repository code is never loaded. Without an
-    ``image_size`` in the config, the input size comes from the preprocessor config.
+    ``image_size`` in the config, the input size comes from the preprocessor config,
+    which also gives the normalization.
     A timm model states its input size in ``pretrained_cfg``.
     """
     from sightkit_learn.models.architecture import meta_build, module_details
@@ -245,11 +297,17 @@ def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
             )
     if len(details) > 1:
         details["read_from"].append("Hub config.json")
-    if "input_size" not in details:
-        size = _processor_input_size(processor_cfg or {})
-        if size is not None:
-            details["input_size"] = size
-            details["read_from"].append("Hub preprocessor_config.json")
+    processor_cfg = processor_cfg or {}
+    processor_facts = _processor_normalization(processor_cfg)
+    size = _processor_input_size(processor_cfg)
+    if size is not None:
+        processor_facts["input_size"] = size
+    processor_facts = {
+        key: value for key, value in processor_facts.items() if key not in details
+    }
+    if processor_facts:
+        details.update(processor_facts)
+        details["read_from"].append("Hub preprocessor_config.json")
     architecture = (model_cfg.get("architectures") or [None])[0]
     model_type = model_cfg.get("model_type")
     try:
@@ -265,6 +323,7 @@ def _config_details(model_cfg: dict, processor_cfg: dict | None = None) -> dict:
                     if key not in {"model_type", "transformers_version"}
                 },
             )
+            details.update(_fixed_size_details(config))
             built = module_details(meta_build(lambda: model_class(config)))
             details["num_params"] = built["num_params"]
             details.setdefault("in_channels", built.get("in_channels"))

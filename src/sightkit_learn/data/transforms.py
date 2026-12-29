@@ -257,6 +257,9 @@ class FitImage:
         ``crop_to_box`` border on each side, as a fraction of the box size.
     scale : bool, default=False
         Return float pixels from 0 to 1 instead of the type of the image.
+    normalization : tuple of (mean, std), optional
+        One mean and one standard deviation for each channel, for pixels from 0 to
+        1. The image is scaled, and then normalized with them.
     """
 
     def __init__(
@@ -265,9 +268,15 @@ class FitImage:
         fit: str = "resize",
         margin: float = 0.1,
         scale: bool = False,
+        normalization: tuple[Sequence[float], Sequence[float]] | None = None,
     ) -> None:
         self.fit = ImageFit(fit)
-        finish = [A.ToFloat(p=1.0)] if scale else []
+        finish: list[A.BasicTransform] = []
+        if scale or normalization is not None:
+            finish.append(A.ToFloat(p=1.0))
+        if normalization is not None:
+            mean, std = map(tuple, normalization)
+            finish.append(A.Normalize(mean, std, max_pixel_value=1.0, p=1.0))
         # Averaging pixels avoids jagged edges when a large image shrinks.
         resize = A.Resize(size, size, area_for_downscale="image", p=1.0)
         self._transforms: dict[Any, AnnotationTransform] = {}

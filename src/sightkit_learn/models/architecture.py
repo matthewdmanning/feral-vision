@@ -145,13 +145,17 @@ def _size(value: Any) -> list[int] | None:
     return [int(item) for item in values[:2]]
 
 
-def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
-    """Use this function to read class, keypoint, channel and input-size facts from a TorchVision weights enum.
+def torchvision_weight_details(weights: Any) -> dict[str, Any]:
+    """Use this function to read class, keypoint, channel, size and normalization facts of TorchVision weights.
 
-    Reads ``meta`` and ``transforms()`` of the default weights, which are part
-    of the installed package; nothing is downloaded.
+    Reads ``meta`` and ``transforms()``, which are part of the installed package;
+    nothing is downloaded.
+
+    Parameters
+    ----------
+    weights : torchvision.models.WeightsEnum
+        One entry of a weights enum, such as ``ResNet18_Weights.DEFAULT``.
     """
-    weights = weights_enum.DEFAULT
     meta = weights.meta
     details: dict[str, Any] = {}
     sizes = {}
@@ -174,7 +178,21 @@ def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
     mean = getattr(transforms, "mean", None)
     if mean is not None:
         details["in_channels"] = len(mean)  # one mean for each channel
+        details["image_mean"] = [float(value) for value in mean]
+        details["image_std"] = [float(value) for value in transforms.std]
     return details
+
+
+def torchvision_fixed_size(model: nn.Module) -> bool:
+    """Use this function to tell whether TorchVision documents that a model has one image size.
+
+    The docstring of ``interpolate_embeddings`` in
+    ``torchvision.models.vision_transformer`` says that a pretrained
+    ``VisionTransformer`` needs new position embeddings for another resolution.
+    """
+    from torchvision.models import VisionTransformer
+
+    return isinstance(model, VisionTransformer)
 
 
 def torchvision_detection_details(transform: Any) -> dict[str, Any]:

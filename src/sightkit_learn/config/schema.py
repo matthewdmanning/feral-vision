@@ -99,6 +99,10 @@ class ArchitectureDetails:
     when no known head matched; the training sizes are
     ``SourceConfig.output_size``. ``read_from`` names where the facts came from
     (meta build, weights metadata, provider config, ...).
+
+    ``image_mean`` and ``image_std`` normalize pixels from 0 to 1, with one value
+    for each channel. They stay unset for a model that normalizes its own input.
+    See :func:`~sightkit_learn.config.requirements.image_normalization`.
     """
 
     in_channels: Optional[int] = None
@@ -107,6 +111,8 @@ class ArchitectureDetails:
     min_input_size: Optional[list[int]] = None  # [height, width]
     size_divisor: Optional[int] = None  # each image side must be a multiple of it
     fixed_input_size: Optional[bool] = None  # True: only input_size is accepted
+    image_mean: Optional[list[float]] = None  # per channel, for 0 to 1 pixels
+    image_std: Optional[list[float]] = None  # per channel, for 0 to 1 pixels
     num_params: Optional[int] = None
     read_from: list[str] = field(default_factory=list)
 

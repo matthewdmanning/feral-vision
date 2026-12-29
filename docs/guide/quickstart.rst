@@ -110,14 +110,18 @@ or this repository's own code on PyTorch's meta device: every layer, no weight
 data, typically under 0.1 s and a few MB. The facts go in ``config.details``
 (``in_channels``; ``output_size``, a map such as ``classes`` and
 ``keypoints``, or ``out_features`` when no known head matched; ``input_size``,
-``min_input_size``, ``size_divisor``, ``fixed_input_size`` and
-``num_params``), with ``read_from`` naming their sources. A fact
+``min_input_size``, ``size_divisor``, ``fixed_input_size``, ``image_mean``,
+``image_std`` and ``num_params``), with ``read_from`` naming their sources. A fact
 that no source states is left out. ``output_size`` uses the same names as the training head size
 in ``model.architecture.output_size``.
 
 ``fixed_input_size`` tells whether the model accepts only ``input_size``. It is
 ``false`` for TorchVision detection models, which are documented to take any size.
-timm states it too. For other models, set it only when the model's docs state it.
+It is ``true`` for the vision transformers whose docs say that another size needs
+new position embeddings: TorchVision's ViT, and ViT, DeiT, Hiera and I-JEPA in
+Transformers. timm states it too. For other models, set it only when the model's
+docs state it. Without selected weights, a TorchVision ViT has the size that its
+constructor sets.
 Each side of an image must be a multiple of ``size_divisor``.
 
 Inspection reports only what a source states. ``missing`` names an input
@@ -144,7 +148,8 @@ against this source, even when ``missing`` is empty:
        ``fixed_input_size``
    * - `Transformers <https://huggingface.co/docs/transformers/model_doc/vit>`__
      - The model config's ``image_size``, and the image processor's ``crop_size``
-       or ``size``. Some models take other sizes with ``interpolate_pos_encoding``
+       or ``size``. Some models take other sizes with ``interpolate_pos_encoding``,
+       which this project does not pass
    * - `Ultralytics <https://docs.ultralytics.com/usage/cfg/>`__
      - The ``imgsz`` setting, which must be a multiple of ``model.stride``
    * - A class in ``src/``
@@ -162,7 +167,9 @@ The type of model decides which method gives its facts:
   Unknown or remote-code classes stay config-only. When ``config.json`` has no
   image size, the size comes from ``preprocessor_config.json``: ``crop_size``,
   then ``size``. It stays unknown when that file only limits the longest edge. A
-  timm model gives its size in ``pretrained_cfg``.
+  timm model gives its size in ``pretrained_cfg``. ``image_mean`` and ``image_std``
+  come from the same files, unless the preprocessor does not normalize pixels from
+  0 to 1.
 * Ultralytics lists installed architecture YAMLs and known checkpoint names.
   Inspection reads architecture YAML and constructor documentation; details
   (channels) come from that YAML because Ultralytics cannot build on the meta
@@ -171,13 +178,14 @@ The type of model decides which method gives its facts:
   class names remain unknown when no published vocabulary is available.
   ``input_size`` is the size that Ultralytics trains at
   by default: 224 for classification, and 640 for detection, segmentation and
-  pose. ``size_divisor`` is the largest stride of a small random-weight build of
+  pose. For OBB it is 1024, the size that the docs list for the published weights.
+  ``size_divisor`` is the largest stride of a small random-weight build of
   the YAML on the CPU. It is 1 for classifiers, and it is left out for
   a YAML with a ``TorchVision`` layer, whose build would download weights.
   ``read_from`` also gets the model and task docs pages that the YAML's
   ``Model docs`` and ``Task docs`` header comments name, and, with a
   ``size_divisor``, the ``check_imgsz`` reference that states the stride rule.
-  Other tasks, such as OBB, get no size facts, and a checkpoint with no matching
+  Other tasks, such as depth, get no size facts, and a checkpoint with no matching
   YAML, such as ``yolov8n-oiv7.pt``, gets no details. A P6 model, whose
   ``size_divisor`` is 64, gets no ``input_size``: the default is for P3-P5
   models, and the docs list P6 models at other sizes, such as 1280 for

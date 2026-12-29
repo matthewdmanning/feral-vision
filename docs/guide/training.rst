@@ -280,7 +280,10 @@ mask are 255. Make the loss ignore them, for example with
 side (0.1 by default) and grows the window to a square inside the image. If the
 boxes are wider than the image is tall, the window cannot be square and the cut
 is stretched. For ``classification``, each box becomes one sample with its own
-class, with pixel values scaled to 0 to 1. Other tasks get one window around all
+class, with pixel values scaled to 0 to 1. They are then normalized with
+``image_mean`` and ``image_std`` in ``model.details``, when the model config sets
+them. Pretrained TorchVision and Hugging Face classifiers need both; the model
+inspector finds them. Other tasks get one window around all
 boxes. An image without boxes is
 resized whole, and gives no classification sample.
 
@@ -307,19 +310,22 @@ Preflight also blocks a recipe that does not fit its model or Dataset:
   the Dataset's ``annotations/names.yaml``.
 - ``annotations/names.yaml`` does not number its classes from 0 without gaps.
 - ``data.image_size`` breaks a size rule in ``model.details``.
-- An image for the built-in loader is BMP, TIFF, AVIF, or HEIC. Convert it first; see
-  :ref:`convert-images`.
+- A file in ``images/`` is not JPEG, PNG, GIF, or WebP, and the built-in loader
+  reads it. Convert images first; see :ref:`convert-images`.
+- ``image_mean`` or ``image_std`` in ``model.details`` is missing its partner, or
+  does not have one value for each channel. Checked for classification crops.
 - One of up to 20 sampled label files has a polygon, an invalid box, or a class ID
   that is not below ``train.num_classes``.
 
 It warns when nothing states the fact to compare. Read each warning before you
 launch.
 
-Use the same fit for inference as for training. A model trained on padded or
+Use the same fit and normalization for inference as for training. A model trained on padded or
 cropped images gives worse predictions on images prepared another way. Inference
 does not read ``data.fit``: configure the matching transform in
 ``inference.dataloader``. ``sightkit_learn.data.transforms.FitImage`` is the
-transform that training uses.
+transform that training uses; pass it ``normalization`` as
+``[image_mean, image_std]`` for a classifier that was trained with them.
 
 .. _training-seed:
 

@@ -12,6 +12,7 @@ import torchvision
 from omegaconf import OmegaConf
 from torch import nn
 from torchvision.models.detection.transform import GeneralizedRCNNTransform
+from transformers import AutoConfig
 
 from sightkit_learn.config.schema import ArchitectureDetails, ModelConfig
 from sightkit_learn.models.architecture import (
@@ -22,7 +23,12 @@ from sightkit_learn.models.architecture import (
 )
 from sightkit_learn.models.default import Net
 from sightkit_learn.models.offline_registry import write_model_config
-from sightkit_learn.models.sources.HFAdapter import HFAdapter, _config_details
+from sightkit_learn.models.sources.HFAdapter import (
+    _FIXED_SIZE_MODEL_TYPES,
+    HFAdapter,
+    _config_details,
+    _fixed_size_details,
+)
 from sightkit_learn.models.sources.TorchHubAdapter import _vision_details
 from sightkit_learn.models.sources.UltralyticsAdapter import (
     UltralyticsAdapter,
@@ -92,6 +98,8 @@ def test_image_size_check_ignores_unknown_facts(details):
                 "in_channels": 3,
                 "output_size": {"classes": 1000},
                 "input_size": [224, 224],
+                "image_mean": [0.485, 0.456, 0.406],
+                "image_std": [0.229, 0.224, 0.225],
                 "read_from": ["meta build", "weights metadata"],
             },
         ),
@@ -142,6 +150,42 @@ def test_torchvision_details_use_the_method_of_the_model_type(entrypoint, expect
     assert "out_features" not in details["output_size"]
 
 
+@pytest.mark.parametrize(
+    ("entrypoint", "kwargs", "size"),
+    [
+        ("vit_b_16", None, 224),
+        ("vit_b_16", {"image_size": 256}, 256),
+        ("vit_h_14", None, 224),  # its weights need 518, but none are selected
+        ("vit_h_14", {"weights": "DEFAULT"}, 518),
+        ("vit_b_16", {"weights": "ViT_B_16_Weights.IMAGENET1K_SWAG_E2E_V1"}, 384),
+    ],
+)
+def test_torchvision_transformers_with_one_size_reject_others(entrypoint, kwargs, size):
+    builder = torchvision.models.get_model_builder(entrypoint)
+    details = _vision_details(torchvision, entrypoint, builder, kwargs)
+    assert details["input_size"] == [size, size]
+    check_image_size(details, size)
+    with pytest.raises(ValueError, match="fixed_input_size"):
+        check_image_size(details, size + 32)
+
+
+@pytest.mark.parametrize(
+    "entrypoint", ["resnet18", "swin_t", "fasterrcnn_resnet50_fpn"]
+)
+def test_torchvision_models_that_take_any_size_are_not_fixed(entrypoint):
+    builder = torchvision.models.get_model_builder(entrypoint)
+    details = _vision_details(torchvision, entrypoint, builder)
+    assert not details.get("fixed_input_size")
+
+
+def test_torchvision_detection_models_normalize_their_own_input():
+    entrypoint = "fasterrcnn_resnet50_fpn"
+    builder = torchvision.models.get_model_builder(entrypoint)
+    details = _vision_details(torchvision, entrypoint, builder)
+    assert "image_mean" not in details
+    assert "image_std" not in details
+
+
 def test_detection_size_is_stored_as_height_and_width():
     """Use this function to verify TorchVision's (width, height) fixed size is reversed."""
     transform = GeneralizedRCNNTransform(
@@ -170,6 +214,55 @@ def test_hugging_face_details_use_config_and_installed_class():
     assert unknown == {"output_size": {"classes": 4}, "read_from": ["Hub config.json"]}
 
 
+@pytest.mark.parametrize("model_type", sorted(_FIXED_SIZE_MODEL_TYPES))
+def test_fixed_size_transformers_types_state_their_only_size(model_type):
+    """Use this function to verify each listed type against its installed config class."""
+    config = AutoConfig.for_model(model_type)
+    size = config.image_size
+    size = [size, size] if isinstance(size, int) else list(size)
+    facts = _fixed_size_details(config)
+    assert facts == {"input_size": size, "fixed_input_size": True}
+
+
+@pytest.mark.parametrize("model_type", ["beit", "dinov2", "siglip", "swin"])
+def test_types_without_a_documented_fixed_size_get_no_fact(model_type):
+    assert _fixed_size_details(AutoConfig.for_model(model_type)) == {}
+
+
+def test_hugging_face_vit_config_rejects_other_sizes():
+    details = _config_details(
+        {
+            "model_type": "vit",
+            "architectures": ["ViTForImageClassification"],
+            "image_size": 384,
+        }
+    )
+    check_image_size(details, 384)
+    with pytest.raises(ValueError, match="fixed_input_size"):
+        check_image_size(details, 256)
+
+
+@pytest.mark.parametrize(
+    ("change", "stated"),
+    [
+        ({}, True),
+        ({"do_normalize": True, "rescale_factor": 0.00392156862745098}, True),
+        ({"do_normalize": False}, False),
+        ({"do_rescale": False}, False),
+        ({"rescale_factor": 1 / 127.5}, False),
+        ({"rescale_offset": True}, False),
+        ({"image_std": None}, False),
+    ],
+)
+def test_hugging_face_normalization_is_for_pixels_from_0_to_1(change, stated):
+    processor = {"image_mean": [0.5] * 3, "image_std": [0.25] * 3, **change}
+    details = _config_details({"num_channels": 3, "image_size": 32}, processor)
+    facts = {key: details[key] for key in ("image_mean", "image_std") if key in details}
+    expected = {"image_mean": [0.5] * 3, "image_std": [0.25] * 3}
+    assert facts == (expected if stated else {})
+    assert ("Hub preprocessor_config.json" in details["read_from"]) is stated
+
+
 @pytest.mark.parametrize("fixed", [True, False])
 def test_timm_config_states_channels_size_and_whether_it_is_fixed(fixed):
     """Use this function to verify timm's documented (channels, height, width) input size."""
@@ -177,13 +270,20 @@ def test_timm_config_states_channels_size_and_whether_it_is_fixed(fixed):
         {
             "architecture": "vit_base_patch16_224",
             "num_classes": 1000,
-            "pretrained_cfg": {"input_size": [3, 224, 288], "fixed_input_size": fixed},
+            "pretrained_cfg": {
+                "input_size": [3, 224, 288],
+                "fixed_input_size": fixed,
+                "mean": [0.5, 0.5, 0.5],
+                "std": [0.25, 0.25, 0.25],
+            },
         }
     )
     assert details == {
         "in_channels": 3,
         "input_size": [224, 288],
         "fixed_input_size": fixed,
+        "image_mean": [0.5, 0.5, 0.5],
+        "image_std": [0.25, 0.25, 0.25],
         "output_size": {"classes": 1000},
         "read_from": ["Hub config.json"],
     }
@@ -253,6 +353,29 @@ def test_ultralytics_details_come_from_architecture_yaml():
             "https://docs.ultralytics.com/reference/utils/checks/",
         ],
     }
+
+
+def test_ultralytics_obb_facts_use_the_size_of_the_published_weights():
+    """Use this function to verify OBB records the 1024 pixels that its task docs state."""
+    cfg = OmegaConf.create(
+        {"architecture": {"id": "yolo11n-obb.pt", "location": "ultralytics.YOLO"}}
+    )
+    _, metadata = UltralyticsAdapter().inspect(cfg)
+    assert metadata["details"] == {
+        "in_channels": 3,
+        "output_size": {},
+        "input_size": [1024, 1024],
+        "size_divisor": 32,
+        "read_from": [
+            "architecture YAML",
+            "small build",
+            "https://docs.ultralytics.com/models/yolo11",
+            "https://docs.ultralytics.com/tasks/obb",
+            "https://docs.ultralytics.com/reference/utils/checks/",
+        ],
+    }
+    with pytest.raises(ValueError, match="size_divisor"):
+        check_image_size(metadata["details"], 650)
 
 
 def test_ultralytics_p6_inspection_records_no_default_input_size():

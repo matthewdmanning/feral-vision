@@ -11,6 +11,7 @@ import ast
 import base64
 import inspect
 import json
+from typing import Any
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
@@ -64,12 +65,31 @@ def _vision_task(vision, entrypoint: str) -> CVTask | None:
     return None
 
 
-def _vision_details(vision, entrypoint: str, builder) -> dict:
+def _vision_details(vision, entrypoint: str, builder, kwargs: Any = None) -> dict:
     """Use this function to read architecture facts of an installed TorchVision model with the methods for its type.
 
     Weights metadata states the facts of pretrained models. A meta-device build
     adds the layers, and a detection model's own resize step gives its input size.
     A model that cannot be built that way keeps the facts from its weights.
+
+    Parameters
+    ----------
+    vision : module
+        Installed ``torchvision``.
+    entrypoint : str
+        Name of the model builder, such as ``vit_b_16``.
+    builder : callable
+        Builder of that name.
+    kwargs : Mapping, optional
+        ``architecture.kwargs`` of the model config. ``weights`` selects the
+        weights to describe, or else their default entry. A model that accepts
+        only one size takes it from ``weights`` or ``image_size`` here, or else
+        from its constructor.
+
+    Returns
+    -------
+    dict
+        Facts for ``model.details``.
     """
     from torchvision.models.detection.transform import GeneralizedRCNNTransform
 
@@ -77,14 +97,19 @@ def _vision_details(vision, entrypoint: str, builder) -> dict:
         meta_build,
         module_details,
         torchvision_detection_details,
+        torchvision_fixed_size,
         torchvision_weight_details,
     )
 
+    kwargs = kwargs or {}
     options = {"weights": None}
+    if "image_size" in kwargs:
+        options["image_size"] = kwargs["image_size"]
     if "weights_backbone" in inspect.signature(builder).parameters:
         options["weights_backbone"] = None
     details: dict = {}
     read_from = []
+    fixed_size = False
     try:
         model = meta_build(lambda: builder(**options))
     except NotImplementedError as exc:  # RegNet initializes with real data
@@ -92,15 +117,25 @@ def _vision_details(vision, entrypoint: str, builder) -> dict:
     else:
         details = module_details(model)
         read_from.append("meta build")
+        fixed_size = torchvision_fixed_size(model)
         transform = getattr(model, "transform", None)
         if isinstance(transform, GeneralizedRCNNTransform):
             details.update(torchvision_detection_details(transform))
             read_from.append("model resize step")
     try:
-        weights = vision.models.get_model_weights(entrypoint)
+        entries = vision.models.get_model_weights(entrypoint)
     except ValueError:
         return {**details, "read_from": read_from} if details else {}
-    weight_details = torchvision_weight_details(weights)
+    # TorchVision takes a name such as DEFAULT or ViT_B_16_Weights.DEFAULT.
+    selected = kwargs.get("weights")
+    name = str(selected).rpartition(".")[-1] if selected else "DEFAULT"
+    weight_details = torchvision_weight_details(entries[name])
+    if fixed_size:
+        details["fixed_input_size"] = True
+        weight_details.pop("min_input_size", None)  # input_size says it all
+        if not selected:
+            # Without weights, the constructor alone sets the size.
+            details["input_size"] = [model.image_size] * 2
     read_from.append("weights metadata")
     built_sizes = details.pop("output_size", {})
     weight_sizes = weight_details.pop("output_size", {})
@@ -247,5 +282,7 @@ class TorchHubAdapter(SourceAdapter):
                     metadata["nc"] = len(categories)
                     metadata["names"] = dict(enumerate(categories))
                     break
-            metadata["details"] = _vision_details(vision, entrypoint, builder)
+            metadata["details"] = _vision_details(
+                vision, entrypoint, builder, cfg.architecture.get("kwargs")
+            )
         return properties, metadata
