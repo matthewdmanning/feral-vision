@@ -120,10 +120,10 @@ sources. ``output_size`` uses the same names as the training head size in
   remote-code classes stay config-only.
 * Ultralytics lists installed architecture YAMLs and known checkpoint names.
   Inspection reads architecture YAML and constructor documentation; details
-  (``kpt_shape``, channels) come from that YAML because Ultralytics cannot
-  build on the meta device. The YAML's ``nc`` is a placeholder that Ultralytics
-  replaces with the dataset's class count, so inspection records no class
-  count; class names remain unknown when no published vocabulary is available.
+  (channels) come from that YAML because Ultralytics cannot build on the meta
+  device. The YAML's ``nc`` and ``kpt_shape`` are placeholders that Ultralytics
+  replaces with the dataset's counts, so inspection records no output size;
+  class names remain unknown when no published vocabulary is available.
 * Torch Hub reads the published ``hubconf.py`` as text and parses declarations
   without importing or executing it. For ``pytorch/vision``, inspection also
   reads the installed TorchVision's builder documentation and weight enums,

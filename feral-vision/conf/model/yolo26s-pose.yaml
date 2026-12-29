@@ -15,8 +15,7 @@ architecture:
 weights: null
 details:
   in_channels: 3
-  output_size:
-    keypoints: 17
+  output_size: {}
   input_size: null
   min_input_size: null
   num_params: null
