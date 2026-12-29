@@ -16,7 +16,6 @@ weights: null
 details:
   in_channels: 3
   output_size:
-    classes: 80
     keypoints: 17
   input_size: null
   min_input_size: null

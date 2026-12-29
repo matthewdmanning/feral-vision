@@ -249,19 +249,15 @@ class UltralyticsAdapter(SourceAdapter):
         if architecture:
             # Ultralytics cannot build on the meta device (its constructor runs a
             # forward pass), so facts come from the architecture YAML; channels
-            # default to the constructor's ch=3.
+            # default to the constructor's ch=3. The YAML's nc is a placeholder
+            # that Ultralytics replaces with the dataset's class count, so it is
+            # not recorded as a class count.
+            keypoints = (architecture.get("kpt_shape") or [None])[0]
             details = {
                 "in_channels": architecture.get("ch")
                 or architecture.get("channels")
                 or 3,
-                "output_size": {
-                    key: value
-                    for key, value in (
-                        ("classes", architecture.get("nc")),
-                        ("keypoints", (architecture.get("kpt_shape") or [None])[0]),
-                    )
-                    if value is not None
-                },
+                "output_size": {"keypoints": keypoints} if keypoints else {},
                 "read_from": ["architecture YAML"],
             }
             details = {
@@ -270,7 +266,7 @@ class UltralyticsAdapter(SourceAdapter):
         metadata = {
             "details": details,
             "task": task,
-            "nc": architecture.get("nc"),
+            "nc": None,
             "names": None,
             "architecture_file": architecture_file,
             "architecture_location": f"ultralytics.{class_name}",

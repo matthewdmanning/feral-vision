@@ -112,7 +112,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -128,7 +127,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -153,7 +152,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -169,7 +167,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -194,7 +192,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -210,7 +207,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -235,7 +232,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -251,7 +247,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -276,7 +272,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -292,7 +287,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/26/yolo26-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -317,7 +312,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -333,7 +327,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -358,7 +352,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -374,7 +367,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -399,7 +392,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -415,7 +407,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -440,7 +432,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -456,7 +447,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
@@ -481,7 +472,6 @@
       "details": {
         "in_channels": 3,
         "output_size": {
-          "classes": 80,
           "keypoints": 17
         },
         "input_size": null,
@@ -497,7 +487,7 @@
     ],
     "metadata": {
       "task": "pose",
-      "nc": 80,
+      "nc": null,
       "names": null,
       "architecture_file": "ultralytics/cfg/models/11/yolo11-pose.yaml",
       "architecture_location": "ultralytics.YOLO",
