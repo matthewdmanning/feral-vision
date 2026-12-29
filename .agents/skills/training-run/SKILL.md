@@ -245,11 +245,31 @@ entries, and each path under `data.root` in the recipe must exist under
 `payload/`. For the built-in loader, each image also needs an annotation file of
 the type that the task reads; see
 [Annotation files per image](../../../docs/agents/data.md#annotation-files-per-image).
+It must also hold no BMP, TIFF, AVIF, or HEIC image: see
+[Convert images](#convert-images).
 The classes in `annotations/names.yaml`, when it exists, must number
 `train.num_classes`, with IDs from 0 without gaps. When no published version meets these conditions, go to the
 placeholder below.
 
 Done when: the prefix and the manifest generation are known.
+
+### Convert images
+
+Only for the built-in loader, when `images/` holds a BMP, TIFF, AVIF, or HEIC
+file. Preflight blocks these files. A published version cannot change, so the
+converted Dataset is a new version.
+
+The command converts BMP, TIFF, and AVIF. When the Dataset holds HEIC images, stop
+and ask the user to convert them with a tool of their choice.
+
+1. Convert the workspace that the version was published from, with the command in
+   the [conversion README](../../../feral-vision/conf/conversion/README.md). It
+   runs on a CPU. When no copy of the workspace exists, stop the chain and ask the
+   user for it.
+2. Show the user how many images the command reports as changed. For rotated
+   images, check that their boxes and masks match.
+3. Register the new `payload/` with DVC and publish it under a new version; see
+   [Datasets](../../../docs/guide/dataset.rst). Then repeat step 4 of the chain.
 
 ### Placeholder: Dataset preparation
 

@@ -19,6 +19,7 @@ from sightkit_learn.config.schema import (
     AdamWConfig,
     AugmentationConfig,
     BCEWithLogitsConfig,
+    ConversionConfig,
     # Scheduler variants
     CosineAnnealingConfig,
     CosineWarmRestartsConfig,
@@ -68,8 +69,9 @@ _SCHEMAS: tuple[tuple[str, str, type], ...] = (
     ("inference", "inference_schema", InferenceConfig),
     ("tracking", "tracking_schema", TrackingConfig),
     ("augmentation", "augmentation_schema", AugmentationConfig),
-    # Data-workflow entrypoints compose acquisition configs directly.
+    # Data-workflow entrypoints compose these configs directly.
     ("acquisition", "acquisition_schema", AcquisitionConfig),
+    ("conversion", "conversion_schema", ConversionConfig),
 )
 
 _registered = False

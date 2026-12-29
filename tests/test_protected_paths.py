@@ -74,7 +74,6 @@ def _run_antigravity_hook(
     [
         ".env.local",
         "C:\\GitHub\\feral-vision\\.env.local",
-        ".venv/Lib/site-packages/mod.py",
         "src/__pycache__/mod.cpython-312.pyc",
         "foo/bar.pyo",
     ],
@@ -93,6 +92,7 @@ def test_antigravity_denies_protected_reads(
     [
         ".env.example",
         "src/sightkit_learn/__init__.py",
+        ".venv/Lib/site-packages/mod.py",
     ],
 )
 def test_antigravity_allows_safe_reads(

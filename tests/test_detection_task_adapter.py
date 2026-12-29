@@ -59,6 +59,19 @@ def test_collate_keeps_variable_box_counts_and_normalized_images() -> None:
     assert batch.boxes.shape == (3, 4)
 
 
+def test_collate_scales_mixed_bit_depths_to_one_range() -> None:
+    """A 16-bit PNG and an 8-bit image that are both white must train as white."""
+    box = [_annotation([0], [[0.5, 0.5, 0.4, 0.4]])]
+    white = [
+        (torch.full((3, 8, 8), 65535, dtype=torch.uint16), box),
+        (torch.full((3, 8, 8), 255, dtype=torch.uint8), box),
+    ]
+
+    batch = DetectionTaskAdapter(num_classes=1).collate(white)
+
+    torch.testing.assert_close(batch.images, torch.ones(2, 3, 8, 8))
+
+
 def test_collate_rejects_class_ids_outside_the_selected_taxonomy() -> None:
     """The two-class recipe contract rejects label drift before native assignment."""
     adapter = DetectionTaskAdapter(num_classes=2)

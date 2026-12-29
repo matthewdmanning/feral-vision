@@ -131,7 +131,7 @@ Three systems share one rule set in [`.githooks/`](../../.githooks/):
 | Git `pre-push` | `.githooks/pre-push` | `cz check --rev-range` and Ruff over everything since `origin/main` (`PUSH_BASE` overrides). |
 | Claude `PreToolUse` on `Edit\|Write\|NotebookEdit\|Bash` | `.githooks/protected_paths.py claude` | Denies edits to `.env*`, Terraform state, `*.tfvars`, `uv.lock`; denies `--no-verify`, `git commit -n`, and `core.hooksPath` changes. |
 | Claude `PostToolUse` on `Edit\|Write` | `.githooks/ruff_edit.py` | Ruff format and `check --fix` on the edited Python file; leftover errors go back to Claude (exit 2). |
-| Antigravity `PreToolUse` on `read_file\|edit_file\|write_file\|run_command` | `.githooks/protected_paths.py antigravity` | Denies reads of `.env.local`, `.venv/**`, `__pycache__`, `*.pyc`, `*.pyo`; denies writes to those plus `.env*`, Terraform state, `*.tfvars`, `uv.lock`; denies `--no-verify`, `git commit -n`, and `core.hooksPath` changes. |
+| Antigravity `PreToolUse` on `read_file\|edit_file\|write_file\|run_command` | `.githooks/protected_paths.py antigravity` | Denies reads of `.env.local`, `__pycache__`, `*.pyc`, `*.pyo`; denies writes to those plus `.venv/**`, `.env*`, Terraform state, `*.tfvars`, `uv.lock`; denies `--no-verify`, `git commit -n`, and `core.hooksPath` changes. |
 | Antigravity `PostToolUse` on `edit_file\|write_file` | `.githooks/ruff_edit.py` | Ruff format and `check --fix` on the edited Python file; unfixed errors return via `overwriteResult`. |
 | Antigravity `Stop` | `.githooks/session_log.py` | Appends a turn summary to `.claude/session_log.jsonl`. |
 

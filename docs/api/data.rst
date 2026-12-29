@@ -28,6 +28,9 @@ Data
 .. automodule:: sightkit_learn.data.acquisition
    :members:
 
+.. automodule:: sightkit_learn.data.image_conversion
+   :members:
+
 .. automodule:: sightkit_learn.data.dataset_artifact
    :members:
 

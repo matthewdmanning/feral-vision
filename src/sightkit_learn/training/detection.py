@@ -8,6 +8,7 @@ from typing import Any, Iterable
 import torch
 from torch import nn
 from torchvision.ops import generalized_box_iou_loss
+from torchvision.transforms.v2 import functional as F
 
 from sightkit_learn.data.annotations import BBoxAnnotation
 
@@ -36,7 +37,8 @@ def collate_detection(
         images.append(image)
         if annotation.boxes is None or annotation.class_ids is None:
             annotation.load()
-        assert annotation.boxes is not None and annotation.class_ids is not None
+        assert annotation.boxes is not None
+        assert annotation.class_ids is not None
         if len(annotation.boxes) != len(annotation.class_ids):
             raise ValueError("detection boxes and class IDs must have equal length")
         if len(annotation.class_ids) and (
@@ -51,6 +53,9 @@ def collate_detection(
 
     if not images:
         raise ValueError("detection batch must contain at least one image")
+    if any(image.dtype != torch.uint8 for image in images):
+        # A Dataset can mix 8-bit and 16-bit files, so scale each by its own type.
+        images = [F.to_dtype(image, torch.float32, scale=True) for image in images]
     return DetectionBatch(
         images=torch.stack(images),
         batch_idx=torch.cat(batch_indices)
