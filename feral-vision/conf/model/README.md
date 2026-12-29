@@ -30,6 +30,12 @@ import path. Never find a value by trying sizes. Preflight blocks a recipe whose
 Copy them from the model inspector's `inspect_model` output by hand:
 `save_model` drops comments and interpolations such as `${train.num_classes}`.
 
+## Choosing an Ultralytics model
+
+[Ultralytics YOLO model families](../../../docs/external_refs/ultralytics_yolo_models.md)
+compares YOLOv8, YOLO11 and YOLO26 and the YOLOv8 architecture variants, with
+their strengths and weaknesses from the official docs.
+
 ## Weights
 
 A value of `null` for weights means the selected source supplies its default

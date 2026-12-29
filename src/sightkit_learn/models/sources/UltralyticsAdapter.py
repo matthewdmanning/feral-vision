@@ -38,6 +38,10 @@ _TASK_TO_OUTPUTS: dict[str, list[CVTask]] = {
 # Image size that Ultralytics trains classifiers at; other tasks use its imgsz.
 _CLASSIFY_IMAGE_SIZE = 224
 
+# Ultralytics' API reference for check_imgsz, which states that an image size
+# must be a multiple of the model stride.
+_STRIDE_DOCS = "https://docs.ultralytics.com/reference/utils/checks/"
+
 # Ultralytics constructors that inspection can describe.
 _CONSTRUCTORS = ("YOLO", "YOLOWorld", "YOLOE", "SAM", "FastSAM", "NAS", "RTDETR")
 
@@ -138,7 +142,35 @@ def _size_details(architecture: dict, task: str | None) -> dict[str, Any]:
     channels = architecture.get("ch") or architecture.get("channels") or 3
     model = model_class({**architecture, "scale": scale}, ch=channels, verbose=False)
     details["size_divisor"] = int(max(model.stride))
+    if details["size_divisor"] > 32:
+        # The default imgsz belongs to the P3-P5 models. The docs list P6 models
+        # at other sizes, such as yolov8x-pose-p6 at 1280, so none is recorded.
+        del details["input_size"]
     return details
+
+
+def _documentation_links(architecture_path: Path) -> list[str]:
+    """Use this function to read the documentation pages an Ultralytics architecture YAML names.
+
+    Ultralytics writes them as header comments, such as
+    ``# Model docs: https://docs.ultralytics.com/models/yolov8``. YAML parsing
+    drops comments, so the file is read as text.
+
+    Parameters
+    ----------
+    architecture_path : Path
+        Architecture YAML installed with Ultralytics or given by path.
+
+    Returns
+    -------
+    list[str]
+        The model and task documentation URLs, in file order; empty when the
+        file names none.
+    """
+    import re
+
+    text = architecture_path.read_text(encoding="utf-8")
+    return re.findall(r"^#\s*(?:Model|Task) docs:\s*(https://\S+)", text, re.MULTILINE)
 
 
 def _model_class(model_id: str) -> str:
@@ -298,7 +330,7 @@ class UltralyticsAdapter(SourceAdapter):
                 for scale in architecture.get("scales", {})
             )
         details: dict = {}
-        if architecture:
+        if architecture_path is not None and architecture:
             # Ultralytics cannot build on the meta device (its constructor runs a
             # forward pass), so most facts come from the architecture YAML; channels
             # default to the constructor's ch=3. Only the stride needs a small build.
@@ -315,11 +347,16 @@ class UltralyticsAdapter(SourceAdapter):
                 key: value for key, value in details.items() if value is not None
             }
             sizes = _size_details(architecture, task)
-            if sizes:
-                details.update(sizes)
+            details.update(sizes)
+            if "input_size" in sizes:
                 details["read_from"].append("Ultralytics defaults")
             if "size_divisor" in sizes and task != "classify":
                 details["read_from"].append("small build")
+            # The pages that document this model and its task, then the page
+            # that states the stride rule behind size_divisor.
+            details["read_from"].extend(_documentation_links(architecture_path))
+            if "size_divisor" in sizes and task != "classify":
+                details["read_from"].append(_STRIDE_DOCS)
         metadata = {
             "details": details,
             "task": task,

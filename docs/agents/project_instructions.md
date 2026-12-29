@@ -148,6 +148,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 | Python tests, fixtures, or model examples | [Test writing and review](testing.md) | Pytest best practices, mocking scope, and test-data rules. |
 | a Cloud Storage path: where a raw source, Dataset version, model checkpoint, or run output goes | [Bucket layout](bucket-layout.md) | One folder rule named after Hydra config groups and files; earlier paths. |
 | data ingestion, dataset layout, or publication | [Data and ingestion](data.md) | Dataset layout, publication, lineage, and acquisition. Tool ownership: **DVC**. |
+| choosing an Ultralytics YOLO family or model config | [Ultralytics YOLO model families](../external_refs/ultralytics_yolo_models.md) | Tasks, benchmarks, strengths and weaknesses of YOLOv8, YOLO11 and YOLO26, and the YOLOv8 architecture variants, from the official docs. |
 | Hydra or model configuration | [Configuration](configuration.md) | Recipe and reproducibility requirements. Tool ownership: **Hydra**. |
 | locating a Hydra configuration concern | [Hydra configuration index](hydra.md) | Configuration README index by concern. Tool ownership: **Hydra**. |
 | a new cloud resource, or Terraform modules, state, plans, or Cloud Resource lifecycle | [`terraform-engineer` agent](../../.claude/agents/terraform-engineer.md) | Author HCL, debug failed runs, plan destroys. Tool ownership: **Terraform**. |
