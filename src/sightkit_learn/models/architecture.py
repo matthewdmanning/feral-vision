@@ -105,9 +105,11 @@ def check_image_size(details: Any, image_size: int) -> None:
     Raises
     ------
     ValueError
-        If the model accepts only another size, needs larger images, or needs sides
-        that are a multiple of ``size_divisor``.
+        If the size is not positive, or if the model accepts only another size,
+        needs larger images, or needs sides that are a multiple of ``size_divisor``.
     """
+    if image_size < 1:
+        raise ValueError(f"image size must be positive, not {image_size}")
     if details is None:
         return
     # Merging onto the schema reads mappings too, and rejects misspelled facts.

@@ -246,7 +246,7 @@ entries, and each path under `data.root` in the recipe must exist under
 the type that the task reads; see
 [Annotation files per image](../../../docs/agents/data.md#annotation-files-per-image).
 The classes in `annotations/names.yaml`, when it exists, must number
-`train.num_classes`. When no published version meets these conditions, go to the
+`train.num_classes`, with IDs from 0 without gaps. When no published version meets these conditions, go to the
 placeholder below.
 
 Done when: the prefix and the manifest generation are known.
@@ -298,8 +298,9 @@ uv run --frozen python terraform/preflight/preflight.py --config-name <recipe> -
 
 A `FAIL` enters the [debug cycle](#debug-cycle). A `WARN` does not stop preflight,
 so read each one in `preflight-report.txt`. Add those of the fit checks
-(`model_task`, `model_classes`, `image_size`, `annotation_type`,
-`dataset_classes`) to `fit_warnings`. Preflight opens no image or label file.
+(`model_task`, `model_classes`, `image_size`, `image_files`, `annotation_type`,
+`dataset_classes`, `box_files`) to `fit_warnings`. Preflight opens no image, and
+reads at most 20 label files.
 
 Done when: `deployment-manifest.json` has `"status": "ready-for-apply"`, the
 saved plan creates exactly one VM and changes nothing else, and `fit_warnings`
