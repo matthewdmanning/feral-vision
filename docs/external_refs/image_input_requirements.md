@@ -26,11 +26,11 @@ and do not guess a value.
    normalization differ by family ([Value range](#bit-depth-value-range-and-normalization)).
 4. **16-bit images often become 8-bit while loading.** Ultralytics and
    Transformers' `load_image` reduce them. TorchVision keeps 16-bit PNG, and
-   OpenCV keeps 16 bits only with `IMREAD_ANYDEPTH`. Albumentations documents
-   only `uint8` and `float32`.
+   OpenCV keeps 16 bits only with `IMREAD_ANYDEPTH`. Most Albumentations
+   transforms document only `uint8` and `float32`.
 5. **Size rules come from the architecture, not the file.** YOLO needs
-   multiples of its stride (32 for detection), ViT-style models need the
-   trained size unless position embeddings are interpolated, and CNN
+   multiples of its largest stride (32, or 64 for P6 models), ViT-style models
+   need the trained size unless position embeddings are interpolated, and CNN
    classifiers and R-CNN detectors take any size ([Size](#input-size-rules)).
 
 ## Readers and file formats
@@ -86,7 +86,7 @@ Format-specific behavior:
 | Transformers DETR | 1/255 | ImageNet mean and std ([source][hf-detr-proc]) |
 | Transformers RT-DETR | 1/255 | `do_normalize = False` ([source][hf-rtdetr-proc]) |
 | DINOv2 (official) | 0 to 1 | ImageNet mean and std ([source][dino-eval]) |
-| Albumentations transforms | Every pixel transform documents image types `uint8`, `float32` ([example][alb-types]) | `Normalize` assumes `max_pixel_value = 255` by default ([source][alb-normalize]) |
+| Albumentations transforms | Pixel, resize and pad transforms document `uint8`, `float32` ([example][alb-types], [resize][alb-resize], [pad][alb-pad]). `ToFloat` also documents `uint16` and `uint32` ([source][alb-tofloat]) | `Normalize` assumes `max_pixel_value = 255` by default ([source][alb-normalize]) |
 
 Higher bit depths:
 
@@ -98,16 +98,17 @@ Higher bit depths:
 - The `1/255` factors above fit 0 to 255 input. A 16-bit image passed to them
   unchanged is not scaled to 0 to 1. This follows from the factor; no source
   states it as a rule.
-- No `uint16` type is listed for Albumentations transforms. Behavior on
-  `uint16` is not stated.
+- Albumentations' `ToFloat` documents `uint16` and divides it by 65535
+  ([source][alb-tofloat]). Its resize and pad transforms do not list `uint16`,
+  and their behavior on it is not stated.
 
 ## Input size rules
 
 | Family | Size rule | Default size | Resize method |
 | --- | --- | --- | --- |
-| Ultralytics YOLO (all tasks) | Each side a multiple of the max stride; other values are rounded **up** with a warning ([source][ul-checkimgsz]). Training takes one integer; predict and export take `[h, w]` ([docs][ul-predict-rect]). Tensor input to `predict` must already be a stride multiple or it raises ([source][ul-tensor]) | `imgsz: 640` ([default.yaml][ul-default]) | Letterbox: aspect kept, padded with value 114 ([source][ul-letterbox]); `predict` pads only to the next stride multiple when `rect=True` ([docs][ul-predict-rect]) |
+| Ultralytics YOLO detect, segment, pose, OBB | Each side a multiple of the max stride (32, or 64 for P6 models); other values are rounded **up** with a warning ([source][ul-checkimgsz]). Training takes one integer; predict and export take `[h, w]` ([docs][ul-predict-rect]). Tensor input to `predict` must already be a stride multiple or it raises ([source][ul-tensor]) | `imgsz: 640` ([default.yaml][ul-default]) | Letterbox: aspect kept, padded with value 114 ([source][ul-letterbox]); `predict` pads only to the next stride multiple when `rect=True` ([docs][ul-predict-rect]) |
 | Ultralytics RT-DETR | Same `imgsz` rounding | 640 | Stretched to the full `imgsz`, no padding ([docs][ul-predict-rect]) |
-| Ultralytics classify | Not stated beyond `imgsz` | The `imgsz` argument ([source][ul-cls-size]) | Resize, then center crop to a square ([docs][ul-cls-crop]) |
+| Ultralytics YOLO classify | The model has stride 1, so no constraint ([source][ul-cls-stride]). Ultralytics' trainer still rounds `imgsz` up to a multiple of 32 ([source][ul-train-stride]) | 224 for training ([source][ul-cls-default]) | Resize, then center crop to a square ([docs][ul-cls-crop]) |
 | TorchVision ViT | **Fixed**: height and width must equal `image_size` ([source][tv-vit-fixed]); `image_size` must be a multiple of the patch size ([source][tv-vit-patch]) | 224 for the `IMAGENET1K_V1` weights; 384 to 518 for the SWAG weights ([source][tv-vit-weights]) | Weights' `ImageClassification` preset |
 | TorchVision Swin | Pads internally to the window size, so other sizes run ([source][tv-swin-pad]) | Weights' preset | Weights' preset |
 | TorchVision CNN classifiers (ResNet, EfficientNet) | No fixed size: global average pooling ([ResNet][tv-resnet-pool], [EfficientNet][tv-effnet-pool]) | Per weight: ResNet-18 V1 crops 224 ([source][tv-resnet-crop]); EfficientNet B0 to B7 crop 224 to 600 ([source][tv-effnet-crop]) | Resize to `resize_size`, center crop to `crop_size` ([preset][tv-presets-cls]) |
@@ -169,17 +170,23 @@ each reader a different picture for the same labels.
 
 ## This repository
 
-Checked at `main` commit `cfee198`.
+Checked at `main` commit `cd59a65`.
 
 - The built-in loader decodes with TorchVision `read_image` and asks for gray
   or RGB by `model.details.in_channels` ([io_utils][repo-read],
   [trainer][repo-modes]). It passes no `apply_exif_orientation`, so EXIF
   orientation is not applied.
-- Preflight blocks `.bmp`, `.tif`, `.tiff`, `.avif` and `.heic`, which
-  `decode_image` does not read ([requirements][repo-unreadable]). See
-  [Image channels](../agents/data.md#image-channels) for the channel rule.
-- Models trained through this repository's loader get RGB tensors, so the
-  BGR order of OpenCV and Ultralytics' own readers does not apply there.
+- Preflight blocks `.bmp`, `.tif`, `.tiff`, `.avif`, `.heic`, `.heif` and
+  `.hif`, which `decode_image` does not read ([requirements][repo-unreadable]).
+  [Image formats](../agents/data.md#image-formats) describes the converter for
+  BMP, TIFF and AVIF. [Image channels](../agents/data.md#image-channels) has the
+  channel rule.
+- The built-in loader gives RGB tensors when `in_channels` is 3, and one gray
+  channel when it is 1. The BGR order of OpenCV and Ultralytics' own readers
+  does not apply there.
+- `data.fit` runs Albumentations resize and pad transforms on 16-bit gray
+  images too, although their docs do not list `uint16`
+  ([transforms][repo-fit]).
 
 ## Sources that could not be read
 
@@ -229,7 +236,9 @@ Checked at `main` commit `cfee198`.
 [ul-default]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/cfg/default.yaml#L16
 [ul-letterbox]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/augment.py#L1700-L1712
 [ul-cls-mean]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/augment.py#L24-L25
-[ul-cls-size]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/dataset.py#L1277
+[ul-cls-default]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/models/yolo/classify/train.py#L62-L63
+[ul-cls-stride]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/nn/tasks.py#L920
+[ul-train-stride]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/engine/trainer.py#L357-L358
 [ul-cls-tf]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/augment.py#L2917-L2961
 [ul-cls-read]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/ultralytics/data/dataset.py#L1296-L1299
 [ul-gray]: https://github.com/ultralytics/ultralytics/blob/v8.4.184/docs/en/datasets/detect/coco8-grayscale.md?plain=1#L53
@@ -254,12 +263,16 @@ Checked at `main` commit `cfee198`.
 [dino-backbone]: https://github.com/facebookresearch/dinov2/blob/7764ea0f912e53c92e82eb78a2a1631e92725fc8/dinov2/hub/backbones.py#L33-L34
 [dino-eval]: https://github.com/facebookresearch/dinov2/blob/7764ea0f912e53c92e82eb78a2a1631e92725fc8/dinov2/data/transforms.py#L77-L91
 [alb-types]: https://github.com/albumentations-team/albumentations/blob/2.0.8/albumentations/augmentations/pixel/transforms.py#L152
+[alb-tofloat]: https://github.com/albumentations-team/albumentations/blob/2.0.8/albumentations/augmentations/other/type_transform.py#L44-L64
+[alb-resize]: https://github.com/albumentations-team/albumentations/blob/2.0.8/albumentations/augmentations/geometric/resize.py#L769-L770
+[alb-pad]: https://github.com/albumentations-team/albumentations/blob/2.0.8/albumentations/augmentations/geometric/pad.py#L433-L434
 [alb-normalize]: https://github.com/albumentations-team/albumentations/blob/2.0.8/albumentations/augmentations/pixel/transforms.py#L214
 [reconyx]: https://images.reconyx.com/file/HyperFireManual.pdf
 [bushnell]: https://www.bushnell.com/on/demandware.static/-/Library-Sites-HuntShootAccessoriesSharedLibrary/default/v079dd9968c6e82ec3b2465c1bf5c3e58ea3cc2eb/bushnell/nonProductPdf/119936C_119938C__119975C_119977C_Core%20Trail%20Camera%20rev15.pdf
 [md-open]: https://megadetector.readthedocs.io/en/latest/_modules/megadetector/visualization/visualization_utils.html
 [md-gray]: https://megadetector.readthedocs.io/en/latest/_modules/megadetector/visualization/visualization_utils.html
 [md-size]: https://github.com/agentmorris/MegaDetector/blob/80a5dc8b4c231abc7a9609353ab42b49163ad78e/megadetector/detection/pytorch_detector.py#L780-L789
-[repo-read]: https://github.com/matthewdmanning/feral-vision/blob/cfee1987553f080f5d9f169de682a6b14ed55ca4/src/sightkit_learn/io_utils.py#L100
-[repo-modes]: https://github.com/matthewdmanning/feral-vision/blob/cfee1987553f080f5d9f169de682a6b14ed55ca4/src/sightkit_learn/training/trainer.py#L479
-[repo-unreadable]: https://github.com/matthewdmanning/feral-vision/blob/cfee1987553f080f5d9f169de682a6b14ed55ca4/src/sightkit_learn/config/requirements.py#L25-L26
+[repo-read]: https://github.com/matthewdmanning/feral-vision/blob/cd59a658048fcbf999b666f29a233652860b4909/src/sightkit_learn/io_utils.py#L100
+[repo-modes]: https://github.com/matthewdmanning/feral-vision/blob/cd59a658048fcbf999b666f29a233652860b4909/src/sightkit_learn/training/trainer.py#L479
+[repo-fit]: https://github.com/matthewdmanning/feral-vision/blob/cd59a658048fcbf999b666f29a233652860b4909/src/sightkit_learn/data/transforms.py#L23-L27
+[repo-unreadable]: https://github.com/matthewdmanning/feral-vision/blob/cd59a658048fcbf999b666f29a233652860b4909/src/sightkit_learn/config/requirements.py#L25-L29
