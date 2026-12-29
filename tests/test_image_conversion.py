@@ -183,16 +183,17 @@ def test_rotated_tiff_becomes_upright(tmp_path, caplog):
     assert "1 images rotated upright" in caplog.text
 
 
-def test_rotated_uncompressed_photo_becomes_upright(tmp_path):
+def test_rotated_uncompressed_gray_photo_becomes_upright(tmp_path):
     tiff = tmp_path / "photo.tif"
     with Image.open(PHOTO) as photo:
-        photo.save(tiff, tiffinfo={ExifTags.Base.Orientation: 6})
-        expected = np.asarray(photo.transpose(Image.Transpose.ROTATE_270))
+        gray = photo.convert("L")
+    gray.save(tiff, tiffinfo={ExifTags.Base.Orientation: 6})
+    expected = np.asarray(gray.transpose(Image.Transpose.ROTATE_270))
 
     payload = _convert(_workspace(tmp_path / "raw", tiff))
 
     image, _ = DatasetSource(payload).load(0)
-    np.testing.assert_array_equal(image.permute(1, 2, 0), expected)
+    np.testing.assert_array_equal(image[0], expected)
 
 
 def test_rotated_avif_becomes_upright(tmp_path, caplog):
