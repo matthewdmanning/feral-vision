@@ -37,6 +37,8 @@ step: 3
 status: done              # done | blocked
 request: Train tiger identification on ATRW
 model_config: yolo11n_cls # file name in conf/model/, without .yaml
+model_sources:            # what the model config was verified against
+  - https://docs.ultralytics.com/models/yolo11/
 data_config: atrw_reid    # file name in conf/data/, without .yaml
 task: classification      # a train.task value
 num_classes: 107
@@ -49,6 +51,7 @@ training_image: null      # verified | null; the digest stays in Parameter Manag
 run_id: null              # 3-40 characters: a-z, 0-9, hyphen
 max_run_duration_seconds: null
 estimated_cost_usd: null
+fit_warnings: []          # each WARN of the fit checks, and why it is safe
 preflight_report: null    # terraform/preflight/reports/<timestamp>
 approvals: []             # gate and time of each approval
 blocked_by: null          # failed step and first error
@@ -115,7 +118,9 @@ Done when: each value is known, and an existing recipe is chosen or ruled out.
 
 1. Search `feral-vision/conf/model/` for the same `architecture.source` and
    `id`. A file whose `output_size` also matches is the model: use it. It needs
-   no registry entry, because training reads only this file.
+   no registry entry, because training reads only this file. When its
+   `details.read_from` names no doc link or class, verify it as in
+   [Verify the model config](#verify-the-model-config).
 2. Otherwise, call `get_model` of the `model-inspector` MCP server with the
    name. It searches the offline registry, then `@register` classes in `src/`.
    An unknown name returns the closest names.
@@ -127,21 +132,13 @@ Only when both checks find nothing:
 1. Get the model's provider, meaning the library or organization that publishes
    it. When the request does not name it, or `list_adapters` does not list it,
    find it in the model's official docs or model card. Then check the provider's
-   docs for tools that state the model's requirements, and use them in step 4. A provider without an adapter cannot be registered or trained yet:
-   tell the user what you found.
+   docs for tools that state the model's requirements, and use them in step 4.
+   A provider without an adapter cannot be registered or trained yet: tell the
+   user what you found.
 2. `list_models` finds the provider's exact model ID.
 3. `inspect_model` returns `config`, `cv_task`, `metadata`, and `missing`.
-4. Record in `config.details` the input requirements that the provider documents.
-   The model's type, meaning its library and task, decides where they are; see
-   [Model inspector](../../../docs/guide/quickstart.rst#model-inspector).
-   - When `missing` names a requirement, or the inspector does not match the
-     library's own methods for this model, read the model's official docs before
-     anything else. If they do not answer it, search the web for how to find the
-     accepted input size of that model or library. Put the source's link in
-     `details.read_from`.
-   - Record and report only requirements that a source documents.
-   - **Never find a requirement by trying values.** A model can accept a wrong
-     size without an error.
+4. [Verify the model config](#verify-the-model-config), and correct
+   `config.details`.
 5. Set `config.architecture.output_size` to the Dataset's sizes, such as
    `{classes: 2}`. See [Configuration](../../../docs/agents/configuration.md)
    for the names that each source accepts.
@@ -149,8 +146,48 @@ Only when both checks find nothing:
    as `yolo11n_binary`. Set `overwrite` only when the user asks to replace a
    model.
 
+A class in `src/` has no provider, so steps 1 to 3 do not apply. Write its model
+config by hand from `get_model` output, as in `conf/model/net.yaml`.
+
+### Verify the model config
+
+**Verify every new model config against its source, even when the inspector
+reports nothing in `missing`.** The inspector reads installed files, which can
+hold defaults or placeholders. Preflight compares the recipe with these recorded
+facts, so a wrong fact makes its checks wrong too.
+
+Verify `in_channels`, `input_size`, `min_input_size`, `size_divisor`,
+`fixed_input_size`, the task, and the class count:
+
+| Model | Verify against | Put in `details.read_from` |
+| --- | --- | --- |
+| Published by a provider | The model's official docs or model card, for the installed version. The model's library and task decide where the facts are; see [Model inspector](../../../docs/guide/quickstart.rst#model-inspector). When the docs do not answer, search the web for how that library states its input size | The link of each page that states a fact |
+| Defined by code, in `src/` or a Torch Hub repository | The code, read in the order below | The class's import path, or the link of the source file |
+
+For a model defined by code, read the source and do not run downloaded code:
+
+1. **Comments and docstrings** of the class, its layers, and `forward`: they
+   state the intended input, such as `# 3 x 32 x 32`.
+2. **The input layer**: the first layer that `forward` calls, which can differ
+   from the first one in `__init__`. Its `in_channels` is `details.in_channels`.
+3. **The layers that fix a size**: the input layer seldom does. A flatten before
+   a `Linear` layer, without adaptive pooling before it, or a position embedding
+   of fixed length, sets `fixed_input_size: true`. Work back through the strides and pools to
+   `input_size`. In `Net`, the first layer accepts any size, but `fc1` takes
+   16 x 5 x 5 values, which a 32-pixel image gives.
+
+Rules for both:
+
+- Record a fact only when a source states it, or the code shows it. Leave the
+  others out, and tell the user which ones you could not verify.
+- When the docs or comments disagree with the installed code, record what the
+  code does and tell the user about the difference.
+- **Never find a requirement by trying values.** A model can accept a wrong
+  size without an error.
+
 Done when: one model config matches the request's source, ID, task, and output
-size, and sets `details.in_channels`.
+size; it sets `details.in_channels`; and each fact in `details` has its source
+in `read_from` and `model_sources`.
 
 ## 3. Write the Hydra config
 
@@ -164,6 +201,7 @@ Add only the component files that differ, then one complete recipe in
 | `train.task` | the model's `cv_task` and the Dataset's annotations |
 | `train.num_classes` | the model's `output_size.classes` and the Dataset's class count |
 | `model.details.in_channels` | the channels of the images that the loader delivers: 1 for gray, 3 for RGB. The fallback reader converts images to it. See [Image channels](../../../docs/agents/data.md#image-channels) |
+| `data.image_size` | the size facts in `model.details`: a multiple of `size_divisor`, not below `min_input_size`, and equal to `input_size` when `fixed_input_size` is true. Use `input_size` unless the user asks for another size |
 | `data.class_similarity` | empty, or one value for each class |
 | `train.dataloader` | a reader for the Dataset's annotation format. Null selects the fallback reader, which needs one label file per image and cannot read COCO JSON |
 | batch from `train.dataloader` and its collator | the batch contract in the task table for this provider and task |
@@ -177,9 +215,38 @@ Then confirm that the recipe composes. This reads configuration only:
 uv run --frozen pytest -q tests/test_config_contracts.py
 ```
 
+Then compare the recipe with its model, using the same checks as preflight. Run
+it now, because an error found in step 6 needs a new image:
+
+```bash
+uv run --frozen python - <recipe> <<'PY'
+import sys
+from pathlib import Path
+from hydra import compose, initialize_config_dir
+from sightkit_learn.config.requirements import check_recipe_model, required_image_channels
+from sightkit_learn.config.store import register_configs
+
+register_configs()
+with initialize_config_dir(version_base=None, config_dir=str(Path("feral-vision/conf").resolve())):
+    cfg = compose(config_name=f"runs/{sys.argv[1]}")
+print("PASS image_channels:", required_image_channels(cfg))
+for finding in check_recipe_model(cfg):
+    print(finding.status, f"{finding.name}:", finding.detail)
+PY
+```
+
+- `FAIL`: correct the recipe. Change `model.details` only when its source shows
+  that the recorded fact is wrong, never to make the check pass.
+- `WARN`: nothing states the fact, or the difference can be deliberate. Find the
+  fact in the model's source, and write why it is safe in `fit_warnings`.
+
+[Dataset, recipe, and model fit](../../../docs/agents/data.md#dataset-recipe-and-model-fit)
+explains each check.
+
 The image contains the config, so merge the change through a PR before step 5.
 
-Done when: every row holds, the contract tests pass, and the change is on `main`.
+Done when: every row holds, the contract tests pass, no check is `FAIL`, each
+`WARN` is in `fit_warnings`, and the change is on `main`.
 
 ## 4. Find the Dataset
 
@@ -188,7 +255,11 @@ Route the live read to
 Find the published `data/<data config>/<version>` prefix and read the
 generation of its `dataset-artifact.json`. The manifest must have `files`
 entries, and each path under `data.root` in the recipe must exist under
-`payload/`. When no published version meets these conditions, go to the
+`payload/`. For the built-in loader, each image also needs an annotation file of
+the type that the task reads; see
+[Annotation files per image](../../../docs/agents/data.md#annotation-files-per-image).
+The classes in `annotations/names.yaml`, when it exists, must number
+`train.num_classes`. When no published version meets these conditions, go to the
 placeholder below.
 
 Done when: the prefix and the manifest generation are known.
@@ -238,15 +309,19 @@ The operator runs, from `feral-vision/`:
 uv run --frozen python terraform/preflight/preflight.py --config-name <recipe> --var-file terraform/runs/training_vm/run.tfvars
 ```
 
-A `FAIL` enters the [debug cycle](#debug-cycle).
+A `FAIL` enters the [debug cycle](#debug-cycle). A `WARN` does not stop preflight,
+so read each one in `preflight-report.txt`. Add those of the fit checks
+(`model_task`, `model_classes`, `image_size`, `annotation_type`,
+`dataset_classes`) to `fit_warnings`. Preflight opens no image or label file.
 
-Done when: `deployment-manifest.json` has `"status": "ready-for-apply"` and the
-saved plan creates exactly one VM and changes nothing else.
+Done when: `deployment-manifest.json` has `"status": "ready-for-apply"`, the
+saved plan creates exactly one VM and changes nothing else, and `fit_warnings`
+explains each fit `WARN`.
 
 ## 7. Launch, verify, and destroy
 
-Tell the user the recipe, Dataset version, epochs, maximum run time, and
-estimated cost.
+Tell the user the recipe, Dataset version, epochs, maximum run time, estimated
+cost, and `fit_warnings`.
 **Gate.** The operator then runs, from `feral-vision/`:
 
 ```bash
@@ -292,7 +367,8 @@ known, what was ruled out, and the evidence that is missing.
 | Contract tests | the first failed assertion | this agent |
 | Cloud read or write, such as a 403 | the API error | `google-cloud-engineer` |
 | Image build | the Cloud Build log | `google-cloud-engineer` |
-| Preflight | `preflight-report.txt` in the report folder | `terraform-engineer` |
+| Preflight, a fit check | the `FAIL` line in `preflight-report.txt`, and the model's source | this agent |
+| Preflight, any other check | `preflight-report.txt` in the report folder | `terraform-engineer` |
 | Launch or training | `failed_stage` in `training-evidence.json`, `startup.log`, `console.log` | `terraform-engineer`; this agent for the `train` stage |
 
 A failed or timed-out launch can leave a VM that is still billed. Tell the user

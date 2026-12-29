@@ -127,7 +127,8 @@ their link to ``read_from``. Never find a value by trying: a model can accept a
 wrong size without an error.
 
 PyTorch has no method that reports the input size of a model. Each provider states
-it in its own way, so find the provider first:
+it in its own way, so find the provider first. Verify every new model config
+against this source, even when ``missing`` is empty:
 
 .. list-table::
    :header-rows: 1
@@ -147,7 +148,8 @@ it in its own way, so find the provider first:
    * - `Ultralytics <https://docs.ultralytics.com/usage/cfg/>`__
      - The ``imgsz`` setting, which must be a multiple of ``model.stride``
    * - A class in ``src/``
-     - Its docstring and code
+     - Its comments, its input layer, and any later layer that fixes the size,
+       such as a ``Linear`` layer after a flatten
 
 For a provider that is not in this table, read its docs for a tool that states the
 requirements, then search the web for how to find its accepted input size.

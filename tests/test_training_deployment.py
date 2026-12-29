@@ -280,14 +280,14 @@ def test_preflight_takes_the_recipe_from_the_hydra_runs_folder(
 def test_preflight_requires_every_recipe_to_fit_its_model(
     tree: Path, tmp_path: Path
 ) -> None:
-    """Shipped recipes pass; a missing channel count or a wrong size is blocked."""
+    """No shipped recipe is blocked; a missing channel count or a wrong size is blocked."""
     namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
     check = namespace["_recipe_checks"]
 
     for recipe in (tree / "conf" / "runs").glob("*.yaml"):
         reporter = namespace["Reporter"]()
         check(tree, recipe.stem, reporter)
-        assert {result.status for result in reporter.results} == {"PASS"}
+        assert "FAIL" not in {result.status for result in reporter.results}
         assert [result.name for result in reporter.results] == [
             "image_channels_declared",
             "model_task",
