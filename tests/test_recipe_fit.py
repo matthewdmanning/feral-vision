@@ -181,6 +181,67 @@ def test_every_image_needs_the_annotation_type_of_its_task(
     assert detail in finding.detail
 
 
+@pytest.mark.parametrize("name", ["a.jpg", "a.JPEG", "a.png", "a.gif", "a.webp"])
+def test_every_documented_image_format_passes(name):
+    assert check_image_files(_recipe(), [f"images/{name}"]).status == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("name", "advice"),
+    [
+        ("a.bmp", "convert_images.py"),
+        ("a.heic", "Convert HEIC images"),
+        ("a.jp2", "(.jp2)"),
+        ("a.dng", "(.dng)"),
+        ("notes.txt", "(.txt)"),
+        ("photo", "(no suffix)"),
+    ],
+)
+def test_every_other_file_in_images_fails(name, advice):
+    finding = check_image_files(_recipe(), ["images/b.jpg", f"images/{name}"])
+    assert finding.status == "FAIL"
+    assert f"cannot read 1 of 2 files in images/, such as {name}" in finding.detail
+    assert advice in finding.detail
+
+
+CROPS = ["model=net", "train.task=classification", "data.fit=crop_to_box"]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "status", "detail"),
+    [
+        ([], "PASS", "states no normalization"),
+        (["model.architecture.source=torch_hub"], "WARN", "no image_mean"),
+        (
+            ["model.details.image_mean=[0,0,0]", "model.details.image_std=[1,1,1]"],
+            "PASS",
+            "mean [0.0, 0.0, 0.0]",
+        ),
+        (["model.details.image_mean=[0,0,0]"], "FAIL", "or neither"),
+        (
+            ["model.details.image_mean=[0]", "model.details.image_std=[1]"],
+            "FAIL",
+            "in_channels is 3",
+        ),
+        (
+            ["model.details.image_mean=[0,0,0]", "model.details.image_std=[1,0,1]"],
+            "FAIL",
+            "must be positive",
+        ),
+    ],
+)
+def test_normalization_of_classification_crops(overrides, status, detail):
+    finding = _model_finding("image_normalization", *CROPS, *overrides)
+    assert finding.status == status
+    assert detail in finding.detail
+
+
+@pytest.mark.parametrize("overrides", [[], [*CROPS, CUSTOM_LOADER]])
+def test_normalization_is_checked_only_where_the_loader_applies_it(overrides):
+    names = [finding.name for finding in check_recipe_model(_recipe(*overrides))]
+    assert "image_normalization" not in names
+
+
 def test_images_only_in_subfolders_are_not_read_by_the_built_in_loader():
     finding = check_image_files(_recipe(), ["images/x/a.jpg", "annotations/a.txt"])
     assert finding.status == "FAIL"

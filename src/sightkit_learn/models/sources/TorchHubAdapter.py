@@ -11,6 +11,7 @@ import ast
 import base64
 import inspect
 import json
+from typing import Any
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
@@ -64,53 +65,105 @@ def _vision_task(vision, entrypoint: str) -> CVTask | None:
     return None
 
 
-def _vision_details(vision, entrypoint: str, builder) -> dict:
-    """Use this function to read architecture facts of an installed TorchVision model with the methods for its type.
+# Constructor class of each TorchVision detection family. Its docs describe the input.
+_DETECTION_CLASSES = {
+    "fasterrcnn": "FasterRCNN",
+    "fcos": "FCOS",
+    "keypointrcnn": "KeypointRCNN",
+    "maskrcnn": "MaskRCNN",
+    "retinanet": "RetinaNet",
+}
+# The docs name these two models after the one size that they resize images to.
+_SSD_IMAGE_SIZES = {"ssd300_vgg16": 300, "ssdlite320_mobilenet_v3_large": 320}
+# VisionTransformer's image_size when neither weights nor kwargs set it. The docs of
+# the vit_* builders refer to the class source for their options.
+_VIT_IMAGE_SIZE = 224
+_VISION_DOCS = (
+    "https://docs.pytorch.org/vision/stable/models/generated/torchvision.models"
+)
 
-    Weights metadata states the facts of pretrained models. A meta-device build
-    adds the layers, and a detection model's own resize step gives its input size.
-    A model that cannot be built that way keeps the facts from its weights.
+
+def _detection_details(vision, entrypoint: str, kwargs: Any) -> dict:
+    """Use this function to read the input facts that TorchVision documents for a detection model.
+
+    The docs say that images can have different sizes, because the model resizes
+    and normalizes them itself, with one mean for each of three channels. The
+    constructor's ``min_size`` is the shorter side after that step.
+
+    Parameters
+    ----------
+    vision : module
+        Installed ``torchvision``.
+    entrypoint : str
+        Name of the model builder, such as ``fasterrcnn_resnet50_fpn``.
+    kwargs : Mapping
+        Constructor options, where ``min_size`` replaces the default.
+
+    Returns
+    -------
+    dict
+        Channel and size facts. ``input_size`` is left out when the docs state no
+        single default, as for Keypoint R-CNN and the ``_320_`` Faster R-CNN.
     """
-    from torchvision.models.detection.transform import GeneralizedRCNNTransform
+    details: dict = {"in_channels": 3, "size_divisor": 1, "fixed_input_size": False}
+    size = _SSD_IMAGE_SIZES.get(entrypoint)
+    family = _DETECTION_CLASSES.get(entrypoint.partition("_")[0])
+    if family is not None:
+        size = kwargs.get("min_size")
+        if size is None and "_320_" not in entrypoint:
+            constructor = getattr(vision.models.detection, family)
+            size = inspect.signature(constructor).parameters["min_size"].default
+    if isinstance(size, int):
+        details["input_size"] = [size, size]
+    return details
 
-    from sightkit_learn.models.architecture import (
-        meta_build,
-        module_details,
-        torchvision_detection_details,
-        torchvision_weight_details,
-    )
 
-    options = {"weights": None}
-    if "weights_backbone" in inspect.signature(builder).parameters:
-        options["weights_backbone"] = None
-    details: dict = {}
-    read_from = []
+def _vision_details(vision, entrypoint: str, kwargs: Any = None) -> dict:
+    """Use this function to read the facts that TorchVision documents for an installed model.
+
+    The metadata and transforms of the weights state most facts, and the docs of
+    the model class state the rest. No model is built.
+
+    Parameters
+    ----------
+    vision : module
+        Installed ``torchvision``.
+    entrypoint : str
+        Name of the model builder, such as ``vit_b_16``.
+    kwargs : Mapping, optional
+        ``architecture.kwargs`` of the model config. ``weights`` selects the
+        weights to describe, or else their default entry. ``image_size`` sets the
+        only size of a vision transformer that has no weights.
+
+    Returns
+    -------
+    dict
+        Facts for ``model.details``. Empty for an entrypoint without weights.
+    """
+    from sightkit_learn.models.architecture import torchvision_weight_details
+
+    kwargs = kwargs or {}
     try:
-        model = meta_build(lambda: builder(**options))
-    except NotImplementedError as exc:  # RegNet initializes with real data
-        log.info("meta build of %s skipped: %s", entrypoint, exc)
-    else:
-        details = module_details(model)
-        read_from.append("meta build")
-        transform = getattr(model, "transform", None)
-        if isinstance(transform, GeneralizedRCNNTransform):
-            details.update(torchvision_detection_details(transform))
-            read_from.append("model resize step")
-    try:
-        weights = vision.models.get_model_weights(entrypoint)
+        entries = vision.models.get_model_weights(entrypoint)
     except ValueError:
-        return {**details, "read_from": read_from} if details else {}
-    weight_details = torchvision_weight_details(weights)
-    read_from.append("weights metadata")
-    built_sizes = details.pop("output_size", {})
-    weight_sizes = weight_details.pop("output_size", {})
-    if weight_sizes:
-        # Weights name the head, so a generic last-layer size adds nothing.
-        built_sizes.pop("out_features", None)
-    details = {**weight_details, **details, "read_from": read_from}
-    sizes = {**built_sizes, **weight_sizes}
-    if sizes:
-        details["output_size"] = sizes
+        return {}
+    # TorchVision takes a name such as DEFAULT or ViT_B_16_Weights.DEFAULT.
+    selected = kwargs.get("weights")
+    name = str(selected).rpartition(".")[-1] if selected else "DEFAULT"
+    details = torchvision_weight_details(entries[name])
+    details["read_from"] = ["weights metadata"]
+    if entrypoint in vision.models.list_models(module=vision.models.detection):
+        details.update(_detection_details(vision, entrypoint, kwargs))
+        details["read_from"].append(f"{_VISION_DOCS}.detection.{entrypoint}.html")
+    elif entrypoint.startswith("vit_"):
+        # The docstring of interpolate_embeddings in vision_transformer.py says that
+        # pretrained weights need new position embeddings for another resolution.
+        details["fixed_input_size"] = True
+        details.pop("min_input_size", None)  # input_size says it all
+        if not selected:
+            size = kwargs.get("image_size", _VIT_IMAGE_SIZE)
+            details["input_size"] = [size, size]
+        details["read_from"].append(f"{_VISION_DOCS}.{entrypoint}.html")
     return details
 
 
@@ -247,5 +300,7 @@ class TorchHubAdapter(SourceAdapter):
                     metadata["nc"] = len(categories)
                     metadata["names"] = dict(enumerate(categories))
                     break
-            metadata["details"] = _vision_details(vision, entrypoint, builder)
+            metadata["details"] = _vision_details(
+                vision, entrypoint, cfg.architecture.get("kwargs")
+            )
         return properties, metadata

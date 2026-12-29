@@ -16,7 +16,12 @@ weights: null
 details:
   in_channels: 3
   output_size: {}
+  input_size:
+  - 1024
+  - 1024
+  size_divisor: 32
   read_from:
   - architecture YAML
   - https://docs.ultralytics.com/models/yolo11
   - https://docs.ultralytics.com/tasks/obb
+  - https://docs.ultralytics.com/reference/utils/checks/

@@ -89,7 +89,11 @@ Convert images for the built-in loader
 
 The built-in loader reads JPEG, PNG, GIF, and WebP. Convert other images
 before you register and publish the Dataset, because a published Artifact cannot
-change.
+change. Preflight blocks every other file in ``images/``. An animated GIF passes
+preflight, because only file names are read, but training stops at it.
+
+The loader turns each image upright by its EXIF orientation, as image viewers do.
+Draw boxes and masks on the upright image.
 
 Convert HEIC images yourself, with any tool, before you add them to the Dataset.
 Save them upright, and keep each file stem that an annotation file uses.

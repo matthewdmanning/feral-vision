@@ -220,12 +220,19 @@ without a size or past the image edge raises `ValueError`.
   `BoxCropDataset` gives one `(crop, class_id)` sample per box instead, with
   float pixels from 0 to 1. A window that cannot be square inside the image is stretched.
 
+Classification crops are then normalized with `model.details.image_mean` and
+`image_std`, when the model config states them. Pretrained TorchVision and Hugging
+Face classifiers need them. Other tasks get images without normalization:
+TorchVision detection models normalize their own input, and Ultralytics models
+take pixels from 0 to 1. A custom criterion or `train.dataloader` for another task
+must normalize images itself when its model needs that.
+
 The loader converts every image to gray when `model.details.in_channels` is 1 and
 to RGB when it is 3. It raises `ValueError` for a missing or other value; see
 [Image channels](data.md#image-channels). It opens only the annotation files that
 the task uses; see
 [Annotation files per image](data.md#annotation-files-per-image). Inference does not apply `data.fit`: its
-configured transforms must use the same fit as training.
+configured transforms must use the same fit and normalization as training.
 
 ## Training execution contracts
 

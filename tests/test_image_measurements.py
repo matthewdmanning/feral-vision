@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import ExifTags, Image, ImageOps
 
 from sightkit_learn.data.image_measurements import (
     read_image_measurements,
@@ -42,6 +42,35 @@ def test_measurements_hold_the_stored_size_and_channels(tmp_path, mode, channels
     assert image.channels == channels
     assert image.boxes.shape == (0, 4)
     assert image.boxes.dtype == np.float32
+
+
+@pytest.mark.parametrize("suffix", ["jpg", "png", "webp"])
+@pytest.mark.parametrize("orientation", range(1, 9))
+def test_measurements_hold_the_size_of_the_upright_image(tmp_path, suffix, orientation):
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    path = tmp_path / "images" / f"a.{suffix}"
+    path.parent.mkdir()
+    Image.new("RGB", (20, 12)).save(path, exif=exif)
+    _label(tmp_path, "a.txt", "0 0.5 0.5 1 1\n")
+
+    [image] = read_image_measurements(tmp_path)
+
+    with Image.open(path) as stored:
+        width, height = ImageOps.exif_transpose(stored).size
+    assert (image.height, image.width) == (height, width)
+    np.testing.assert_allclose(image.boxes, [[0, 0, width, height]])
+
+
+@pytest.mark.parametrize("exif", [b"Exif\0\0not a TIFF header", b"xx"])
+def test_damaged_exif_data_counts_as_upright(tmp_path, exif):
+    path = tmp_path / "images" / "a.webp"
+    path.parent.mkdir()
+    Image.new("RGB", (20, 12)).save(path, exif=exif)
+
+    [image] = read_image_measurements(tmp_path)
+
+    assert (image.height, image.width) == (12, 20)
 
 
 def test_measurements_are_sorted_and_skip_other_files(tmp_path):

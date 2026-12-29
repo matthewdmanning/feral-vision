@@ -26,6 +26,7 @@ import path. Never find a value by trying sizes. Preflight blocks a recipe whose
 | `min_input_size` | smallest `[height, width]` |
 | `size_divisor` | each side must be a multiple of it |
 | `fixed_input_size` | `true`: only `input_size` is accepted |
+| `image_mean`, `image_std` | one value for each channel, for pixels from 0 to 1. The built-in loader normalizes classification crops with them. Leave them out for a model that normalizes its own input |
 
 The size, channel, and value-range rules of each model family, with sources,
 are in [Image input requirements](../../../docs/external_refs/image_input_requirements.md).

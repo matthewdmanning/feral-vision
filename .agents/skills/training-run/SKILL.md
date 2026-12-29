@@ -157,7 +157,7 @@ hold defaults or placeholders. Preflight compares the recipe with these recorded
 facts, so a wrong fact makes its checks wrong too.
 
 Verify `in_channels`, `input_size`, `min_input_size`, `size_divisor`,
-`fixed_input_size`, the task, and the class count:
+`fixed_input_size`, `image_mean`, `image_std`, the task, and the class count:
 
 | Model | Verify against | Put in `details.read_from` |
 | --- | --- | --- |
@@ -318,8 +318,8 @@ uv run --frozen python terraform/preflight/preflight.py --config-name <recipe> -
 
 A `FAIL` enters the [debug cycle](#debug-cycle). A `WARN` does not stop preflight,
 so read each one in `preflight-report.txt`. Add those of the fit checks
-(`model_task`, `model_classes`, `image_size`, `image_files`, `annotation_type`,
-`dataset_classes`, `box_files`) to `fit_warnings`. Preflight opens no image, and
+(`model_task`, `model_classes`, `image_size`, `image_normalization`, `image_files`,
+`annotation_type`, `dataset_classes`, `box_files`) to `fit_warnings`. Preflight opens no image, and
 reads at most 20 label files.
 
 Done when: `deployment-manifest.json` has `"status": "ready-for-apply"`, the

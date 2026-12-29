@@ -401,15 +401,15 @@ Use this function to read architecture facts from a built model's layers.
 
 ## `torchvision_weight_details` — src/sightkit_learn/models/architecture.py
 
-Use this function to read class, keypoint and input-size facts from a TorchVision weights enum.
+Use this function to read class, keypoint, channel, size and normalization facts of TorchVision weights.
 
 ## `_config_details` — src/sightkit_learn/models/sources/HFAdapter.py
 
-Use this function to read architecture facts from a Hub config.json and a meta-device build of its class.
+Use this function to read architecture facts from the files and metadata that a Hub model publishes.
 
 ## `_vision_details` — src/sightkit_learn/models/sources/TorchHubAdapter.py
 
-Use this function to read architecture facts from a meta-device build of an installed TorchVision model and its weights metadata.
+Use this function to read the facts that TorchVision documents for an installed model.
 
 ## `write_model_config` — src/sightkit_learn/models/offline_registry.py
 

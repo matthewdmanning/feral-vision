@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 import torch
+from PIL import Image
 from torchvision.io import ImageReadMode, read_image
 from torchvision.transforms.v2 import functional as F
 
@@ -14,6 +15,7 @@ from sightkit_learn.data.annotations import (
     Annotation,
     group_annotation_files,
 )
+from sightkit_learn.data.orientation import exif_orientation
 
 _IMAGES_DIR = "images"
 _ANNOTATIONS_DIR = "annotations"
@@ -79,10 +81,24 @@ def _build_index(
     return samples
 
 
+def _turn_upright(image: torch.Tensor, orientation: int) -> torch.Tensor:
+    """Turn a ``(C, H, W)`` image upright by its EXIF orientation, from 1 to 8."""
+    if orientation in (5, 6, 7, 8):  # stored on its side
+        image = image.transpose(-2, -1)
+    if orientation in (2, 3, 6, 7):
+        image = image.flip(-1)
+    if orientation in (3, 4, 7, 8):
+        image = image.flip(-2)
+    return image
+
+
 def _read_image_tensor(
     path: Path, mode: ImageReadMode = ImageReadMode.UNCHANGED
 ) -> torch.Tensor:
     """Use this function to load an image as a ``(C, H, W)`` tensor using TorchVision's decoding.
+
+    The image is turned upright by its EXIF orientation, as image viewers and
+    labeling tools show it.
 
     Parameters
     ----------
@@ -96,8 +112,19 @@ def _read_image_tensor(
     torch.Tensor
         Image tensor of shape ``(C, H, W)`` with the channel count of
         ``mode``, retaining the supported source bit depth, such as uint8 or uint16 PNG.
+
+    Raises
+    ------
+    ValueError
+        If the file is an animation, which has more than one image.
     """
-    image = read_image(str(path), mode=mode)
+    image = read_image(str(path), mode=mode, apply_exif_orientation=True)
+    if image.ndim != 3:  # TorchVision decodes an animated GIF to (N, C, H, W)
+        raise ValueError(f"{path} is an animation with {len(image)} images, not one")
+    if path.suffix.lower() == ".webp":
+        # TorchVision applies the orientation only to JPEG and PNG files.
+        with Image.open(path) as header:
+            image = _turn_upright(image, exif_orientation(header))
     if mode is ImageReadMode.GRAY and image.shape[0] != 1:
         # TorchVision ignores GRAY for WebP and GIF files.
         image = F.rgb_to_grayscale(image[:3])

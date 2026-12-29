@@ -22,11 +22,15 @@ from sightkit_learn.tasks import TRAINING_TASKS
 
 # Channel counts that the built-in loader can decode every image to.
 BUILT_IN_LOADER_CHANNELS = (1, 3)
-# Image formats that TorchVision's decode_image documents that it cannot decode.
-# data.image_conversion converts the first group. Users convert HEIC themselves.
+# File names of the formats that TorchVision's decode_image documents: JPEG, PNG,
+# GIF, and WebP.
+READABLE_IMAGE_SUFFIXES = frozenset(
+    {".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".gif", ".webp"}
+)
+# Formats outside that list. data.image_conversion converts the first group. Users
+# convert HEIC themselves.
 CONVERTIBLE_IMAGE_SUFFIXES = frozenset({".bmp", ".tif", ".tiff", ".avif"})
 HEIC_SUFFIXES = frozenset({".heic", ".heif", ".hif"})  # cameras write .hif
-UNREADABLE_IMAGE_SUFFIXES = CONVERTIBLE_IMAGE_SUFFIXES | HEIC_SUFFIXES
 # Label files that a preflight reads. A Dataset has thousands, so it samples them.
 BOX_FILE_SAMPLE = 20
 
@@ -74,6 +78,57 @@ def required_image_channels(cfg: Any) -> int:
     return channels
 
 
+def crops_classification(cfg: Any) -> bool:
+    """Tell whether the recipe trains a classifier on one crop for each box."""
+    return (
+        TRAINING_TASKS.get(cfg.train.task) == "classification"
+        and ImageFit(cfg.data.fit) is ImageFit.crop_to_box
+    )
+
+
+def image_normalization(cfg: Any) -> tuple[list[float], list[float]] | None:
+    """Return the mean and standard deviation that the model's images need.
+
+    The model config declares them as ``model.details.image_mean`` and
+    ``image_std``, for pixels from 0 to 1.
+
+    Parameters
+    ----------
+    cfg : Any
+        Composed recipe with ``model``.
+
+    Returns
+    -------
+    tuple[list[float], list[float]] or None
+        One mean and one standard deviation for each channel, or ``None`` when the
+        model config states neither.
+
+    Raises
+    ------
+    ValueError
+        If only one of them is set, a count differs from
+        ``model.details.in_channels``, or a standard deviation is not positive.
+    """
+    details = getattr(cfg.model, "details", None)
+    if details is None:
+        return None
+    mean, std = details.image_mean, details.image_std
+    if mean is None and std is None:
+        return None
+    if mean is None or std is None:
+        raise ValueError(
+            "set both model.details.image_mean and model.details.image_std, or neither"
+        )
+    if not len(mean) == len(std) == details.in_channels:
+        raise ValueError(
+            f"model.details.image_mean has {len(mean)} values and image_std has"
+            f" {len(std)}, but in_channels is {details.in_channels}"
+        )
+    if min(std) <= 0:
+        raise ValueError(f"model.details.image_std must be positive, not {list(std)}")
+    return list(mean), list(std)
+
+
 def used_annotation_types(cfg: Any) -> tuple[type[Annotation], ...] | None:
     """Return the annotation types that the built-in loader reads for a recipe.
 
@@ -91,7 +146,7 @@ def used_annotation_types(cfg: Any) -> tuple[type[Annotation], ...] | None:
     """
     task = TRAINING_TASKS[cfg.train.task]
     crops = ImageFit(cfg.data.fit) is ImageFit.crop_to_box
-    if task == "detection" or (task == "classification" and crops):
+    if task == "detection" or crops_classification(cfg):
         return (BBoxAnnotation,)
     if task == "semantic_segmentation":
         return (MaskAnnotation, BBoxAnnotation) if crops else (MaskAnnotation,)
@@ -119,7 +174,7 @@ class Finding:
 
 
 def check_recipe_model(cfg: Any) -> list[Finding]:
-    """Compare a recipe's task, class count, and image size with its model.
+    """Compare a recipe's task, class count, and images with its model.
 
     Parameters
     ----------
@@ -129,9 +184,13 @@ def check_recipe_model(cfg: Any) -> list[Finding]:
     Returns
     -------
     list[Finding]
-        One finding for each of the three checks.
+        One finding each for the task, the class count, and the image size, and
+        one for the normalization when the built-in loader applies it.
     """
-    return [_check_task(cfg), _check_model_classes(cfg), _check_image_size(cfg)]
+    findings = [_check_task(cfg), _check_model_classes(cfg), _check_image_size(cfg)]
+    if cfg.train.dataloader is None and crops_classification(cfg):
+        findings.append(_check_image_normalization(cfg))
+    return findings
 
 
 def _check_task(cfg: Any) -> Finding:
@@ -246,6 +305,26 @@ def _check_image_size(cfg: Any) -> Finding:
     )
 
 
+def _check_image_normalization(cfg: Any) -> Finding:
+    """Check the mean and standard deviation that the built-in loader applies."""
+    name = "image_normalization"
+    try:
+        normalization = image_normalization(cfg)
+    except ValueError as exc:
+        return Finding(name, "FAIL", str(exc))
+    if normalization is not None:
+        mean, std = normalization
+        return Finding(name, "PASS", f"images get mean {mean} and std {std}")
+    if cfg.model.architecture.source in ("hf_hub", "torch_hub"):
+        return Finding(
+            name,
+            "WARN",
+            "model.details has no image_mean and image_std, so images stay from 0 to"
+            " 1; pretrained weights from this source usually need both",
+        )
+    return Finding(name, "PASS", "the model config states no normalization")
+
+
 def check_image_files(cfg: Any, files: Iterable[str]) -> Finding:
     """Check that the built-in loader can read every image of a Dataset.
 
@@ -261,8 +340,8 @@ def check_image_files(cfg: Any, files: Iterable[str]) -> Finding:
     Returns
     -------
     Finding
-        ``FAIL`` when no file is directly in ``images/``, or one has a format that
-        TorchVision cannot decode. ``WARN`` when the loader ignores images in
+        ``FAIL`` when no file is directly in ``images/``, or one is not a JPEG,
+        PNG, GIF, or WebP file by its name. ``WARN`` when the loader ignores images in
         subfolders, or ``train.dataloader`` reads the images.
     """
     name = "image_files"
@@ -275,7 +354,7 @@ def check_image_files(cfg: Any, files: Iterable[str]) -> Finding:
         return Finding(
             name, "FAIL", "the built-in loader reads only files directly in images/"
         )
-    unreadable = [p for p in images if p.suffix.lower() in UNREADABLE_IMAGE_SUFFIXES]
+    unreadable = [p for p in images if p.suffix.lower() not in READABLE_IMAGE_SUFFIXES]
     if unreadable:
         steps = []
         suffixes = {path.suffix.lower() for path in unreadable}
@@ -287,12 +366,19 @@ def check_image_files(cfg: Any, files: Iterable[str]) -> Finding:
                 " python scripts/convert_images.py --config-name conversion/png"
                 " conversion.source=<workspace> conversion.destination=<new workspace>."
             )
-        steps.append("Then publish the converted Dataset.")
+        others = sorted(suffixes - HEIC_SUFFIXES - CONVERTIBLE_IMAGE_SUFFIXES)
+        if others:
+            kinds = ", ".join(suffix or "no suffix" for suffix in others)
+            steps.append(
+                f"Save images as JPEG, PNG, GIF, or WebP, and move other files out"
+                f" of images/ ({kinds})."
+            )
+        steps.append("Then publish the corrected Dataset.")
         return Finding(
             name,
             "FAIL",
-            f"TorchVision cannot decode {len(unreadable)} of {len(images)} images,"
-            f" such as {unreadable[0].name}. {' '.join(steps)}",
+            f"the built-in loader cannot read {len(unreadable)} of {len(images)} files"
+            f" in images/, such as {unreadable[0].name}. {' '.join(steps)}",
         )
     ignored = [path for path in paths if path.parent != folder]
     if ignored:
