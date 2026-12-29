@@ -11,6 +11,7 @@ the Cloud Storage folder names; see [Bucket layout](bucket-layout.md).
 - [Configuration](../../feral-vision/conf/README.md) — overall configuration and Run Recipe selection.
 - [Acquisition](../../feral-vision/conf/acquisition/README.md) — Data-workflow source files, archives, and converters.
 - [Augmentation](../../feral-vision/conf/augmentation/README.md) — augmentation variants and composition.
+- [Conversion](../../feral-vision/conf/conversion/README.md) — image formats that the built-in loader can read.
 - [Data](../../feral-vision/conf/data/README.md) — dataset and data-source configuration.
 - [Inference](../../feral-vision/conf/inference/README.md) — inference-time configuration.
 - [Model](../../feral-vision/conf/model/README.md) — model selection and model configuration.

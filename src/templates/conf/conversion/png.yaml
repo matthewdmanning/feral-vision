@@ -1,0 +1,7 @@
+# Convert to PNG, which keeps every 8-bit pixel value.
+defaults:
+  - conversion_schema
+  - _self_
+
+format: png
+accept_loss: []

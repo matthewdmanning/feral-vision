@@ -74,7 +74,7 @@ a VM exists. The rules are in `config.requirements`, and return a `Finding` with
 | `model_task` | `train.task` with the task that the model's source states | They differ, or the task or source is unknown | The source states no task, or the task is `generic` |
 | `model_classes` | `train.num_classes` with the model head and the length of `data.class_similarity` | They differ, or the count is below 1 | The config states no head size, the task is `generic`, or a Torch Hub count differs: TorchVision detection models count the background |
 | `image_size` | `data.image_size` with the size facts in `model.details` | It breaks a rule of `check_image_size` | It only differs from `input_size`, no `input_size` is recorded, or `train.dataloader` does not use `data.image_size` |
-| `image_files` | Names of the files in `images/` with what the built-in loader reads | No image is directly in `images/`, or one is BMP, TIFF, AVIF, or HEIC, which TorchVision cannot decode | Images in subfolders, which the loader ignores, or `train.dataloader` reads the images |
+| `image_files` | Names of the files in `images/` with what the built-in loader reads | No image is directly in `images/`, or one is BMP, TIFF, AVIF, or HEIC, which TorchVision cannot decode: [convert it](#image-formats) | Images in subfolders, which the loader ignores, or `train.dataloader` reads the images |
 | `annotation_type` | File names with the type that the task needs | An image has no annotation of that type | `train.dataloader` reads the annotations, or the task has no rule in the table above |
 | `dataset_classes` | `train.num_classes` with `annotations/names.yaml`, or the class folders that `ImageFolder` reads | They differ, or `names.yaml` does not number its classes from 0 without gaps | The Dataset does not name its classes |
 | `box_files` | Up to 20 label files, when the built-in loader trains on boxes | A row is not a box, such as a polygon, a box passes the image edge, or a class ID is not below `train.num_classes` | No sampled file has a box |
@@ -202,6 +202,33 @@ Hydra `converter` writes the canonical layout. `dry_run=true` fetches nothing;
 a workspace with `dataset-input.json` is complete and a re-run is a no-op.
 Add Python only for a new label format, as a new converter in
 `sightkit_learn.data.acquisition`.
+
+## Image formats
+
+**Requirement:** a Dataset for the built-in loader holds no BMP, TIFF, AVIF, or
+HEIC image. TorchVision cannot decode them, and preflight blocks them.
+
+`feral-vision/scripts/convert_images.py` converts them to PNG or JPEG, between
+acquisition and registration. It reads one workspace (`payload/` and
+`dataset-input.json`) and writes a new one. Settings are in
+`conf/conversion/`; see
+[its README](../../feral-vision/conf/conversion/README.md) for the command.
+
+- Images keep their folder and stem, so stem-matched annotations still fit. COCO
+  JSON and CSV lists keep the old file names.
+- Images become upright by their EXIF orientation. Annotations must describe the
+  upright image.
+- Output is always 8-bit, because training scales only 8-bit pixels.
+- Extra pages, CMYK, more than 8 bits, and transparency in JPEG stop the
+  conversion until `conversion.accept_loss` lists them.
+- `image_conversion` in the new `dataset-input.json` records the settings and
+  counts.
+
+`config.requirements.UNREADABLE_IMAGE_SUFFIXES` lists the formats for both
+preflight and the converter.
+
+TorchCodec does not replace this step: its docs list AVIF and HEIC, but not BMP
+or TIFF.
 
 ## Acquisition and publication
 
