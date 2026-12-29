@@ -192,17 +192,13 @@ def test_rotated_uncompressed_gray_photo_becomes_upright(tmp_path):
 
 
 def test_rotated_avif_becomes_upright(tmp_path, caplog):
-    """Pillow gives the stored size and a tag; the tag swaps width and height."""
+    """OpenCV ignores the rotation and the mirroring, which transpose this image."""
     file = FORMATS / "rot1mir0.avif"
 
     payload = _convert(_workspace(tmp_path / "raw", file))
 
-    with (
-        Image.open(file) as stored,
-        Image.open(payload / "images" / "rot1mir0.png") as actual,
-    ):
-        assert actual.size == stored.size[::-1]
-        assert actual.size != stored.size
+    actual = cv2.imread(str(payload / "images" / "rot1mir0.png"))
+    np.testing.assert_array_equal(actual, cv2.imread(str(file)).transpose(1, 0, 2))
     assert "1 images rotated upright" in caplog.text
 
 
@@ -214,18 +210,22 @@ def test_images_that_would_share_a_name_stop_the_conversion(tmp_path):
         _convert(workspace)
 
 
-def test_heic_is_left_to_the_user(tmp_path):
-    """Preflight blocks a HEIC photo, and the converter asks for another tool."""
-    files = ["images/IMG_0001.HEIC", "images/hopper.bmp"]
-    finding = check_image_files(_compose("runs/detection"), files)
+@pytest.mark.parametrize("photo", ["IMG_0001.HEIC", "DSC00001.HIF"])
+def test_preflight_leaves_heic_to_the_user(photo):
+    """Phones write .HEIC and cameras write .HIF; the converter reads neither."""
+    finding = check_image_files(_compose("runs/detection"), [f"images/{photo}"])
     assert finding.status == "FAIL"
     assert "Convert HEIC images with a tool of your choice" in finding.detail
+    assert "convert_images.py" not in finding.detail
 
+
+def test_heic_stops_the_conversion(tmp_path):
     workspace = _workspace(tmp_path / "raw", FORMATS / "hopper.bmp")
     # Only the name is read, so any bytes stand in for a phone photo.
     shutil.copyfile(PHOTO, workspace / "payload" / "images" / "IMG_0001.HEIC")
     with pytest.raises(ValueError, match="with another tool first.*IMG_0001.HEIC"):
         _convert(workspace)
+    assert not (tmp_path / "converted").exists()
 
 
 def test_existing_destination_is_not_overwritten(tmp_path):

@@ -77,7 +77,11 @@ def convert_images(
     payload = source / PAYLOAD_DIRNAME
     record = json.loads((source / INPUT_RECORD_NAME).read_text())
     files = sorted(path for path in payload.rglob("*") if path.is_file())
-    heic = [file for file in files if file.suffix.lower() in HEIC_SUFFIXES]
+    heic = [
+        file
+        for file in files
+        if payload / "images" in file.parents and file.suffix.lower() in HEIC_SUFFIXES
+    ]
     if heic:
         raise ValueError(
             f"Convert {len(heic)} HEIC images with another tool first,"
@@ -139,15 +143,15 @@ def _target_paths(files: list[Path], payload: Path, suffix: str) -> dict[Path, P
     return targets
 
 
-def _bit_depth(file: Path, image: Image.Image) -> int:
-    """Return the bits per channel in the file, which Pillow's mode can hide."""
+def _exceeds_8_bits(file: Path, image: Image.Image) -> bool:
+    """Return whether the file has over 8 bits per channel; Pillow's mode can hide it."""
     if image.format == "TIFF":
         tags: Any = getattr(image, "tag_v2")
-        return max(tags.get(ExifTags.Base.BitsPerSample, (1,)))
+        return max(tags.get(ExifTags.Base.BitsPerSample, (1,))) > 8
     if image.format == "AVIF":  # Pillow reads AVIF as 8-bit without a message
         pixels = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
-        return 16 if pixels is not None and pixels.dtype == np.uint16 else 8
-    return 8
+        return pixels is not None and pixels.dtype == np.uint16
+    return False
 
 
 def _convert_image(
@@ -165,7 +169,7 @@ def _convert_image(
             "extra pages dropped": getattr(image, "n_frames", 1) > 1,
             "transparency dropped": jpeg and image.has_transparency_data,
             "CMYK changed to RGB": image.mode == "CMYK",
-            "reduced to 8 bits": _bit_depth(file, image) > 8 and (jpeg or not gray16),
+            "reduced to 8 bits": _exceeds_8_bits(file, image) and (jpeg or not gray16),
         }
         profile = image.info.get("icc_profile")
         upright = ImageOps.exif_transpose(image)

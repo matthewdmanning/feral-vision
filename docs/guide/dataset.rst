@@ -94,7 +94,8 @@ change.
 Convert HEIC images yourself, with any tool, before you add them to the Dataset.
 Save them upright, and keep each file stem that an annotation file uses.
 
-For BMP, TIFF, and AVIF images, use the command below. From the repository root, replace both workspace names:
+For BMP, TIFF, and AVIF images, use the command below. From the repository root,
+replace both workspace names:
 
 .. code-block:: bash
 
