@@ -89,9 +89,10 @@ The published Dataset Artifact is the input boundary:
 A `.dvc` tracker or `dvc.lock` is not created, required, or uploaded by this GPU
 workflow. Upstream dataset publication owns those concerns where applicable.
 
-No annotation format is assumed. COCO JSON, per-image YOLO or VOC files, CSV
+Staging assumes no annotation format. COCO JSON, per-image YOLO or VOC files, CSV
 lists, masks, and class directories without annotation files all stage the
-same way. The Run Recipe selects a reader that understands the format. A
+same way. The Run Recipe selects a reader that understands the format, and
+preflight blocks a Dataset that the built-in loader cannot read. A
 manifest without each file's `generation` and `sha256` is refused: publish that
 Dataset again under a new version.
 

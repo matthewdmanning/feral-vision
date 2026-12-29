@@ -34,7 +34,8 @@ them only from what the provider documents. The size facts are
 `input_size` and `min_input_size` (`[height, width]`), `size_divisor` (each side
 must be a multiple of it), and `fixed_input_size` (true when the model accepts
 only `input_size`). `check_image_size` in `sightkit_learn.models.architecture`
-compares a square image size with them and names the broken rule. When the model
+compares a square image size with them and names the broken rule; preflight
+blocks on it. When the model
 inspector does not match the library's own methods for a model, read the model's
 official docs before anything else. Never find a requirement by trying values: a
 model can accept a wrong size without an error. Copy the facts into `conf/model/*.yaml` by hand from `inspect_model` output, because

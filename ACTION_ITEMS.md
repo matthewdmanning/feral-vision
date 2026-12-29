@@ -74,8 +74,8 @@ Repository-wide `dvc status --json` now succeeds. See
   augmentation and data configs, register each Variant with DVC before
   publication, and link the published Artifact to that DVC version.
 - **Reconcile training annotations before the first GPU run.** Variant
-  materialization emits per-image YOLO `.txt` labels. Preflight and VM startup
-  accept any annotation format. The default
+  materialization emits per-image YOLO `.txt` labels. VM startup accepts any
+  annotation format; preflight requires the type that the task needs. The default
   training loader pairs per-image annotations and has no COCO JSON loader.
   Acceptance: the same small published Artifact passes preflight, staging,
   loading, and one training batch with the intended class contract.

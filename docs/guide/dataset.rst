@@ -294,10 +294,12 @@ Remaining training seam
 No workflow produces a detection Dataset Variant yet. Issue #138 tracks one
 that registers each Variant with DVC before publication.
 
-GPU deployment accepts any annotation format, including class directories with
+VM staging accepts any annotation format, including class directories with
 no annotation files. Preflight checks that the stored payload is exactly the
 files and generations listed in the pinned manifest, and VM staging checks each
-file's SHA-256. Neither proves that the Run Recipe can read the annotations.
+file's SHA-256. For the built-in loader, preflight also checks that every image
+has the annotation type that the task needs. It cannot check the annotations that
+a configured ``train.dataloader`` reads.
 The VM stages the published input on local SSD, and MLflow and terminal
 evidence record its manifest SHA-256. See
 :doc:`training` for the deployment workflow. No live cloud or GPU validation was

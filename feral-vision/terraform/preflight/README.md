@@ -13,6 +13,9 @@ The harness fails before apply for repository or deployment drift including:
 - GPU startup paths that reintroduce DVC commands or `dvc.lock` gates;
 - a recipe whose model config does not declare a valid
   `details.in_channels`, the channel count of every training image;
+- a recipe whose task, class count, or image size does not fit its model, and a
+  Dataset whose annotation type or class count does not fit the recipe. See
+  [Dataset, recipe, and model fit](../../../docs/agents/data.md#dataset-recipe-and-model-fit);
 - malformed or unformatted Terraform;
 - rendered startup Bash syntax errors, unsafe input quoting, and Dataset mounts
   that escape the SSD or disagree with the container bind mount;
