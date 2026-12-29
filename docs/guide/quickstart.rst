@@ -179,9 +179,9 @@ The type of model decides which method gives its facts:
   ``input_size`` is the size that Ultralytics trains at
   by default: 224 for classification, and 640 for detection, segmentation and
   pose. For OBB it is 1024, the size that the docs list for the published weights.
-  ``size_divisor`` is the largest stride of a small random-weight build of
-  the YAML on the CPU. It is 1 for classifiers, and it is left out for
-  a YAML with a ``TorchVision`` layer, whose build would download weights.
+  ``size_divisor`` is the largest output stride that the YAML's header comment
+  states, such as 32 in ``P3/8 - P5/32 outputs``. It is 1 for classifiers, and it is
+  left out when the header states no strides. Inspection builds no model.
   ``read_from`` also gets the model and task docs pages that the YAML's
   ``Model docs`` and ``Task docs`` header comments name, and, with a
   ``size_divisor``, the ``check_imgsz`` reference that states the stride rule.

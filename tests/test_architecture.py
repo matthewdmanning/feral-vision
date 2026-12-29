@@ -347,7 +347,6 @@ def test_ultralytics_details_come_from_architecture_yaml():
         "read_from": [
             "architecture YAML",
             "Ultralytics defaults",
-            "small build",
             "https://docs.ultralytics.com/models/yolo11",
             "https://docs.ultralytics.com/tasks/pose",
             "https://docs.ultralytics.com/reference/utils/checks/",
@@ -368,7 +367,6 @@ def test_ultralytics_obb_facts_use_the_size_of_the_published_weights():
         "size_divisor": 32,
         "read_from": [
             "architecture YAML",
-            "small build",
             "https://docs.ultralytics.com/models/yolo11",
             "https://docs.ultralytics.com/tasks/obb",
             "https://docs.ultralytics.com/reference/utils/checks/",
@@ -388,15 +386,33 @@ def test_ultralytics_p6_inspection_records_no_default_input_size():
     assert metadata["details"]["size_divisor"] == 64
 
 
-def test_ultralytics_inspection_never_builds_a_layer_that_downloads_weights():
-    """Use this function to verify a TorchVision layer, which fetches weights, is not built."""
-    architecture = {"backbone": [[-1, 1, "TorchVision", [8, "resnet18"]]], "head": []}
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("# My model with P3/8 - P5/32 outputs", (640, 32)),
+        ("# My model with P3/8 - P6/64 outputs", (None, 64)),
+        ("# My model with P4/16 - P5/32 outputs", (640, 32)),
+        ("# My model", (640, None)),  # the layer comments below do not count
+    ],
+)
+def test_ultralytics_stride_comes_from_the_yaml_header(tmp_path, header, expected):
+    path = tmp_path / "mine.yaml"
+    path.write_text(f"{header}\nbackbone:\n  - [-1, 1, Conv, [64, 3, 2]] # 9-P6/64\n")
+    size, stride = expected
+    facts = {"input_size": [size] * 2 if size else None, "size_divisor": stride}
+    assert _size_details(path, "detect") == {k: v for k, v in facts.items() if v}
+
+
+def test_ultralytics_inspection_never_builds_a_model():
+    cfg = OmegaConf.create(
+        {"architecture": {"id": "yolo11n.pt", "location": "ultralytics.YOLO"}}
+    )
     with mock.patch(
-        "ultralytics.nn.tasks.DetectionModel", autospec=True
+        "ultralytics.nn.tasks.BaseModel.__init__", autospec=True
     ) as constructor:
-        details = _size_details(architecture, "detect")
+        _, metadata = UltralyticsAdapter().inspect(cfg)
     constructor.assert_not_called()
-    assert details == {"input_size": [640, 640]}
+    assert metadata["details"]["size_divisor"] == 32
 
 
 def test_model_config_yaml_round_trips_and_refuses_silent_overwrite(tmp_path: Path):

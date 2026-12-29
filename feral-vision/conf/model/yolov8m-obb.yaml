@@ -22,7 +22,6 @@ details:
   size_divisor: 32
   read_from:
   - architecture YAML
-  - small build
   - https://docs.ultralytics.com/models/yolov8
   - https://docs.ultralytics.com/tasks/obb
   - https://docs.ultralytics.com/reference/utils/checks/
