@@ -317,7 +317,11 @@ project logging queue or background thread is added.
 Returned `RunOperations` handles are awaited before model publication and
 owned-run exit, including cleanup when training fails. Run setup/reuse,
 resolved configuration, Dataset lineage, and best-model publication remain
-separate from the loss callable and optimizer steps. Model publication
+separate from the loss callable and optimizer steps. `log_hardware` tags the
+run with the hardware and software that change results under a fixed seed:
+`hardware.device`, `hardware.gpu`, `hardware.cpu_capability`,
+`hardware.cpu_threads`, `hardware.platform`, `hardware.torch`,
+`hardware.cuda`, and `hardware.cudnn`. Model publication
 restores the caller's model weights and training mode through `finally`.
 Restoration includes individual submodule modes, preserving frozen BatchNorm
 or other layers intentionally in evaluation mode. Reusing an existing run

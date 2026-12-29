@@ -88,8 +88,10 @@ change data.
    `cudnn.allow_tf32=False` and an explicit `CUBLAS_WORKSPACE_CONFIG`.
    Ultralytics sets `CUBLAS_WORKSPACE_CONFIG=:4096:8` as an import side
    effect today (Observed).
-3. **Record the hardware (decided: record, not pin).** GPU model, CPU instruction set, thread count, and
-   CUDA/cuDNN versions change results even with a fixed seed.
+3. **Record the hardware (decided: record, not pin). Done.** `log_hardware`
+   tags each MLflow run with the device, GPU model, CPU instruction set,
+   thread count, platform, and torch, CUDA and cuDNN versions. These change
+   results even with a fixed seed.
 4. **Pin the thread count.** Set `torch.set_num_threads` from config.
 5. **Seed online augmentation per image.** torch seeds `random` and NumPy
    in each worker, but not Albumentations. Before any random op runs in a

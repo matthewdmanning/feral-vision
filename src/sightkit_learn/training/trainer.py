@@ -29,6 +29,7 @@ from sightkit_learn.training.execution import LossComputation, prediction_loss
 from sightkit_learn.training.tracking import (
     active_mlflow_run,
     log_dataset_lineage,
+    log_hardware,
     log_metrics,
     log_model,
     log_resolved_config,
@@ -197,6 +198,7 @@ class Trainer:
             try:
                 log_resolved_config(self.cfg)
                 log_dataset_lineage(self.cfg)
+                log_hardware(self.device)
                 history = self._fit(dataloader, val_dataset)
             finally:
                 if self._pending_logs:

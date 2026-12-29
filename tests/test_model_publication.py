@@ -10,7 +10,7 @@ from torch import nn
 from torchvision.models._utils import IntermediateLayerGetter
 from torchvision.models.segmentation import FCN
 
-from sightkit_learn.training.tracking import log_model
+from sightkit_learn.training.tracking import log_hardware, log_model
 
 
 @pytest.mark.parametrize("publication_fails", [False, True])
@@ -145,3 +145,30 @@ def test_publication_registers_provider_ids_under_valid_mlflow_names(tmp_path):
 
     assert tags["registered_model_name"] == "org--model--v1"
     torch.testing.assert_close(restored.weight, model.weight)
+
+
+def test_training_runs_record_the_hardware_that_sets_their_results(tmp_path):
+    """A seed repeats a run only on the same hardware and software, so each is a tag."""
+    previous_uri = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'tracking.db'}")
+    try:
+        experiment = mlflow.set_experiment("hardware")
+        with mlflow.start_run(experiment_id=experiment.experiment_id) as run:
+            log_hardware("cpu")
+        tags = mlflow.MlflowClient().get_run(run.info.run_id).data.tags
+    finally:
+        mlflow.set_tracking_uri(previous_uri)
+
+    assert tags["hardware.device"] == "cpu"
+    assert tags["hardware.gpu"] == "none"
+    assert tags["hardware.cpu_capability"] == torch.backends.cpu.get_cpu_capability()
+    assert tags["hardware.cpu_threads"] == str(torch.get_num_threads())
+    assert tags["hardware.torch"] == torch.__version__
+    assert tags["hardware.cuda"] == (torch.version.cuda or "none")
+    assert {"hardware.cudnn", "hardware.platform"} <= set(tags)
+
+
+def test_hardware_is_not_recorded_without_an_active_run():
+    """Without a run there is nowhere to record, so nothing is logged."""
+    assert mlflow.active_run() is None
+    log_hardware("cpu")
