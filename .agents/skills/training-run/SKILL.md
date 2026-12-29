@@ -124,12 +124,28 @@ Done when: each value is known, and an existing recipe is chosen or ruled out.
 
 Only when both checks find nothing:
 
-1. `list_models` finds the provider's exact model ID.
-2. `inspect_model` returns `config`, `cv_task`, and `metadata`.
-3. Set `config.architecture.output_size` to the Dataset's sizes, such as
+1. Get the model's provider, meaning the library or organization that publishes
+   it. When the request does not name it, or `list_adapters` does not list it,
+   find it in the model's official docs or model card. Then check the provider's
+   docs for tools that state the model's requirements, and use them in step 4. A provider without an adapter cannot be registered or trained yet:
+   tell the user what you found.
+2. `list_models` finds the provider's exact model ID.
+3. `inspect_model` returns `config`, `cv_task`, `metadata`, and `missing`.
+4. Record in `config.details` the input requirements that the provider documents.
+   The model's type, meaning its library and task, decides where they are; see
+   [Model inspector](../../../docs/guide/quickstart.rst#model-inspector).
+   - When `missing` names a requirement, or the inspector does not match the
+     library's own methods for this model, read the model's official docs before
+     anything else. If they do not answer it, search the web for how to find the
+     accepted input size of that model or library. Put the source's link in
+     `details.read_from`.
+   - Record and report only requirements that a source documents.
+   - **Never find a requirement by trying values.** A model can accept a wrong
+     size without an error.
+5. Set `config.architecture.output_size` to the Dataset's sizes, such as
    `{classes: 2}`. See [Configuration](../../../docs/agents/configuration.md)
    for the names that each source accepts.
-4. `save_model` writes the first two records. Give a variant its own name, such
+6. `save_model` writes the first two records. Give a variant its own name, such
    as `yolo11n_binary`. Set `overwrite` only when the user asks to replace a
    model.
 

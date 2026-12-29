@@ -65,8 +65,8 @@ def save_model_definition(
     return entry
 
 
-_CONFIG_HEADER = """# Written by the model inspector's save_model. Training reads only in_channels
-# from details; num_classes stays the training head size.
+_CONFIG_HEADER = """# Written by the model inspector's save_model. details describes the images that
+# the model takes; null is unknown. architecture.output_size sets the training head.
 defaults:
   - model_schema
   - _self_

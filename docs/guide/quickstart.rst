@@ -110,25 +110,76 @@ or this repository's own code on PyTorch's meta device: every layer, no weight
 data, typically under 0.1 s and a few MB. The facts go in ``config.details``
 (``in_channels``; ``output_size``, a map such as ``classes`` and
 ``keypoints``, or ``out_features`` when no known head matched; ``input_size``,
-``min_input_size`` and ``num_params``), with ``read_from`` naming their
-sources. ``output_size`` uses the same names as the training head size in
-``model.architecture.output_size``:
+``min_input_size``, ``size_divisor``, ``fixed_input_size`` and
+``num_params``), with ``read_from`` naming their sources. A fact
+that no source states is left out. ``output_size`` uses the same names as the training head size
+in ``model.architecture.output_size``.
+
+``fixed_input_size`` tells whether the model accepts only ``input_size``. It is
+``false`` for TorchVision detection models, which are documented to take any size.
+timm states it too. For other models, set it only when the model's docs state it.
+Each side of an image must be a multiple of ``size_divisor``.
+
+Inspection reports only what a source states. ``missing`` names an input
+requirement only when the provider documents it and inspection did not find it,
+such as the size multiple of a YOLO model. Read the docs that it names, and add
+their link to ``read_from``. Never find a value by trying: a model can accept a
+wrong size without an error.
+
+PyTorch has no method that reports the input size of a model. Each provider states
+it in its own way, so find the provider first:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Provider
+     - Where it states the input requirements
+   * - TorchVision classification and segmentation
+     - The weights: ``transforms()`` and ``meta["min_size"]``
+   * - TorchVision detection
+     - The model's ``min_size`` or fixed ``size``, in ``model.transform``
+   * - `timm <https://huggingface.co/docs/timm/reference/models>`__
+     - ``pretrained_cfg``: ``input_size`` (channels, height, width) and
+       ``fixed_input_size``
+   * - `Transformers <https://huggingface.co/docs/transformers/model_doc/vit>`__
+     - The model config's ``image_size``, and the image processor's ``crop_size``
+       or ``size``. Some models take other sizes with ``interpolate_pos_encoding``
+   * - `Ultralytics <https://docs.ultralytics.com/usage/cfg/>`__
+     - The ``imgsz`` setting, which must be a multiple of ``model.stride``
+   * - A class in ``src/``
+     - Its docstring and code
+
+For a provider that is not in this table, read its docs for a tool that states the
+requirements, then search the web for how to find its accepted input size.
+
+The type of model decides which method gives its facts:
 
 * Hugging Face reads Hub metadata and the small ``config.json`` (channels,
   label count, image size), then meta-builds the class that ``architectures``
-  names in the installed Transformers for the parameter count. Unknown or
-  remote-code classes stay config-only.
+  names in the installed Transformers for the parameter count.
+  Unknown or remote-code classes stay config-only. When ``config.json`` has no
+  image size, the size comes from ``preprocessor_config.json``: ``crop_size``,
+  then ``size``. It stays unknown when that file only limits the longest edge. A
+  timm model gives its size in ``pretrained_cfg``.
 * Ultralytics lists installed architecture YAMLs and known checkpoint names.
   Inspection reads architecture YAML and constructor documentation; details
   (channels) come from that YAML because Ultralytics cannot build on the meta
   device. The YAML's ``nc`` and ``kpt_shape`` are placeholders that Ultralytics
   replaces with the dataset's counts, so inspection records no output size;
   class names remain unknown when no published vocabulary is available.
+  ``input_size`` is the size that Ultralytics trains at
+  by default: 224 for classification, and 640 for detection, segmentation and
+  pose. ``size_divisor`` is the largest stride of a small random-weight build of
+  the YAML on the CPU. It is 1 for classifiers, and it is left out for
+  a YAML with a ``TorchVision`` layer, whose build would download weights.
 * Torch Hub reads the published ``hubconf.py`` as text and parses declarations
   without importing or executing it. For ``pytorch/vision``, inspection also
   reads the installed TorchVision's builder documentation and weight enums,
   and meta-builds the installed builder for details; weight metadata adds
-  categories, keypoint names and input sizes. Generic Hub entrypoints get no
+  categories, keypoint names, channels and input sizes. Detection models state
+  their input size in their own resize step, ``model.transform``. A model that
+  cannot be built on the meta device, such as RegNet, keeps the weight facts.
+  Generic Hub entrypoints get no
   details, since building them would run downloaded code.
 
 ``inspect_model`` returns ``config``, ``cv_task``, ``metadata`` and
@@ -150,7 +201,8 @@ a provider or MLflow. When no saved entry has the name, it looks for an
 ``@register("name", task=...)`` (from ``sightkit_learn.models.register_model``),
 as ``Net`` is with ``@register("net", task="classification")``. It reads the code without importing it and returns a ``local``
 configuration whose ``location`` is the class's dotted path, with ``details``
-from a meta-device build of the class (which runs its constructor), plus the class
+from a meta-device build of the class (which runs its constructor). The class does
+not state its image size, so ``missing`` names it. The answer also has the class
 file, docstring, constructor arguments and any ``feral-vision/conf/model``
 config that already points at it. ``origin`` says which branch answered. Its
 ``cv_task`` comes from the decorator's ``task``: one value or a list from the

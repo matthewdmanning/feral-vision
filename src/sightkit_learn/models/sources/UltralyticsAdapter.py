@@ -35,6 +35,9 @@ _TASK_TO_OUTPUTS: dict[str, list[CVTask]] = {
 }
 
 
+# Image size that Ultralytics trains classifiers at; other tasks use its imgsz.
+_CLASSIFY_IMAGE_SIZE = 224
+
 # Ultralytics constructors that inspection can describe.
 _CONSTRUCTORS = ("YOLO", "YOLOWorld", "YOLOE", "SAM", "FastSAM", "NAS", "RTDETR")
 
@@ -87,6 +90,55 @@ def _architecture_task(
             "RTDETR": "detect",
         }.get(class_name)
     return architecture_path, architecture, task
+
+
+def _size_details(architecture: dict, task: str | None) -> dict[str, Any]:
+    """Use this function to read input-size facts from Ultralytics' settings and a small build.
+
+    The build is the bare network with random weights that are thrown away. The
+    public constructors, such as ``YOLO``, are not used, because they can load
+    pretrained weights.
+
+    Parameters
+    ----------
+    architecture : dict
+        Parsed architecture YAML. The nano scale is built when it has one; the
+        stride is the same at every scale.
+    task : str or None
+        Ultralytics task name.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``input_size`` and, when it can be read, ``size_divisor``. Tasks
+        without a known default size give no facts.
+    """
+    from ultralytics.cfg import DEFAULT_CFG
+    from ultralytics.nn.tasks import DetectionModel, WorldModel, YOLOEModel
+
+    if task == "classify":
+        # ClassificationTrainer's own default. ClassificationModel sets stride 1.
+        return {"input_size": [_CLASSIFY_IMAGE_SIZE] * 2, "size_divisor": 1}
+    if task not in {"detect", "segment", "pose"}:
+        return {}
+    details: dict[str, Any] = {"input_size": [DEFAULT_CFG.imgsz] * 2}
+    layers = [*architecture.get("backbone", []), *architecture.get("head", [])]
+    if not layers or any(layer[2] == "TorchVision" for layer in layers):
+        return details  # building a TorchVision layer downloads pretrained weights
+    head = layers[-1][2]
+    # DetectionModel sets the stride of every box, mask, pose and RT-DETR head.
+    # Text-prompted heads need the class that feeds them placeholder text.
+    model_class = DetectionModel
+    if head.startswith("World"):
+        model_class = WorldModel
+    elif head.startswith("YOLOE"):
+        model_class = YOLOEModel
+    scales = architecture.get("scales") or {}
+    scale = "n" if "n" in scales else next(iter(scales), None)
+    channels = architecture.get("ch") or architecture.get("channels") or 3
+    model = model_class({**architecture, "scale": scale}, ch=channels, verbose=False)
+    details["size_divisor"] = int(max(model.stride))
+    return details
 
 
 def _model_class(model_id: str) -> str:
@@ -248,10 +300,10 @@ class UltralyticsAdapter(SourceAdapter):
         details: dict = {}
         if architecture:
             # Ultralytics cannot build on the meta device (its constructor runs a
-            # forward pass), so facts come from the architecture YAML; channels
-            # default to the constructor's ch=3. The YAML's nc and kpt_shape are
-            # placeholders that Ultralytics replaces with the dataset's counts,
-            # so no output size is recorded from them.
+            # forward pass), so most facts come from the architecture YAML; channels
+            # default to the constructor's ch=3. Only the stride needs a small build.
+            # The YAML's nc and kpt_shape are placeholders that Ultralytics replaces
+            # with the dataset's counts, so no output size is recorded from them.
             details = {
                 "in_channels": architecture.get("ch")
                 or architecture.get("channels")
@@ -262,6 +314,12 @@ class UltralyticsAdapter(SourceAdapter):
             details = {
                 key: value for key, value in details.items() if value is not None
             }
+            sizes = _size_details(architecture, task)
+            if sizes:
+                details.update(sizes)
+                details["read_from"].append("Ultralytics defaults")
+            if "size_divisor" in sizes and task != "classify":
+                details["read_from"].append("small build")
         metadata = {
             "details": details,
             "task": task,

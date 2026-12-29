@@ -16,8 +16,13 @@ weights: null
 details:
   in_channels: 3
   output_size: {}
-  input_size: null
+  input_size: [640, 640]
   min_input_size: null
+  size_divisor: 32
   num_params: null
   read_from:
   - architecture YAML
+  - Ultralytics defaults
+  - small build
+  - https://docs.ultralytics.com/models/yolo26/
+  - https://docs.ultralytics.com/reference/utils/checks/
