@@ -71,17 +71,19 @@ a VM exists. The rules are in `config.requirements`, and return a `Finding` with
 
 | Check | Compares | `FAIL` | `WARN` |
 | --- | --- | --- | --- |
-| `model_task` | `train.task` with the task that the model's source states | They differ, or the task is unknown | The source states no task, or the task is `generic` |
-| `model_classes` | `train.num_classes` with the model head and the length of `data.class_similarity` | They differ | The config states no head size, the task is `generic`, or a Torch Hub count differs: TorchVision detection models count the background |
+| `model_task` | `train.task` with the task that the model's source states | They differ, or the task or source is unknown | The source states no task, or the task is `generic` |
+| `model_classes` | `train.num_classes` with the model head and the length of `data.class_similarity` | They differ, or the count is below 1 | The config states no head size, the task is `generic`, or a Torch Hub count differs: TorchVision detection models count the background |
 | `image_size` | `data.image_size` with the size facts in `model.details` | It breaks a rule of `check_image_size` | It only differs from `input_size`, no `input_size` is recorded, or `train.dataloader` does not use `data.image_size` |
+| `image_files` | Names of the files in `images/` with what the built-in loader reads | No image is directly in `images/`, or one is BMP, TIFF, AVIF, or HEIC, which TorchVision cannot decode | Images in subfolders, which the loader ignores, or `train.dataloader` reads the images |
 | `annotation_type` | File names with the type that the task needs | An image has no annotation of that type | `train.dataloader` reads the annotations, or the task has no rule in the table above |
-| `dataset_classes` | `train.num_classes` with `annotations/names.yaml`, or the class folders that `ImageFolder` reads | They differ | The Dataset does not name its classes |
+| `dataset_classes` | `train.num_classes` with `annotations/names.yaml`, or the class folders that `ImageFolder` reads | They differ, or `names.yaml` does not number its classes from 0 without gaps | The Dataset does not name its classes |
+| `box_files` | Up to 20 label files, when the built-in loader trains on boxes | A row is not a box, such as a polygon, a box passes the image edge, or a class ID is not below `train.num_classes` | No sampled file has a box |
 
 [`check_recipe.py`](../../feral-vision/scripts/check_recipe.py) runs the first three
 checks without a cloud call, while you write a recipe. `cloud_preflight.py` runs
-them on a running VM. No check opens
-an image or a label file: a class ID outside the range, or an unreadable file,
-still fails during training.
+them on a running VM. No check opens an image, and `box_files` reads only a
+sample of the labels: a damaged image, or a wrong label outside the sample, still
+fails during training.
 
 ## Conform data to a model
 

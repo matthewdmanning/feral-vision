@@ -33,9 +33,12 @@ from hydra import compose, initialize_config_dir
 from sightkit_learn.config.requirements import (
     Finding,
     check_annotation_type,
+    check_box_files,
     check_dataset_classes,
+    check_image_files,
     check_recipe_model,
     required_image_channels,
+    sample_box_files,
     used_annotation_types,
 )
 from sightkit_learn.config.store import register_configs
@@ -214,10 +217,14 @@ class Reporter:
     def write(self, report_dir: Path, metadata: dict[str, Any]) -> None:
         """Write JSON and text preflight reports to ``report_dir``."""
         report_dir.mkdir(parents=True, exist_ok=True)
-        failed = any(result.status == "FAIL" for result in self.results)
+        # Only the last checkpoint proves that every check ran.
+        passed = bool(self.results) and (
+            self.results[-1].checkpoint == "SUMMARY"
+            and self.results[-1].status == "PASS"
+        )
         payload = {
             "schema_version": 1,
-            "status": "failed" if failed else "passed",
+            "status": "passed" if passed else "failed",
             "started_at": self.started_at.isoformat(),
             "finished_at": datetime.now(UTC).isoformat(),
             "metadata": metadata,
@@ -711,7 +718,7 @@ def _dataset_fit_checks(
     reporter: Reporter,
     report_dir: Path,
 ) -> None:
-    """Block a Dataset whose annotations or classes do not fit the recipe.
+    """Block a Dataset whose images, annotations, or classes do not fit the recipe.
 
     Parameters
     ----------
@@ -740,8 +747,28 @@ def _dataset_fit_checks(
                 report_dir / "names.preflight.yaml",
             ),
         ).read_text(encoding="utf-8")
+    _record_finding(checkpoint, check_image_files(cfg, files), reporter)
     _record_finding(checkpoint, check_annotation_type(cfg, files), reporter)
     _record_finding(checkpoint, check_dataset_classes(cfg, files, names), reporter)
+
+    sample = sample_box_files(cfg, files)
+    if not sample:
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        labels = reporter.api(
+            checkpoint,
+            "dataset_label_sample_download",
+            lambda: [
+                download_object(
+                    storage,
+                    f"{dataset_uri}/payload/{file}#{files[file]['generation']}",
+                    Path(folder) / PurePosixPath(file).name,
+                )
+                for file in sample
+            ],
+            lambda paths: f"{len(paths)} label files",
+        )
+        _record_finding(checkpoint, check_box_files(cfg, labels), reporter)
 
 
 def _annotation_checks(cfg: Any, files: Iterable[str], reporter: Reporter) -> None:

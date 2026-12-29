@@ -355,10 +355,10 @@ def test_preflight_checks_images_with_several_annotations(
 @pytest.mark.parametrize(
     ("label", "names", "statuses"),
     [
-        ("a.txt", "names: [cat, not-cat]", ["PASS", "PASS", "PASS"]),
-        ("a.txt", "names: [cat]", ["PASS", "PASS", "FAIL"]),
-        ("a.png", "names: [cat, not-cat]", ["PASS", "FAIL"]),
-        ("a.txt", None, ["PASS", "WARN"]),
+        ("a.txt", "names: [cat, not-cat]", ["PASS"] * 6),
+        ("a.txt", "names: [cat]", ["PASS", "PASS", "PASS", "FAIL"]),
+        ("a.png", "names: [cat, not-cat]", ["PASS", "PASS", "FAIL"]),
+        ("a.txt", None, ["PASS", "PASS", "WARN", "PASS", "PASS"]),
     ],
 )
 def test_preflight_compares_the_dataset_with_the_recipe(
@@ -376,6 +376,8 @@ def test_preflight_compares_the_dataset_with_the_recipe(
         files["annotations/names.yaml"] = {"generation": 9}
         length = str(len(names))
         replies.append(({"status": "200", "content-length": length}, names))
+    box = "0 0.5 0.5 0.2 0.2"
+    replies.append(({"status": "200", "content-length": str(len(box))}, box))
     http = HttpMockSequence(replies)
     storage = create_service("storage", "v1", http=http)
     reporter = namespace["Reporter"]()
@@ -388,5 +390,21 @@ def test_preflight_compares_the_dataset_with_the_recipe(
 
     assert [result.status for result in reporter.results] == statuses
     if names is not None:
-        query = parse_qs(urlsplit(http.request_sequence[-1][0]).query)
+        query = parse_qs(urlsplit(http.request_sequence[1][0]).query)
         assert query["generation"] == ["9"]
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+@pytest.mark.parametrize(
+    ("checkpoint", "status"), [("SUMMARY", "passed"), ("GCP_PREREQUISITES", "failed")]
+)
+def test_report_passes_only_after_the_last_check(
+    tree: Path, tmp_path: Path, checkpoint: str, status: str
+) -> None:
+    """A crash after a passing check must not leave a report that says passed."""
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    reporter = namespace["Reporter"]()
+    reporter.record(checkpoint, "check", "PASS", "ok")
+    reporter.write(tmp_path, {})
+    report = json.loads((tmp_path / "preflight-report.json").read_text())
+    assert report["status"] == status
