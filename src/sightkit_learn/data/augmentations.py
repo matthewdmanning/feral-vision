@@ -4,8 +4,9 @@ import difflib
 import hashlib
 import html
 import json
+import random
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Mapping, NoReturn, Sequence
 
 import albumentations as A
@@ -517,14 +518,65 @@ def write_augmentation_preview_html(
     return index
 
 
-def _derive_image_seed(seed: int, path: Path) -> int:
-    """Return the random seed of one image from the configured seed and its path.
+def derive_augmentation_seed(seed: int, *keys: str | int | PurePath) -> int:
+    """Use this function to derive the Albumentations seed of one image.
 
-    The seed does not depend on the image's position in a list, so adding an
-    image does not change the others.
+    The seed depends only on ``seed`` and ``keys``, never on list position,
+    worker count, or load order. So any seed can be recomputed or saved.
+    :func:`seed_augmentation_pipeline` derives it and seeds the pipeline.
+
+    Parameters
+    ----------
+    seed : int
+        Configured seed, such as ``augmentation.seed`` or ``train.seed``.
+    *keys : str or int or PurePath
+        Values that name one augmentation, such as the epoch and image path.
+        Paths count in POSIX form, so the seed is the same on every OS.
+
+    Returns
+    -------
+    int
+        Seed from 0 to 2**32 - 1.
     """
-    digest = hashlib.sha256(f"{seed}:{path.as_posix()}".encode()).digest()
+    parts = [key.as_posix() if isinstance(key, PurePath) else str(key) for key in keys]
+    digest = hashlib.sha256(":".join([str(seed), *parts]).encode()).digest()
     return int.from_bytes(digest[:4], "big")
+
+
+def seed_augmentation_pipeline(
+    pipeline: A.BaseCompose, seed: int, *keys: str | int | PurePath
+) -> int:
+    """Use this function to seed a pipeline for one image, and return the seed to save.
+
+    Call it before each image. Offline, pass the image's relative path. In a
+    training loader, also pass the epoch, so each epoch gets new
+    augmentations and the run stays repeatable::
+
+        image_seed = seed_augmentation_pipeline(pipeline, cfg.train.seed, epoch, path)
+
+    All transforms share one generator pair. ``Compose.set_random_seed``
+    instead gives each transform its own generator with the same seed, so
+    transforms draw the same numbers: two ``p=0.5`` flips apply together.
+
+    Parameters
+    ----------
+    pipeline : albumentations.BaseCompose
+        Pipeline to seed, nested pipelines included.
+    seed : int
+        Configured seed, such as ``augmentation.seed`` or ``train.seed``.
+    *keys : str or int or PurePath
+        Values that name one augmentation, such as the epoch and image path.
+
+    Returns
+    -------
+    int
+        The seed of this image, from :func:`derive_augmentation_seed`.
+    """
+    image_seed = derive_augmentation_seed(seed, *keys)
+    pipeline.set_random_state(
+        np.random.default_rng(image_seed), random.Random(image_seed)
+    )
+    return image_seed
 
 
 def run_augment_stage(cfg: DictConfig) -> None:
@@ -570,7 +622,9 @@ def run_augment_stage(cfg: DictConfig) -> None:
             log.warning("could not read %s; skipping", path)
             continue
         image_u8 = to_dtype(image, np.uint8) if image.dtype != np.uint8 else image
-        pipeline.set_random_seed(_derive_image_seed(seed, path.relative_to(raw_dir)))
+        pipeline.set_random_seed(
+            derive_augmentation_seed(seed, path.relative_to(raw_dir))
+        )
         augmented = pipeline(image=image_u8)["image"]
         dest = out_dir / f"{path.stem}_{label}{path.suffix}"
         cv2.imwrite(str(dest), augmented)
@@ -650,7 +704,7 @@ def materialize_detection_variant(
             raise FileNotFoundError(f"could not read image {image_path}")
         labels = BBoxAnnotation(annotation_path).load()
         relative_image = image_path.relative_to(source_images)
-        pipeline.set_random_seed(_derive_image_seed(seed, relative_image))
+        pipeline.set_random_seed(derive_augmentation_seed(seed, relative_image))
         augmented = pipeline(
             image=image, bboxes=labels.boxes, class_labels=labels.class_ids
         )

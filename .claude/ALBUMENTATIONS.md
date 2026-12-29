@@ -1,91 +1,61 @@
-# Albumentations Best Practices
+# Albumentations 2.0.8
 
-Albumentations maintains its own internal random state that is completely independent from global random seeds. This design choice ensures:
+The project uses Albumentations 2.0.8, the free MIT-licensed library. It is
+the only augmentation library. albumentations.ai now documents AlbumentationsX,
+a separate AGPL or commercial library. Its pages do not describe 2.0.8. Check
+behavior in the 2.0.8 source, not on the website.
 
-## Saving and Loading Pipelines
+Seed facts and gaps: [random seed objects](../docs/agents/random-seed-objects.md).
 
-For perfect reproducibility across different environments or time, save your pipeline configuration:
+## Seeds
 
-## Save pipeline configuration
+- Every random op needs a set and recorded seed. See the
+  [project rule](../docs/agents/project_instructions.md#random-seeds).
+- Global seeds do not reach Albumentations. `np.random.seed` and
+  `random.seed` have no effect. Each `Compose` has its own generators.
+- Seed each image with `seed_augmentation_pipeline(pipeline, seed, *keys)`
+  from `sightkit_learn.data.augmentations`. It returns the seed to record.
+  - Offline, pass the image's relative path.
+  - In a training loader, pass the epoch and the path. Each epoch then gets
+    new augmentations, and the run stays repeatable.
+- Do not seed with `Compose(seed=...)` or `set_random_seed` alone. Each
+  transform then gets its own generator with the same seed, so transforms
+  draw the same numbers. Two `p=0.5` flips apply together every time.
+- Do not remove seeds for variety. Variety comes from new keys, such as the
+  epoch, not from unseeded runs.
 
-A.save(transform, 'augmentation_pipeline.json')
+## DataLoader workers
 
-## Load the exact same pipeline later
+- 2.0.8 does not read the worker seed. Each worker gets a copy of the
+  `Compose` random state.
+- With a fixed seed or none, workers repeat each other's augmentations.
+- With `persistent_workers=False`, the default, each epoch also repeats the
+  last. With `True`, epochs differ, but workers still repeat each other.
+- Seeding each image from its keys avoids both, whatever the worker count.
 
-transform = A.load('augmentation_pipeline.json')
-Note: The loaded pipeline will have the same seed as the original. See the Serialization Guide for more details.
+## Noise transforms
 
-Tracking Applied Augmentations
-To debug or analyze which augmentations were actually applied, use save_applied_params:
+- `GaussNoise` and `AdditiveNoise` (gaussian) call `cv2.setRNGSeed` with a
+  16-bit seed, then `cv2.randn`. Each setting has at most 65,536 noise
+  patterns. The call also resets OpenCV's default RNG.
+- `AdditiveNoise` (uniform, laplace, beta) and `RGBShift` sample from NumPy,
+  but still call `cv2.setRNGSeed`.
+- `ISONoise`, `ShotNoise`, and dropouts with a random `fill` build a new
+  generator from a 32-bit draw. The `Compose` seed still controls them.
+- To use the full NumPy generator, subclass the transform and override only
+  `get_params_dependent_on_data`. No constructor setting avoids
+  `cv2.setRNGSeed`.
 
-transform = A.Compose([
-    A.RandomCrop(256, 256),
-    A.HorizontalFlip(p=0.5),
-    A.RandomBrightnessContrast(p=0.5),
-], save_applied_params=True, seed=137)
+## Recording
 
-result = transform(image=image)
-print(result["applied_transforms"])
+- Record the base seed in the Hydra config. Hydra and MLflow store it.
+- Record the per-image seed, or its keys, so any image can be rebuilt.
+- `Compose(save_applied_params=True)` returns each applied transform and its
+  parameters in `applied_transforms`.
+- `A.save(transform, path)` and `A.load(path)` store the pipeline.
+- Pixel results also depend on the OpenCV build and CPU. Record both.
 
-## Shows exactly which transforms were applied and their parameters
+## Testing
 
-For a full workflow that compares fixed seeds, replay, and per-sample applied-parameter logs, see Replay and Applied-Parameter Debugging.
-
-Best Practices
-Development vs Production:
-
-Use fixed seeds during development and debugging
-Remove seeds (or use different seeds per epoch) in production training
-Always use fixed seeds for validation/test transforms if you need comparable results
-Experiment Tracking:
-
-Log the seed value in your experiment tracking system
-Save the complete pipeline configuration using A.save()
-Document the Albumentations version used
-Track num_workers setting as it affects augmentation sequences
-Testing:
-
-Unit tests should always use fixed seeds
-Integration tests may use random seeds to test robustness
-Create separate test cases for both scenarios
-Test with both single and multi-worker configurations
-Distributed Training (Albumentations 2.0.8):
-
-Albumentations 2.0.8 does not read the DataLoader worker seed
-Each worker gets a copy of the Compose random state, so all workers start the same
-Reseed each worker in worker_init_fn: call transform.set_random_seed() with torch.utils.data.get_worker_info().seed
-Record the base seed that the worker seeds come from
-DataLoader Configuration:
-
-Be aware that changing num_workers changes augmentation sequences
-Document your num_workers setting for reproducibility
-Use consistent num_workers across experiments for comparable results
-Avoid persistent_workers=True if exact reproducibility is critical (see known issue below)
-Common Pitfalls
-❌ Don't rely on global seeds
-
-## This WILL NOT make Albumentations reproducible
-
-np.random.seed(137)
-random.seed(137)
-
-transform = A.Compose([...])  ## Still random!
-❌ Don't forget that each Compose call is still random
-
-transform = A.Compose([...], seed=137)
-
-## These will be different (but reproducible sequence)
-
-aug1 = transform(image=img)
-aug2 = transform(image=img)  ## Different augmentation!
-✅ Do create new instances for identical augmentations
-
-## If you need the exact same augmentation
-
-transform1 = A.Compose([...], seed=137)
-transform2 = A.Compose([...], seed=137)
-
-## Now these will be identical
-
-aug1 = transform1(image=img)
-aug2 = transform2(image=img)  ## Same augmentation!
+- Tests use fixed seeds.
+- Test with 0 and 2 workers when a loader runs random ops.

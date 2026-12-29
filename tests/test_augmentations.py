@@ -15,6 +15,8 @@ from omegaconf import OmegaConf
 from sightkit_learn.data.augmentations import (
     AugmentationSweep,
     _instantiate_transform,
+    derive_augmentation_seed,
+    seed_augmentation_pipeline,
     build_augmentation_previews,
     materialize_detection_variant,
     run_augment_stage,
@@ -355,3 +357,38 @@ def test_saved_augmentation_repeats_and_ignores_added_images(tmp_path, augment):
     )
     assert first == second
     assert first.items() < more.items()
+
+
+def test_augmentation_seed_keeps_published_variant_seeds():
+    """A path gives the seed that published Variants used, on every OS."""
+    from pathlib import Path, PureWindowsPath
+
+    assert derive_augmentation_seed(7, Path("sub/a.jpg")) == 1635222826
+    assert derive_augmentation_seed(7, PureWindowsPath("sub\\a.jpg")) == 1635222826
+
+
+def test_augmentation_seed_changes_each_epoch_and_repeats(uint8_image):
+    """The same epoch repeats an augmentation; the next epoch changes it."""
+    pipeline = _pipeline(_RANDOM_OPS)
+
+    def augment(epoch: int) -> np.ndarray:
+        image_seed = seed_augmentation_pipeline(pipeline, 7, epoch, "a.jpg")
+        assert image_seed == derive_augmentation_seed(7, epoch, "a.jpg")
+        return pipeline(image=uint8_image)["image"]
+
+    assert np.array_equal(augment(0), augment(0))
+    assert not np.array_equal(augment(0), augment(1))
+
+
+def test_seeded_pipeline_transforms_draw_independently(uint8_image):
+    """Two p=0.5 flips do not always apply together."""
+    import albumentations as A
+
+    flips = A.Compose(
+        [A.HorizontalFlip(p=0.5), A.VerticalFlip(p=0.5)], save_applied_params=True
+    )
+    counts = set()
+    for name in range(50):
+        seed_augmentation_pipeline(flips, 7, str(name))
+        counts.add(len(flips(image=uint8_image)["applied_transforms"]))
+    assert 1 in counts

@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import os
+import platform
 import re
 from contextlib import contextmanager
 from pathlib import Path
@@ -91,6 +92,38 @@ def log_dataset_lineage(cfg: Any) -> None:
     if dataset_artifact_uri:
         mlflow.log_param("dataset_artifact_uri", dataset_artifact_uri)
     mlflow.log_artifact(str(manifest_path), artifact_path="data_lineage")
+
+
+def log_hardware(device: str | torch.device) -> None:
+    """Record the hardware and software that set a run's results in an active MLflow run.
+
+    A fixed seed repeats a run only on the same GPU model, CPU instruction set,
+    thread count, and PyTorch, CUDA, and cuDNN versions, so each is a tag.
+
+    Parameters
+    ----------
+    device : str or torch.device
+        The training device, ``train.device``.
+    """
+    import mlflow
+
+    if mlflow.active_run() is None:
+        return
+    device = torch.device(device)
+    on_gpu = device.type == "cuda" and torch.cuda.is_available()
+    cudnn = torch.backends.cudnn.version()
+    mlflow.set_tags(
+        {
+            "hardware.device": str(device),
+            "hardware.gpu": torch.cuda.get_device_name(device) if on_gpu else "none",
+            "hardware.cpu_capability": torch.backends.cpu.get_cpu_capability(),
+            "hardware.cpu_threads": torch.get_num_threads(),
+            "hardware.platform": platform.platform(),
+            "hardware.torch": torch.__version__,
+            "hardware.cuda": torch.version.cuda or "none",
+            "hardware.cudnn": cudnn if cudnn is not None else "none",
+        }
+    )
 
 
 @contextmanager

@@ -1,18 +1,23 @@
 """Hydra-selected common CV paths consume prepared batches without retrieval."""
 
+import random
 from unittest.mock import create_autospec
 
+import numpy as np
 import pytest
 import torch
 from omegaconf import OmegaConf, open_dict
 from torch import nn
+from torchvision.io import write_png
 from transformers import PreTrainedModel
 from transformers.utils import ModelOutput
 from torchvision.models.detection import FasterRCNN
 from ultralytics.nn.tasks import BaseModel
 
 from sightkit_learn.config.schema import (
+    ArchitectureDetails,
     CrossEntropyConfig,
+    DataConfig,
     ModelConfig,
     SGDConfig,
     SourceConfig,
@@ -250,6 +255,96 @@ def test_hydra_instantiates_prepared_dataset_and_dataloader(configuration):
 
     assert images.shape == (2, 3, 8, 8)
     torch.testing.assert_close(labels, torch.tensor([0, 1]))
+
+
+def test_builder_seeds_every_library_before_the_model(configuration, monkeypatch):
+    """New weights repeat because each global generator is seeded first."""
+    configuration.train.seed = 7
+    configuration.train.task = "classification"
+    model, _ = _model_mock(nn.Module)
+    draws = []
+
+    def build(*args, **kwargs):
+        draws.append((torch.initial_seed(), random.random(), np.random.random()))
+        return model
+
+    monkeypatch.setattr(
+        register_model,
+        "model_builder",
+        create_autospec(register_model.model_builder, side_effect=build),
+    )
+
+    build_trainer(configuration)
+
+    assert draws == [(7, random.Random(7).random(), np.random.RandomState(7).random())]
+
+
+@pytest.fixture
+def ordered_images(configuration, tmp_path):
+    """Configure eight images whose pixel value is their index, for either loader."""
+    images = torch.arange(8, dtype=torch.uint8).view(8, 1, 1, 1).expand(8, 3, 8, 8)
+    for folder in ("images", "annotations"):
+        (tmp_path / folder).mkdir()
+    for index, image in enumerate(images):
+        write_png(image.contiguous(), str(tmp_path / "images" / f"{index}.png"))
+        (tmp_path / "annotations" / f"{index}.txt").write_text("0 0.5 0.5 0.5 0.5\n")
+    configuration.data = OmegaConf.structured(
+        DataConfig(root=str(tmp_path), image_size=8)
+    )
+    configuration.model.details = ArchitectureDetails(in_channels=3)
+    configuration.train.task = "detection"
+    configuration.train.batch_size = 4
+
+    def order(seed, dataloader=None):
+        configuration.train.seed = seed
+        configuration.train.dataloader = dataloader
+        return [
+            int(image[0, 0, 0])
+            for batch, _ in build_dataloader(configuration)
+            for image in batch
+        ]
+
+    return order
+
+
+_FOLDER_LOADER = {
+    "_target_": "torch.utils.data.DataLoader",
+    "dataset": {
+        "_target_": "sightkit_learn.data.dataset.AnnotationDataset",
+        "source": {
+            "_target_": "sightkit_learn.io_utils.DatasetSource",
+            "root": "${data.root}",
+        },
+    },
+    "batch_size": 4,
+    "shuffle": True,
+}
+
+
+@pytest.mark.parametrize(
+    "dataloader", [None, _FOLDER_LOADER], ids=["built-in", "configured"]
+)
+def test_training_seed_selects_the_image_order(ordered_images, dataloader):
+    """One seed gives one order, whatever random numbers other code draws."""
+    first = ordered_images(0, dataloader)
+    torch.rand(3)
+
+    assert sorted(first) == list(range(8))
+    assert ordered_images(0, dataloader) == first
+    assert ordered_images(1, dataloader) != first
+
+
+def test_configured_loader_keeps_its_own_generator(ordered_images):
+    """A generator in the loader specification wins over the training seed."""
+    dataloader = {
+        **_FOLDER_LOADER,
+        "generator": {
+            "_target_": "sightkit_learn.training.seeding.loader_generator",
+            "seed": 5,
+        },
+    }
+
+    assert ordered_images(0, dataloader) == ordered_images(1, dataloader)
 
 
 def test_builder_binds_optimizer_and_weighted_criterion_after_device_placement(

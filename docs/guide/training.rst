@@ -306,6 +306,30 @@ does not read ``data.fit``: configure the matching transform in
 ``inference.dataloader``. ``sightkit_learn.data.transforms.FitImage`` is the
 transform that training uses.
 
+.. _training-seed:
+
+Random seed
+-----------
+
+``train.seed`` is the only seed of a training run. It is an integer from 0 to
+2\ :sup:`32` - 1, and 0 by default. It sets the weights of new model layers, the
+order of the training images, and the random numbers that loader workers draw.
+To see how much a result depends on chance, train again with another seed::
+
+   uv run python -m sightkit_learn.training.trainer \
+       --config-dir feral-vision/conf --config-name runs/detection train.seed=1
+
+MLflow stores the seed with the rest of the resolved configuration, in
+``run_config/resolved_config.json``. Offline augmentation has its own
+``augmentation.seed``.
+
+A configured ``train.dataloader`` also uses ``train.seed``, unless it sets its own
+``generator``. A custom ``sampler`` needs its own ``generator``.
+
+Equal seeds do not promise equal results on another GPU or PyTorch version. Some
+GPU operations can also differ between two runs on the same machine. See PyTorch's
+`reproducibility notes <https://docs.pytorch.org/docs/stable/notes/randomness.html>`__.
+
 MLflow publication
 ------------------
 

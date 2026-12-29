@@ -29,6 +29,7 @@ from sightkit_learn.training.execution import LossComputation, prediction_loss
 from sightkit_learn.training.tracking import (
     active_mlflow_run,
     log_dataset_lineage,
+    log_hardware,
     log_metrics,
     log_model,
     log_resolved_config,
@@ -197,6 +198,7 @@ class Trainer:
             try:
                 log_resolved_config(self.cfg)
                 log_dataset_lineage(self.cfg)
+                log_hardware(self.device)
                 history = self._fit(dataloader, val_dataset)
             finally:
                 if self._pending_logs:
@@ -306,11 +308,15 @@ class Trainer:
 def build_trainer(cfg: Any) -> Trainer:
     """Build the Hydra-selected task loss and its shared Trainer collaborators.
 
+    This seeds the global random number generators with ``cfg.train.seed`` before
+    it builds the model, so new weights repeat.
+
     Parameters
     ----------
     cfg : Any
-        Hydra config carrying ``cfg.model``, ``cfg.train.optim``,
-        ``cfg.train.scheduler``, ``cfg.train.loss_fn``, and ``cfg.train.device``.
+        Hydra config carrying ``cfg.model``, ``cfg.train.seed``,
+        ``cfg.train.optim``, ``cfg.train.scheduler``, ``cfg.train.loss_fn``, and
+        ``cfg.train.device``.
 
     Returns
     -------
@@ -330,7 +336,9 @@ def build_trainer(cfg: Any) -> Trainer:
         build_optimizer,
         build_scheduler,
     )
+    from sightkit_learn.training.seeding import seed_everything
 
+    seed_everything(cfg.train.seed)
     task = TRAINING_TASKS[getattr(cfg.train, "task", "generic")]
     model = model_builder(cfg.model, task=task).to(cfg.train.device)
     optimizer = build_optimizer(model.parameters(), cfg.train.optim)
@@ -410,7 +418,8 @@ def build_dataloader(cfg: Any):
     The fallback applies ``data.fit`` at ``data.image_size`` and reads every image
     with ``model.details.in_channels`` channels. It opens only the annotation files
     that the task uses. A configured ``train.dataloader`` owns its reader and
-    transforms, so it ignores these settings.
+    transforms, so it ignores these settings. Both loaders shuffle with their own
+    generator, seeded with ``train.seed``, unless ``train.dataloader`` sets one.
 
     Parameters
     ----------
@@ -430,7 +439,9 @@ def build_dataloader(cfg: Any):
     from sightkit_learn.data.batching import collate_huggingface, collate_vision
     from sightkit_learn.data.loading import instantiate_dataloader
     from sightkit_learn.training.detection import collate_detection
+    from sightkit_learn.training.seeding import loader_generator
 
+    generator = loader_generator(cfg.train.seed)
     mode = _loss_mode(cfg)
     collate_fn = getattr(cfg.train, "collate_fn", None)
     if collate_fn is not None:
@@ -450,7 +461,9 @@ def build_dataloader(cfg: Any):
 
     specification = getattr(cfg.train, "dataloader", None)
     if specification is not None:
-        return instantiate_dataloader(specification, collate_fn=collate_fn)
+        return instantiate_dataloader(
+            specification, collate_fn=collate_fn, generator=generator
+        )
 
     from torchvision.io import ImageReadMode
 
@@ -485,6 +498,7 @@ def build_dataloader(cfg: Any):
         shuffle=True,
         num_workers=cfg.train.num_workers,
         collate_fn=collate_fn,
+        generator=generator,
     )
 
 
