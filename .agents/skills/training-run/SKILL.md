@@ -219,20 +219,7 @@ Then compare the recipe with its model, using the same checks as preflight. Run
 it now, because an error found in step 6 needs a new image:
 
 ```bash
-uv run --frozen python - <recipe> <<'PY'
-import sys
-from pathlib import Path
-from hydra import compose, initialize_config_dir
-from sightkit_learn.config.requirements import check_recipe_model, required_image_channels
-from sightkit_learn.config.store import register_configs
-
-register_configs()
-with initialize_config_dir(version_base=None, config_dir=str(Path("feral-vision/conf").resolve())):
-    cfg = compose(config_name=f"runs/{sys.argv[1]}")
-print("PASS image_channels:", required_image_channels(cfg))
-for finding in check_recipe_model(cfg):
-    print(finding.status, f"{finding.name}:", finding.detail)
-PY
+uv run --frozen python feral-vision/scripts/check_recipe.py <recipe>
 ```
 
 - `FAIL`: correct the recipe. Change `model.details` only when its source shows

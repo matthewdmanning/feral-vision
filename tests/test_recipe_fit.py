@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import runpy
 from pathlib import Path
 
 import pytest
@@ -173,3 +174,21 @@ def test_class_count_is_compared_with_the_dataset_names(names, status):
 def test_class_folders_are_counted_for_image_folder(classes, status):
     files = [f"images/{i}/{n}.jpg" for i in range(classes) for n in "ab"]
     assert check_dataset_classes(_recipe(name="atrw_reid"), files).status == status
+
+
+@pytest.mark.parametrize("tree", ["feral-vision", "src/templates"])
+@pytest.mark.parametrize(
+    ("overrides", "code", "line"),
+    [
+        ([], 0, "PASS image_size"),
+        (["data.image_size=320"], 0, "WARN image_size"),
+        (["data.image_size=641"], 1, "FAIL image_size"),
+        (["model.details=null"], 1, "FAIL image_channels"),
+    ],
+)
+def test_script_fails_only_when_the_recipe_does_not_fit(
+    tree, overrides, code, line, capsys
+):
+    script = CONF.parents[1] / tree / "scripts" / "check_recipe.py"
+    assert runpy.run_path(str(script))["main"](["detection", *overrides]) == code
+    assert line in capsys.readouterr().out

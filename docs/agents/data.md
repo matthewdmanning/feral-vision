@@ -77,7 +77,9 @@ a VM exists. The rules are in `config.requirements`, and return a `Finding` with
 | `annotation_type` | File names with the type that the task needs | An image has no annotation of that type | `train.dataloader` reads the annotations, or the task has no rule in the table above |
 | `dataset_classes` | `train.num_classes` with `annotations/names.yaml`, or the class folders that `ImageFolder` reads | They differ | The Dataset does not name its classes |
 
-`cloud_preflight.py` runs the first three checks on a running VM. No check opens
+[`check_recipe.py`](../../feral-vision/scripts/check_recipe.py) runs the first three
+checks without a cloud call, while you write a recipe. `cloud_preflight.py` runs
+them on a running VM. No check opens
 an image or a label file: a class ID outside the range, or an unreadable file,
 still fails during training.
 
