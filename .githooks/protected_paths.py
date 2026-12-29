@@ -35,14 +35,18 @@ PROTECTED_PATTERNS = (
 PROTECTED_ALLOWED = re.compile(r"(^|/)\.env\.(example|sample|template)$")
 
 # Workspace paths excluded from Antigravity read/write tools (matches Claude permissions.deny).
-WORKSPACE_DENY_PATTERNS = (
-    (re.compile(r"(^|/)\.venv(/|$)"), "Virtual environments are managed by `uv sync`."),
+CACHE_DENY_PATTERNS = (
     (re.compile(r"(^|/)__pycache__(/|$)"), "Python bytecode caches are generated."),
     (re.compile(r"\.(pyc|pyo)$"), "Compiled Python files are generated."),
 )
 READ_DENY_PATTERNS = (
     (re.compile(r"(^|/)\.env\.local$"), "Local environment files hold secrets."),
-    *WORKSPACE_DENY_PATTERNS,
+    *CACHE_DENY_PATTERNS,
+)
+# Installed library source can be read, but only `uv sync` changes it.
+WRITE_DENY_PATTERNS = (
+    (re.compile(r"(^|/)\.venv(/|$)"), "Virtual environments are managed by `uv sync`."),
+    *CACHE_DENY_PATTERNS,
 )
 
 # Skipping or rewiring Git hooks bypasses the gitleaks, Ruff, and commit gates.
@@ -136,7 +140,7 @@ def read_deny_reason(path: str) -> str | None:
 
 def write_deny_reason(path: str) -> str | None:
     """Return why an agent must not edit or write ``path``, else None."""
-    return edit_reason(path) or _match_patterns(path, WORKSPACE_DENY_PATTERNS)
+    return edit_reason(path) or _match_patterns(path, WRITE_DENY_PATTERNS)
 
 
 def check_claude() -> int:
