@@ -149,7 +149,8 @@ def _convert_image(
 ) -> list[str]:
     """Write one upright image; return what changed besides the file format."""
     jpeg = image_format is ImageFormat.jpeg
-    with Image.open(file) as image:
+    # Pillow 13.0.0 scrambles a rotated, uncompressed TIFF that it opens by path.
+    with file.open("rb") as stream, Image.open(stream) as image:
         # Read the tag first: Pillow applies and removes it when it loads a TIFF.
         rotated = image.getexif().get(ExifTags.Base.Orientation, 1) != 1
         gray16 = image.mode.startswith("I;16")

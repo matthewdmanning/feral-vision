@@ -14,7 +14,7 @@ import numpy as np
 import pillow_heif
 import pytest
 from hydra import compose, initialize_config_dir
-from PIL import Image
+from PIL import ExifTags, Image
 
 from scripts import convert_images as convert_script
 from sightkit_learn.config.requirements import check_image_files
@@ -181,6 +181,18 @@ def test_rotated_tiff_becomes_upright(tmp_path, caplog):
         difference = np.asarray(actual, int) - np.asarray(expected.convert("L"), int)
     assert np.abs(difference).mean() < 0.7  # the limit in Pillow's own test
     assert "1 images rotated upright" in caplog.text
+
+
+def test_rotated_uncompressed_photo_becomes_upright(tmp_path):
+    tiff = tmp_path / "photo.tif"
+    with Image.open(PHOTO) as photo:
+        photo.save(tiff, tiffinfo={ExifTags.Base.Orientation: 6})
+        expected = np.asarray(photo.transpose(Image.Transpose.ROTATE_270))
+
+    payload = _convert(_workspace(tmp_path / "raw", tiff))
+
+    image, _ = DatasetSource(payload).load(0)
+    np.testing.assert_array_equal(image.permute(1, 2, 0), expected)
 
 
 def test_rotated_avif_becomes_upright(tmp_path, caplog):
