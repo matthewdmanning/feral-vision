@@ -220,8 +220,10 @@ Git ignore changes in Git. Ignore rules allow these metadata files under
   GPU training must continue consuming the published manifest without DVC.
 - `publish_dataset_artifact` checks directories and basic metadata, not
   annotation semantics, non-empty payloads, or full provenance.
-- `feral-vision/scripts/cloud/materialize_detection_variant.sh` imports an absent Variant
-  publisher, so it cannot publish.
+- No workflow produces a detection Dataset Variant. DVC is the only way to
+  record a Dataset modification or Variant, and the removed
+  `materialize_detection_variant.sh` published without it. Issue #138 tracks a
+  Variant workflow that registers each Variant with DVC.
 
 The publication Dockerfile is
 [`feral-vision/deploy/dataset-publisher/Dockerfile`](../../feral-vision/deploy/dataset-publisher/Dockerfile).

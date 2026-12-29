@@ -21,3 +21,12 @@ Models
 
 .. automodule:: sightkit_learn.models.sources.UltralyticsAdapter
    :members:
+
+.. automodule:: sightkit_learn.models.offline_registry
+   :members:
+
+.. automodule:: sightkit_learn.models.architecture
+   :members:
+
+.. automodule:: sightkit_learn.models.output_size
+   :members:

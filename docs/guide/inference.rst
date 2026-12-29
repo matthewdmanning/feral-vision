@@ -26,7 +26,9 @@ your component configuration. For example::
 
 ``model_uri`` accepts MLflow artifact paths, logged-model URIs, registered model
 versions such as ``models:/vision/3``, and aliases such as
-``models:/vision@champion``. The tracking URI can also come from the existing
+``models:/vision@champion``. Training registers ``architecture.id`` with ``/``
+and ``:`` replaced by ``--``, so ``org/model`` is ``models:/org--model/1``.
+The tracking URI can also come from the existing
 MLflow environment when no tracking configuration is supplied. Inference does
 not require an experiment name or start an MLflow run.
 
