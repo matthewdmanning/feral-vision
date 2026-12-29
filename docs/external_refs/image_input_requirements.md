@@ -11,10 +11,11 @@ Every rule links its source. Library sources are pinned to the versions in
 Albumentations 2.0.8, OpenCV 4.13.0, Pillow 13.0.0) and were read on
 2026-12-29. timm and DINOv2 are not dependencies; their pinned sources are named
 where used. **Not stated** means the source has no rule for it: record nothing
-and do not guess a value. **Tested** means that no source states how a reader
-treats a file, but it was run on image files on 2026-12-29 with the pinned
-versions. No model was run for any claim here: facts about a model come only from
-its provider. Many links go to a provider's code rather than its written docs.
+and do not guess a value. **Tested** means that no source states it, but it was
+run on 2026-12-29 with the pinned versions. Most tests read image files. Three size
+claims, for DETR, DINOv2 and RT-DETR in Transformers, come from earlier runs with
+random weights. Do not repeat them: building and running models costs too much.
+Many links go to a provider's code rather than its written docs.
 [Claims without a source](#claims-without-a-source) lists every such claim.
 
 ## Rules that decide most cases
@@ -128,10 +129,10 @@ Higher bit depths:
 | Transformers ViT | Must match `config.image_size` unless `interpolate_pos_encoding=True` ([docs][hf-vit-doc], [source][hf-vit-size]) | `224 x 224` ([source][hf-vit-proc]) | Processor resizes |
 | Transformers DeiT, Hiera, I-JEPA | As ViT: the docs say that higher resolutions need `interpolate_pos_encoding=True` ([DeiT][hf-deit-doc], [Hiera][hf-hiera-doc], [I-JEPA][hf-ijepa-doc]) | `config.image_size` | Processor resizes |
 | Transformers CLIP, SigLIP, LeViT, PVT | Not stated that other sizes fail | `config.image_size` | Processor resizes |
-| Transformers DINOv2 | Position embeddings are interpolated to the input size ([source][hf-dino-interp]) | Small, base, large and giant: resize the short side to 256, crop 224 ([base][hf-dino-pre]); the model's own `image_size` is 518 ([config][hf-dino-cfg]) | Resize, center crop |
+| Transformers DINOv2 | Position embeddings are interpolated to the input size ([source][hf-dino-interp]). Sides that are not a multiple of 14 run without an error (230 x 250 tested) | Small, base, large and giant: resize the short side to 256, crop 224 ([base][hf-dino-pre]); the model's own `image_size` is 518 ([config][hf-dino-cfg]) | Resize, center crop |
 | DINOv2 (official) | Each side a multiple of the patch size, 14 ([source][dino-patch], [default][dino-backbone]) | Resize 256, crop 224 for evaluation ([source][dino-eval]) | Resize, center crop |
-| Transformers DETR | Not stated | `shortest_edge: 800`, `longest_edge: 1333`, `do_pad = True` ([source][hf-detr-proc]); `detr-resnet-50` uses the same size ([config][hf-detr-pre]) | Aspect kept, then padded |
-| Transformers RT-DETR | Not stated | `640 x 640`, `do_pad = False` ([source][hf-rtdetr-proc]); `rtdetr_r50vd` uses the same ([config][hf-rtdetr-pre], not pinned, read 2026-12-29) | Stretched |
+| Transformers DETR | Not stated; 333 x 517 ran (tested) | `shortest_edge: 800`, `longest_edge: 1333`, `do_pad = True` ([source][hf-detr-proc]); `detr-resnet-50` uses the same size ([config][hf-detr-pre]) | Aspect kept, then padded |
+| Transformers RT-DETR | No doc states a rule. In practice each side is a multiple of 32: the encoder doubles a stride-32 map and joins it to the stride-16 map ([source][hf-rtdetr-fpn]). 650 fails and 320 x 416 runs (tested) | `640 x 640`, `do_pad = False` ([source][hf-rtdetr-proc]); `rtdetr_r50vd` uses the same ([config][hf-rtdetr-pre], read at revision `df939e6`) | Stretched |
 | timm ViT-style models | `strict_img_size=True` by default: must equal the model size; when off, each side a multiple of the patch size, unless `dynamic_img_pad=True` pads the image ([source][timm-patch]) | Model's `pretrained_cfg` | `resolve_data_config` ([source][timm-config]) |
 
 ### Smallest size of TorchVision weights
@@ -254,6 +255,8 @@ No source states these. Do not cite them as a provider's rule.
 | OpenCV `imread` returns no image for a rotated, non-square TIFF, and does not turn a rotated AVIF | Tested on files that Pillow wrote |
 | Ultralytics returns a rotated color TIFF upright | Tested; three compressions |
 | Another size than the trained one fails for DeiT, Hiera and I-JEPA | Read from their docs, which say only that higher resolutions need an option |
+| RT-DETR in Transformers needs multiples of 32 | Read from the code, and tested with random weights |
+| DETR takes 333 x 517, and DINOv2 takes 230 x 250 | Tested with random weights; shows that they run, not their accuracy |
 | A 16-bit image multiplied by `1/255` is not in 0 to 1 | Arithmetic |
 | Albumentations resize and pad work on `uint16` | Tested for `data.fit`; their docs list only `uint8` and `float32` |
 
@@ -327,6 +330,7 @@ Unknown, with no evidence either way:
 [hf-dino-interp]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/dinov2/modeling_dinov2.py#L143-L144
 [tv-avif]: https://github.com/pytorch/vision/blob/v0.27.1/torchvision/io/image.py#L456-L475
 [pil-tiff]: https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/TiffImagePlugin.py#L1371-L1373
+[hf-rtdetr-fpn]: https://github.com/huggingface/transformers/blob/v5.20.2/src/transformers/models/rt_detr/modeling_rt_detr.py#L1160-L1161
 [hf-dino-pre]: https://huggingface.co/facebook/dinov2-base/blob/f9e44c814b77203eaa57a6bdbbd535f21ede1415/preprocessor_config.json
 [hf-dino-cfg]: https://huggingface.co/facebook/dinov2-base/blob/f9e44c814b77203eaa57a6bdbbd535f21ede1415/config.json
 [hf-detr-pre]: https://huggingface.co/facebook/detr-resnet-50/blob/1d5f47bd3bdd2c4bbfa585418ffe6da5028b4c0b/preprocessor_config.json
