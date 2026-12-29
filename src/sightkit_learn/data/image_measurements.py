@@ -15,13 +15,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import pillow_heif
 from PIL import Image
 
 from sightkit_learn.data.acquisition import IMAGE_SUFFIXES
 from sightkit_learn.data.annotations import BBoxAnnotation
-
-pillow_heif.register_heif_opener()
 
 
 @dataclass(frozen=True)

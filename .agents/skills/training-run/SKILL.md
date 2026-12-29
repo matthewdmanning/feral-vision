@@ -259,6 +259,9 @@ Only for the built-in loader, when `images/` holds a BMP, TIFF, AVIF, or HEIC
 file. Preflight blocks these files. A published version cannot change, so the
 converted Dataset is a new version.
 
+The command converts BMP, TIFF, and AVIF. When the Dataset holds HEIC images, stop
+and ask the user to convert them with a tool of their choice.
+
 1. Convert the workspace that the version was published from, with the command in
    the [conversion README](../../../feral-vision/conf/conversion/README.md). It
    runs on a CPU. When no copy of the workspace exists, stop the chain and ask the

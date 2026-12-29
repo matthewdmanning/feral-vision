@@ -22,9 +22,9 @@ recipes; they are not additional deployment configurations.
 
 ## Data workflow
 
-[`conversion/`](conversion/README.md) converts BMP, TIFF, AVIF, and HEIC images,
+[`conversion/`](conversion/README.md) converts BMP, TIFF, and AVIF images,
 which the built-in loader cannot read, with `scripts/convert_images.py`. Run it
-before a Dataset is registered and published.
+before a Dataset is registered and published. Convert HEIC images yourself first.
 
 Cloud infrastructure and image-build inputs are intentionally not represented
 as Hydra configuration. GPU infrastructure is owned by

@@ -4,6 +4,7 @@ This is a step of the Data workflow, between acquisition and publication. It
 reads one workspace, ``payload/`` with its sibling ``dataset-input.json``, and
 writes another. The source stays unchanged.
 
+HEIC images are not converted here: convert them before they join the workspace.
 PNG keeps 16-bit gray images. Other data that the output cannot hold is dropped,
 logged, and counted in the new record.
 """
@@ -18,18 +19,16 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
-import pillow_heif
 from PIL import ExifTags, Image, ImageOps
 
-from sightkit_learn.config.requirements import UNREADABLE_IMAGE_SUFFIXES
+from sightkit_learn.config.requirements import CONVERTIBLE_IMAGE_SUFFIXES, HEIC_SUFFIXES
 from sightkit_learn.config.schema import ImageFormat
 from sightkit_learn.data.acquisition import INPUT_RECORD_NAME, PAYLOAD_DIRNAME
 from sightkit_learn.utils import get_logger
 
 logger = get_logger(__name__)
-
-pillow_heif.register_heif_opener()  # Pillow itself reads BMP, TIFF, and AVIF
 
 _SUFFIXES = {ImageFormat.png: ".png", ImageFormat.jpeg: ".jpg"}
 
@@ -41,7 +40,7 @@ def convert_images(
     image_format: ImageFormat,
     quality: int,
 ) -> Path:
-    """Copy a workspace, converting its BMP, TIFF, AVIF, and HEIC images.
+    """Copy a workspace, converting its BMP, TIFF, and AVIF images.
 
     Each converted image keeps its folder and file stem, so it still matches its
     annotation file. All other files are copied unchanged. An EXIF orientation is
@@ -70,18 +69,24 @@ def convert_images(
     FileExistsError
         If ``destination`` exists.
     ValueError
-        If no image needs conversion, two images would get the same name, or a
-        color mode is not supported.
+        If no image needs conversion, an image is HEIC, two images would get the
+        same name, or a color mode is not supported.
     """
     if destination.exists():
         raise FileExistsError(f"Refusing to overwrite a workspace: {destination}")
     payload = source / PAYLOAD_DIRNAME
     record = json.loads((source / INPUT_RECORD_NAME).read_text())
     files = sorted(path for path in payload.rglob("*") if path.is_file())
+    heic = [file for file in files if file.suffix.lower() in HEIC_SUFFIXES]
+    if heic:
+        raise ValueError(
+            f"Convert {len(heic)} HEIC images with another tool first,"
+            f" such as {heic[0].name}"
+        )
     targets = _target_paths(files, payload, _SUFFIXES[image_format])
     converted = [file for file in files if targets[file].suffix != file.suffix]
     if not converted:
-        raise ValueError(f"No BMP, TIFF, AVIF, or HEIC image in {payload / 'images'}")
+        raise ValueError(f"No BMP, TIFF, or AVIF image in {payload / 'images'}")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(
@@ -123,7 +128,7 @@ def _target_paths(files: list[Path], payload: Path, suffix: str) -> dict[Path, P
     owners: dict[Path, Path] = {}
     for file in files:
         target = file.relative_to(payload)
-        if images in file.parents and file.suffix.lower() in UNREADABLE_IMAGE_SUFFIXES:
+        if images in file.parents and file.suffix.lower() in CONVERTIBLE_IMAGE_SUFFIXES:
             target = target.with_suffix(suffix)
         if target in owners:
             raise ValueError(
@@ -140,8 +145,9 @@ def _bit_depth(file: Path, image: Image.Image) -> int:
         tags: Any = getattr(image, "tag_v2")
         return max(tags.get(ExifTags.Base.BitsPerSample, (1,)))
     if image.format == "AVIF":  # Pillow reads AVIF as 8-bit without a message
-        return pillow_heif.open_heif(file).info["bit_depth"]
-    return image.info.get("bit_depth", 8)
+        pixels = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
+        return 16 if pixels is not None and pixels.dtype == np.uint16 else 8
+    return 8
 
 
 def _convert_image(

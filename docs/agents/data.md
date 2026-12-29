@@ -208,12 +208,14 @@ Add Python only for a new label format, as a new converter in
 **Requirement:** a Dataset for the built-in loader holds no BMP, TIFF, AVIF, or
 HEIC image. TorchVision cannot decode them, and preflight blocks them.
 
-`feral-vision/scripts/convert_images.py` converts them to PNG or JPEG, between
-acquisition and registration. It reads one workspace (`payload/` and
+`feral-vision/scripts/convert_images.py` converts BMP, TIFF, and AVIF to PNG or
+JPEG, between acquisition and registration. It reads one workspace (`payload/` and
 `dataset-input.json`) and writes a new one. Settings are in
 `conf/conversion/`; see
 [its README](../../feral-vision/conf/conversion/README.md) for the command.
 
+- HEIC images are not converted. Users convert them with a tool of their choice
+  before the images join the Dataset. The converter stops when it finds one.
 - Images keep their folder and stem, so stem-matched annotations still fit. COCO
   JSON and CSV lists keep the old file names.
 - Images become upright by their EXIF orientation. Annotations must describe the
@@ -225,8 +227,8 @@ acquisition and registration. It reads one workspace (`payload/` and
 - `image_conversion` in the new `dataset-input.json` records the settings and
   counts.
 
-`config.requirements.UNREADABLE_IMAGE_SUFFIXES` lists the formats for both
-preflight and the converter.
+`config.requirements` lists the formats: `CONVERTIBLE_IMAGE_SUFFIXES` for the
+converter, and `UNREADABLE_IMAGE_SUFFIXES`, which adds HEIC, for preflight.
 
 TorchCodec does not replace this step: its docs list AVIF and HEIC, but not BMP
 or TIFF.
