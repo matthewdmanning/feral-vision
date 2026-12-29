@@ -189,9 +189,13 @@ def test_rotated_avif_becomes_upright(tmp_path, caplog):
 
     payload = _convert(_workspace(tmp_path / "raw", file))
 
-    with Image.open(payload / "images" / "rot1mir0.png") as actual:
-        assert actual.size == pillow_heif.open_heif(file).size
-        assert actual.size != Image.open(file).size
+    upright_size = pillow_heif.open_heif(file).size
+    with (
+        Image.open(file) as stored,
+        Image.open(payload / "images" / "rot1mir0.png") as actual,
+    ):
+        assert actual.size == upright_size
+        assert actual.size != stored.size
     assert "1 images rotated upright" in caplog.text
 
 
