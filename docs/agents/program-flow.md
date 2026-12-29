@@ -9,7 +9,8 @@ construction locations; ``save_model`` preserves configuration, ``cv_task`` and
 provider metadata; ``get_model`` retrieves the offline entry and Hydra YAML,
 or, for an ``nn.Module`` marked ``@register("name")`` in ``src``, a ``local``
 configuration read from the code without importing it.
-Inspection does not use MLflow. Available pretrained weights are gathered
+Prep does not use MLflow. Training registers trained models (below); sourced
+models are not registered in MLflow. Available pretrained weights are gathered
 facts, while starting-weight selection is a setup choice. The prep handoff is
 a Hydra ``DictConfig``. See [Model inspector](../guide/quickstart.rst#model-inspector)
 for provider-specific inputs and download permissions.
@@ -41,7 +42,8 @@ Hydra selects common task execution and prepared DataLoaders. Built-in loss
 functions preserve tensor/semantic outputs and native TorchVision, Hugging
 Face, and Ultralytics training contracts. MLflow publication serializes the
 selected native model without a project inference pass or tensor-only output
-conversion; its format and optional examples/signatures are Hydra settings.
+conversion, and registers it under `model.architecture.id` (`/` and `:` become
+`--`); its format and optional examples/signatures are Hydra settings.
 
 Inference consumes the published model through an MLflow URI (including
 registered versions and aliases), loads it once with `build_predictor`, and
@@ -62,12 +64,12 @@ Start with the prepared VM/container and already-created cloud inputs. Download
 those inputs, then invoke `scripts/runs/cloud_train.sh` with the selected Hydra
 config. It calls the library builders and `Trainer.fit`, captures logs, saves
 history and exports run outputs to an instance/attempt prefix in the existing
-bucket. No DVC operations or Hydra overrides are added. Terminal status is
+bucket. It runs no DVC operations and forwards its arguments as Hydra overrides. Terminal status is
 published after final output verification, including when training fails.
 
 See the [training guide](../guide/training.rst) for inputs, output locations and
-recovery. The generic runner does not select or replace the existing detection
-deployment below.
+recovery. The training VM deployment below runs this runner through
+`container_train.sh`.
 
 ## GPU training deployment
 

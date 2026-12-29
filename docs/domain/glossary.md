@@ -267,7 +267,7 @@ An immutable content-addressed identifier for a training container image.
 
 #### Feral Vision backend
 
-Cloud Build publishes the base and training images to Artifact Registry. A
+Cloud Build publishes the training image to Artifact Registry. A
 successful training-image digest is required before an image-dependent Cloud
 Job can start.
 
@@ -329,7 +329,8 @@ _Avoid_: Experiment tracker, Run Record
 ### Registered Model
 
 A named identity in the MLflow Model Registry that groups its related Model
-Versions and their lineage.
+Versions and their lineage. Training names it after `model.architecture.id`,
+with `/` and `:` replaced by `--`.
 
 _Avoid_: Model Artifact, Training Script execution
 

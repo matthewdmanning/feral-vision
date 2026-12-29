@@ -68,7 +68,6 @@ values are redacted from reports, checkpoint output, and recorded commands.
 The URI must name a bucket without an object path. Terraform uses the local
 `terraform/runs/training_vm/terraform.tfstate` file under the production folder.
 Initialization uses `-reconfigure`; it does not migrate remote state.
-The bucket value is redacted from checkpoint output and recorded commands.
 Local state, `.terraform/`, and saved plans are private generated files.
 
 ```bash

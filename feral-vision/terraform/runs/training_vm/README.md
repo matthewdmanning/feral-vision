@@ -104,7 +104,7 @@ scripts/cloud/build_training_image.sh \
   --project <project> \
   --region <region> \
   --repository <artifact-registry-repository> \
-  --image feral-vision-training \
+  --image feral-vision-gcp \
   --tag <immutable-build-tag> \
   --service-account <build-service-account-email>
 ```
@@ -155,7 +155,10 @@ terminal run record.
 
 The startup script logs major stages to the serial console:
 
+- `startup`
 - `mount_local_ssd`
+- `verify_container_runtime`
+- `authenticate_training_registry`
 - `pull_training_image`
 - `verify_dataset_artifact`
 - `stage_dataset_payload`

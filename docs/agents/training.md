@@ -328,7 +328,9 @@ configure a newly owned run.
 
 Hydra `tracking.serialization_format` defaults to MLflow's `pickle` format.
 Publication loads selected checkpoint weights, delegates to
-`mlflow.pytorch.log_model`, and lets MLflow perform optional model registration.
+`mlflow.pytorch.log_model`, and lets MLflow perform model registration.
+`Trainer` passes `model.architecture.id` as the registered name; `log_model`
+replaces `/` and `:` with `--`.
 It does not run a project inference pass, convert predictions to NumPy, or
 require tensor outputs. A missing example does not skip publication.
 `tracking.model_name` controls the logged name. Optional `tracking.input_example`

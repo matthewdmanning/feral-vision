@@ -5,7 +5,8 @@ Use this guide when changing Hydra or model configuration.
 ## Training configuration selection
 
 The generic container runner accepts the user's config directory and config
-name and uses that Hydra configuration as written. It supplies no overrides.
+name and uses that Hydra configuration as written. It forwards only the
+overrides its caller passes.
 `feral-vision/conf/` holds the parameter files for the current options, not a
 single mandatory experiment. Use `src/sightkit_learn/config/` as the contract;
 Hydra composition produces an OmegaConf `DictConfig`.
@@ -85,5 +86,5 @@ the training image is owned by `feral-vision/deploy/Dockerfile.gcp` plus
 
 Assume the selected data, model, DVC and config files already exist in Cloud
 Storage. The generic training script does not version or publish inputs. The
-existing detection deployment separately consumes its upstream
-`dataset-artifact.json` provenance record.
+training VM deployment consumes the upstream `dataset-artifact.json`
+provenance record.

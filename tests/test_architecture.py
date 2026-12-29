@@ -36,7 +36,7 @@ def test_lazy_layers_leave_unknown_sizes_out():
 
 
 @pytest.mark.parametrize(
-    "entrypoint,expected",
+    ("entrypoint", "expected"),
     [
         (
             "resnet18",
@@ -91,14 +91,14 @@ def test_hugging_face_details_use_config_and_installed_class():
 
 
 def test_ultralytics_details_come_from_architecture_yaml():
-    """Use this function to verify Ultralytics facts come from its YAML, including keypoints."""
+    """Use this function to verify Ultralytics facts come from its YAML, without its placeholder nc or kpt_shape."""
     cfg = OmegaConf.create(
         {"architecture": {"id": "yolo11n-pose.pt", "location": "ultralytics.YOLO"}}
     )
     _, metadata = UltralyticsAdapter().inspect(cfg)
     assert metadata["details"] == {
         "in_channels": 3,
-        "output_size": {"classes": 80, "keypoints": 17},
+        "output_size": {},
         "read_from": ["architecture YAML"],
     }
 
