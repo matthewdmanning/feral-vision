@@ -24,6 +24,14 @@ def model_definition(config: dict, cv_task: list[str], metadata: dict) -> dict:
             cfg, resolve=True, throw_on_missing=True, enum_to_str=True
         ),
     )
+    # A fact the provider does not state, such as an input size, is left out
+    # rather than written as null; loading merges the schema's None back in.
+    if resolved.get("details") is not None:
+        resolved["details"] = {
+            key: value
+            for key, value in resolved["details"].items()
+            if value is not None
+        }
     for field in ("source", "id", "location"):
         if (
             not isinstance(resolved["architecture"][field], str)
@@ -65,8 +73,8 @@ def save_model_definition(
     return entry
 
 
-_CONFIG_HEADER = """# Written by the model inspector's save_model. Training reads only in_channels
-# from details; num_classes stays the training head size.
+_CONFIG_HEADER = """# Written by the model inspector's save_model. details leaves out what the provider
+# does not state; read_from names its sources. output_size sets the training head.
 defaults:
   - model_schema
   - _self_

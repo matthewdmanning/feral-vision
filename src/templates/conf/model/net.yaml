@@ -10,5 +10,12 @@ architecture:
 
 details:
   in_channels: 3
+  output_size:
+    out_features: 10
+  # fc1 takes 16 x 5 x 5 values, which a 32-pixel image gives after both pools.
+  input_size: [32, 32]
+  fixed_input_size: true
+  num_params: 62006
+  read_from: [meta build, sightkit_learn.models.default.Net]
 
 weights: null

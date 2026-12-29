@@ -12,6 +12,30 @@ RGB. It is the channel count that every training image must have. Training and
 preflight stop when it is missing. See
 [Image channels](../../../docs/agents/data.md#image-channels).
 
+## Input size
+
+The other `details` fields are optional. Record only what the provider documents,
+and add the doc's link to `read_from`. For a class defined in code, read its
+comments, its input layer, and any later layer that fixes the size, and add its
+import path. Never find a value by trying sizes. Preflight blocks a recipe whose
+`data.image_size` breaks these facts.
+
+| Field | Meaning |
+| --- | --- |
+| `input_size` | `[height, width]` that the weights expect |
+| `min_input_size` | smallest `[height, width]` |
+| `size_divisor` | each side must be a multiple of it |
+| `fixed_input_size` | `true`: only `input_size` is accepted |
+
+Copy them from the model inspector's `inspect_model` output by hand:
+`save_model` drops comments and interpolations such as `${train.num_classes}`.
+
+## Choosing an Ultralytics model
+
+[Ultralytics YOLO model families](../../../docs/external_refs/ultralytics_yolo_models.md)
+compares YOLOv8, YOLO11 and YOLO26 and the YOLOv8 architecture variants, with
+their strengths and weaknesses from the official docs.
+
 ## Weights
 
 A value of `null` for weights means the selected source supplies its default
@@ -21,8 +45,8 @@ provides no weights, the model initializes random weights.
 ## Ownership
 
 Model source adapters own source-specific behavior and inspected output
-metadata. Except for `details.in_channels`, do not copy that metadata by hand. The model-acquisition boundary
-is defined in [the program flow](../../../docs/agents/program-flow.md).
+metadata. Outside `details`, do not copy that metadata by hand. The
+model-acquisition boundary is defined in [the program flow](../../../docs/agents/program-flow.md).
 
 During prep, the model-inspector MCP gathers provider information and saves
 configuration, supported tasks, and provider metadata in the offline registry.

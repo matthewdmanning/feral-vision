@@ -66,15 +66,16 @@ Repository-wide `dvc status --json` now succeeds. See
   `.dvc` metadata durably, and link the immutable training input to that version
   and its provenance. A pipeline lockfile is not required. Do not restore the
   removed broad output ownership or mutable whole-data synchronization.
-- **Complete Dataset Variant publication.**
-  `scripts/cloud/materialize_detection_variant.sh` imports the absent
-  `publish_dataset_variant_artifact`. Acceptance: an annotation-aware Variant
-  links its raw Artifact and records operations, resolved configuration, seed,
-  and image order. Register each produced Dataset independently and reuse
-  already verified inputs rather than rerunning completed production steps.
+- **Build Dataset Variant publication on DVC (issue #138).**
+  No workflow produces a detection Variant. DVC is the only way to record a
+  Dataset modification or Variant. The removed
+  `scripts/cloud/materialize_detection_variant.sh` published straight through
+  `publish_dataset_artifact` without DVC. Acceptance: start from the Hydra
+  augmentation and data configs, register each Variant with DVC before
+  publication, and link the published Artifact to that DVC version.
 - **Reconcile training annotations before the first GPU run.** Variant
-  materialization emits per-image YOLO `.txt` labels. Preflight and VM startup
-  accept any annotation format. The default
+  materialization emits per-image YOLO `.txt` labels. VM startup accepts any
+  annotation format; preflight requires the type that the task needs. The default
   training loader pairs per-image annotations and has no COCO JSON loader.
   Acceptance: the same small published Artifact passes preflight, staging,
   loading, and one training batch with the intended class contract.

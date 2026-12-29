@@ -22,3 +22,4 @@ Computer vision toolkit optimised to detect feral animals on mobile devices.
    api/training
    api/inference
    api/config
+   api/core

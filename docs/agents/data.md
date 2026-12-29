@@ -63,6 +63,28 @@ file names in `dataset-artifact.json`. It blocks two files of one used type for
 an image, and warns when an image has other extra files. A recipe with its own
 `train.dataloader` chooses its files itself, so preflight only warns.
 
+## Dataset, recipe, and model fit
+
+Deployment preflight compares the Dataset, the Run Recipe, and the model before
+a VM exists. The rules are in `config.requirements`, and return a `Finding` with
+`PASS`, `WARN`, or `FAIL`. `FAIL` blocks the deployment.
+
+| Check | Compares | `FAIL` | `WARN` |
+| --- | --- | --- | --- |
+| `model_task` | `train.task` with the task that the model's source states | They differ, or the task or source is unknown | The source states no task, or the task is `generic` |
+| `model_classes` | `train.num_classes` with the model head and the length of `data.class_similarity` | They differ, or the count is below 1 | The config states no head size, the task is `generic`, or a Torch Hub count differs: TorchVision detection models count the background |
+| `image_size` | `data.image_size` with the size facts in `model.details` | It breaks a rule of `check_image_size` | It only differs from `input_size`, no `input_size` is recorded, or `train.dataloader` does not use `data.image_size` |
+| `image_files` | Names of the files in `images/` with what the built-in loader reads | No image is directly in `images/`, or one is BMP, TIFF, AVIF, or HEIC, which TorchVision cannot decode | Images in subfolders, which the loader ignores, or `train.dataloader` reads the images |
+| `annotation_type` | File names with the type that the task needs | An image has no annotation of that type | `train.dataloader` reads the annotations, or the task has no rule in the table above |
+| `dataset_classes` | `train.num_classes` with `annotations/names.yaml`, or the class folders that `ImageFolder` reads | They differ, or `names.yaml` does not number its classes from 0 without gaps | The Dataset does not name its classes |
+| `box_files` | Up to 20 label files, when the built-in loader trains on boxes | A row is not a box, such as a polygon, a box passes the image edge, or a class ID is not below `train.num_classes` | No sampled file has a box |
+
+[`check_recipe.py`](../../feral-vision/scripts/check_recipe.py) runs the first three
+checks without a cloud call, while you write a recipe. `cloud_preflight.py` runs
+them on a running VM. No check opens an image, and `box_files` reads only a
+sample of the labels: a damaged image, or a wrong label outside the sample, still
+fails during training.
+
 ## Conform data to a model
 
 Image measurements and image fitting have one purpose: to conform data to the
@@ -165,8 +187,9 @@ SHA-256 in MLflow lineage and terminal training evidence. See the
 [Dataset Artifact boundary](cloudops.md#dataset-artifact-boundary). Do not write
 run evidence back over a reviewed training input in place. A missing or
 malformed `dataset-artifact.json`, or a payload that differs from the files and
-generations it lists, fails deployment preflight. The annotation format is not
-checked: the Run Recipe must select a reader for it.
+generations it lists, fails deployment preflight. Preflight also checks the
+annotation type for the built-in loader. With `train.dataloader`, the Run Recipe
+must select a reader for the format.
 
 ## Acquiring a new data source
 
@@ -220,8 +243,10 @@ Git ignore changes in Git. Ignore rules allow these metadata files under
   GPU training must continue consuming the published manifest without DVC.
 - `publish_dataset_artifact` checks directories and basic metadata, not
   annotation semantics, non-empty payloads, or full provenance.
-- `feral-vision/scripts/cloud/materialize_detection_variant.sh` imports an absent Variant
-  publisher, so it cannot publish.
+- No workflow produces a detection Dataset Variant. DVC is the only way to
+  record a Dataset modification or Variant, and the removed
+  `materialize_detection_variant.sh` published without it. Issue #138 tracks a
+  Variant workflow that registers each Variant with DVC.
 
 The publication Dockerfile is
 [`feral-vision/deploy/dataset-publisher/Dockerfile`](../../feral-vision/deploy/dataset-publisher/Dockerfile).

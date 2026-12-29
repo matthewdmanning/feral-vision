@@ -133,15 +133,12 @@ def _resolve_adapter(source: str):
 
     for name in dir(mod):
         obj = getattr(mod, name)
-        try:
-            if (
-                isinstance(obj, type)
-                and issubclass(obj, SourceAdapter)
-                and obj is not SourceAdapter
-            ):
-                return obj()
-        except Exception:
-            continue
+        if (
+            isinstance(obj, type)
+            and issubclass(obj, SourceAdapter)
+            and obj is not SourceAdapter
+        ):
+            return obj()
     raise ToolError(f"no SourceAdapter subclass found in {path}")
 
 
@@ -269,9 +266,30 @@ def _local_details(config: dict) -> dict:
     try:
         model = meta_build(lambda: _build_local(OmegaConf.create(config)))
         details = module_details(model)
-    except Exception as exc:  # report any constructor failure to the caller
+    except Exception as exc:  # noqa: BLE001 - report any constructor failure to the caller
         return {"error": f"{type(exc).__name__}: {exc}"}
     return {**details, "read_from": ["meta build"]}
+
+
+# Input requirements that a provider documents for all of its models, with the docs.
+# The adapters read the other providers' statements for each model, so nothing
+# else is known to be required.
+_DOCUMENTED_REQUIREMENTS = {
+    "ultralytics": (
+        ("input_size", "size_divisor"),
+        "https://docs.ultralytics.com/usage/cfg/ (imgsz and stride)",
+    ),
+}
+
+
+def _missing_requirements(source: str, details: dict) -> list[str]:
+    """Use this function to name the requirements that the provider documents but inspection did not find."""
+    documented, docs = _DOCUMENTED_REQUIREMENTS.get(source, ((), ""))
+    return [
+        f"details.{name}: documented by the provider but not found; read {docs}"
+        for name in documented
+        if details.get(name) is None
+    ]
 
 
 def _close_names(name: str, saved: list[str], limit: int = 5) -> list[str]:
@@ -529,6 +547,9 @@ def inspect_model(
     str
         JSON containing ``config``, ``cv_task``, ``metadata`` and ``missing``.
         An empty outputs list is unknown, not an assertion of task support.
+        ``missing`` names an input requirement only when the provider documents it
+        and inspection did not find it. Read the docs that it names. Never find a
+        value by trying.
     """
     adapter = _resolve_adapter(source)
     cfg = _build_cfg(
@@ -561,6 +582,7 @@ def inspect_model(
         config["details"] = details
     else:
         missing.append(f"details: {source} gave no architecture facts for this model")
+    missing.extend(_missing_requirements(source, details or {}))
     return json.dumps(
         {
             "config": config,

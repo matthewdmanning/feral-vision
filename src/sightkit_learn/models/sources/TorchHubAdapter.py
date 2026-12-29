@@ -65,33 +65,52 @@ def _vision_task(vision, entrypoint: str) -> CVTask | None:
 
 
 def _vision_details(vision, entrypoint: str, builder) -> dict:
-    """Use this function to read architecture facts from a meta-device build of an installed TorchVision model and its weights metadata."""
+    """Use this function to read architecture facts of an installed TorchVision model with the methods for its type.
+
+    Weights metadata states the facts of pretrained models. A meta-device build
+    adds the layers, and a detection model's own resize step gives its input size.
+    A model that cannot be built that way keeps the facts from its weights.
+    """
+    from torchvision.models.detection.transform import GeneralizedRCNNTransform
+
     from sightkit_learn.models.architecture import (
         meta_build,
         module_details,
+        torchvision_detection_details,
         torchvision_weight_details,
     )
 
     options = {"weights": None}
     if "weights_backbone" in inspect.signature(builder).parameters:
         options["weights_backbone"] = None
-    details = module_details(meta_build(lambda: builder(**options)))
-    details["read_from"] = ["meta build"]
+    details: dict = {}
+    read_from = []
+    try:
+        model = meta_build(lambda: builder(**options))
+    except NotImplementedError as exc:  # RegNet initializes with real data
+        log.info("meta build of %s skipped: %s", entrypoint, exc)
+    else:
+        details = module_details(model)
+        read_from.append("meta build")
+        transform = getattr(model, "transform", None)
+        if isinstance(transform, GeneralizedRCNNTransform):
+            details.update(torchvision_detection_details(transform))
+            read_from.append("model resize step")
     try:
         weights = vision.models.get_model_weights(entrypoint)
     except ValueError:
-        return details
+        return {**details, "read_from": read_from} if details else {}
     weight_details = torchvision_weight_details(weights)
+    read_from.append("weights metadata")
     built_sizes = details.pop("output_size", {})
     weight_sizes = weight_details.pop("output_size", {})
     if weight_sizes:
         # Weights name the head, so a generic last-layer size adds nothing.
         built_sizes.pop("out_features", None)
-    details.update(weight_details)
+    details = {**weight_details, **details, "read_from": read_from}
     sizes = {**built_sizes, **weight_sizes}
     if sizes:
         details["output_size"] = sizes
-    details["read_from"].append("weights metadata")
     return details
 
 
@@ -184,6 +203,7 @@ class TorchHubAdapter(SourceAdapter):
         return torch.hub.load(cfg.architecture.id, model_name, **options)
 
     def inspect(self, cfg: DictConfig) -> tuple[ModelProperties, dict]:
+        """Use this function to describe a Hub entrypoint without running repository code."""
         entrypoint = cfg.architecture.get("location")
         weights = cfg.get("weights")
         if not entrypoint:

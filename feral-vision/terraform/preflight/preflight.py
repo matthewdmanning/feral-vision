@@ -31,7 +31,14 @@ from googleapiclient.errors import HttpError
 from hydra import compose, initialize_config_dir
 
 from sightkit_learn.config.requirements import (
+    Finding,
+    check_annotation_type,
+    check_box_files,
+    check_dataset_classes,
+    check_image_files,
+    check_recipe_model,
     required_image_channels,
+    sample_box_files,
     used_annotation_types,
 )
 from sightkit_learn.config.store import register_configs
@@ -210,10 +217,14 @@ class Reporter:
     def write(self, report_dir: Path, metadata: dict[str, Any]) -> None:
         """Write JSON and text preflight reports to ``report_dir``."""
         report_dir.mkdir(parents=True, exist_ok=True)
-        failed = any(result.status == "FAIL" for result in self.results)
+        # Only the last checkpoint proves that every check ran.
+        passed = bool(self.results) and (
+            self.results[-1].checkpoint == "SUMMARY"
+            and self.results[-1].status == "PASS"
+        )
         payload = {
             "schema_version": 1,
-            "status": "failed" if failed else "passed",
+            "status": "passed" if passed else "failed",
             "started_at": self.started_at.isoformat(),
             "finished_at": datetime.now(UTC).isoformat(),
             "metadata": metadata,
@@ -316,8 +327,18 @@ def _repository_checks(repository_root: Path, reporter: Reporter) -> None:
     )
 
 
+def _record_finding(checkpoint: str, finding: Finding, reporter: Reporter) -> None:
+    """Record one comparison of a recipe, its Dataset, and its model."""
+    if finding.status == "WARN":
+        reporter.warning(checkpoint, finding.name, finding.detail)
+    else:
+        reporter.assertion(
+            checkpoint, finding.name, finding.status == "PASS", finding.detail
+        )
+
+
 def _recipe_checks(repository_root: Path, recipe: str, reporter: Reporter) -> Any:
-    """Block a recipe that does not declare the channel count of its images.
+    """Block a recipe whose images, task, or classes do not fit its model.
 
     Parameters
     ----------
@@ -345,6 +366,8 @@ def _recipe_checks(repository_root: Path, recipe: str, reporter: Reporter) -> An
     else:
         passed, detail = True, f"every training image must have {channels} channel(s)"
     reporter.assertion("RECIPE_CHECKS", "image_channels_declared", passed, detail)
+    for finding in check_recipe_model(cfg):
+        _record_finding("RECIPE_CHECKS", finding, reporter)
     return cfg
 
 
@@ -687,6 +710,67 @@ def _dataset_payload_checks(
     )
 
 
+def _dataset_fit_checks(
+    storage: Any,
+    dataset_uri: str,
+    cfg: Any,
+    files: dict[str, dict[str, Any]],
+    reporter: Reporter,
+    report_dir: Path,
+) -> None:
+    """Block a Dataset whose images, annotations, or classes do not fit the recipe.
+
+    Parameters
+    ----------
+    storage : Any
+        Cloud Storage JSON API client.
+    dataset_uri : str
+        Dataset Artifact URI, without a trailing slash.
+    cfg : Any
+        Composed recipe.
+    files : dict[str, dict[str, Any]]
+        Payload files that ``dataset-artifact.json`` lists.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+    report_dir : Path
+        Folder that keeps the downloaded class names.
+    """
+    checkpoint, names_file, names = "GCP_PREREQUISITES", "annotations/names.yaml", None
+    if names_file in files:
+        generation = files[names_file]["generation"]
+        names = reporter.api(
+            checkpoint,
+            "dataset_class_names_download",
+            lambda: download_object(
+                storage,
+                f"{dataset_uri}/payload/{names_file}#{generation}",
+                report_dir / "names.preflight.yaml",
+            ),
+        ).read_text(encoding="utf-8")
+    _record_finding(checkpoint, check_image_files(cfg, files), reporter)
+    _record_finding(checkpoint, check_annotation_type(cfg, files), reporter)
+    _record_finding(checkpoint, check_dataset_classes(cfg, files, names), reporter)
+
+    sample = sample_box_files(cfg, files)
+    if not sample:
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        labels = reporter.api(
+            checkpoint,
+            "dataset_label_sample_download",
+            lambda: [
+                download_object(
+                    storage,
+                    f"{dataset_uri}/payload/{file}#{files[file]['generation']}",
+                    Path(folder) / PurePosixPath(file).name,
+                )
+                for file in sample
+            ],
+            lambda paths: f"{len(paths)} label files",
+        )
+        _record_finding(checkpoint, check_box_files(cfg, labels), reporter)
+
+
 def _annotation_checks(cfg: Any, files: Iterable[str], reporter: Reporter) -> None:
     """Check images that have more than one annotation file.
 
@@ -867,6 +951,9 @@ def _cloud_checks(
 
     _dataset_payload_checks(storage, dataset_uri, manifest, reporter)
     _annotation_checks(cfg, manifest["files"], reporter)
+    _dataset_fit_checks(
+        storage, dataset_uri, cfg, manifest["files"], reporter, report_dir
+    )
 
     region_info = get(
         "regional_quota_snapshot",

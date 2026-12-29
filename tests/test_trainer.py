@@ -52,6 +52,12 @@ def test_active_run_keeps_its_tracking_store_and_experiment(tmp_path, tracking_u
     assert client.get_run(run.info.run_id).data.params["caller_run_preserved"] == "True"
 
 
+@pytest.fixture(autouse=True)
+def _seeded():
+    """Give every test the same random images and model weights."""
+    torch.manual_seed(0)
+
+
 @pytest.fixture
 def tracking_uri(mlflow_database_uri: str):
     """Restore the caller's MLflow tracking URI after each local integration test."""
@@ -180,7 +186,7 @@ def test_fit_tracks_dataset_artifact_lineage_and_best_checkpoint(
     expected_manifest_sha256 = hashlib.sha256(dataset_manifest.read_bytes()).hexdigest()
     cfg = OmegaConf.create(
         {
-            "train": {"epochs": 1},
+            "train": {"epochs": 1, "seed": 7},
             "data": {"root": str(data_root)},
             "model": {"architecture": {"id": "trainer-test-model"}},
             "tracking": {

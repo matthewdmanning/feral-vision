@@ -277,25 +277,37 @@ def test_preflight_takes_the_recipe_from_the_hydra_runs_folder(
 
 
 @pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
-def test_preflight_requires_every_recipe_to_declare_image_channels(
+def test_preflight_requires_every_recipe_to_fit_its_model(
     tree: Path, tmp_path: Path
 ) -> None:
-    """Shipped recipes pass; a model config without a channel count is blocked."""
+    """No shipped recipe is blocked; a missing channel count or a wrong size is blocked."""
     namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
     check = namespace["_recipe_checks"]
 
     for recipe in (tree / "conf" / "runs").glob("*.yaml"):
         reporter = namespace["Reporter"]()
         check(tree, recipe.stem, reporter)
-        assert [result.status for result in reporter.results] == ["PASS"]
+        assert "FAIL" not in {result.status for result in reporter.results}
+        assert [result.name for result in reporter.results] == [
+            "image_channels_declared",
+            "model_task",
+            "model_classes",
+            "image_size",
+        ]
 
     shutil.copytree(tree / "conf", tmp_path / "conf")
     model = tmp_path / "conf" / "model" / "yolo11n_binary.yaml"
-    model.write_text(model.read_text().replace("details:\n  in_channels: 3\n", ""))
+    model.write_text(model.read_text().replace("  in_channels: 3\n", ""))
     reporter = namespace["Reporter"]()
     with pytest.raises(namespace["PreflightFailure"], match="in_channels is not set"):
         check(tmp_path, "detection", reporter)
     assert [result.status for result in reporter.results] == ["FAIL"]
+
+    shutil.copytree(tree / "conf", tmp_path / "conf", dirs_exist_ok=True)
+    data = tmp_path / "conf" / "data" / "coco_animals_augmented.yaml"
+    data.write_text(data.read_text().replace("image_size: 640", "image_size: 641"))
+    with pytest.raises(namespace["PreflightFailure"], match="image_size failed"):
+        check(tmp_path, "detection", namespace["Reporter"]())
 
 
 @pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
@@ -337,3 +349,62 @@ def test_preflight_checks_images_with_several_annotations(
     [result] = reporter.results
     assert result.status == status
     assert detail in result.detail
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+@pytest.mark.parametrize(
+    ("label", "names", "statuses"),
+    [
+        ("a.txt", "names: [cat, not-cat]", ["PASS"] * 6),
+        ("a.txt", "names: [cat]", ["PASS", "PASS", "PASS", "FAIL"]),
+        ("a.png", "names: [cat, not-cat]", ["PASS", "PASS", "FAIL"]),
+        ("a.txt", None, ["PASS", "PASS", "WARN", "PASS", "PASS"]),
+    ],
+)
+def test_preflight_compares_the_dataset_with_the_recipe(
+    tree: Path, tmp_path: Path, label: str, names: str | None, statuses: list[str]
+) -> None:
+    """The class names come from the generation that the manifest pins."""
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    register_configs()
+    with initialize_config_dir(version_base=None, config_dir=str(tree / "conf")):
+        cfg = compose(config_name="runs/detection")
+    files = {f: {"generation": 7} for f in ("images/a.jpg", f"annotations/{label}")}
+    documents = Path(googleapiclient.discovery_cache.__file__).parent / "documents"
+    replies = [({"status": "200"}, (documents / "storage.v1.json").read_text())]
+    if names is not None:
+        files["annotations/names.yaml"] = {"generation": 9}
+        length = str(len(names))
+        replies.append(({"status": "200", "content-length": length}, names))
+    box = "0 0.5 0.5 0.2 0.2"
+    replies.append(({"status": "200", "content-length": str(len(box))}, box))
+    http = HttpMockSequence(replies)
+    storage = create_service("storage", "v1", http=http)
+    reporter = namespace["Reporter"]()
+
+    blocked = pytest.raises(namespace["PreflightFailure"])
+    with blocked if "FAIL" in statuses else nullcontext():
+        namespace["_dataset_fit_checks"](
+            storage, "gs://bucket/data/d/v1", cfg, files, reporter, tmp_path
+        )
+
+    assert [result.status for result in reporter.results] == statuses
+    if names is not None:
+        query = parse_qs(urlsplit(http.request_sequence[1][0]).query)
+        assert query["generation"] == ["9"]
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+@pytest.mark.parametrize(
+    ("checkpoint", "status"), [("SUMMARY", "passed"), ("GCP_PREREQUISITES", "failed")]
+)
+def test_report_passes_only_after_the_last_check(
+    tree: Path, tmp_path: Path, checkpoint: str, status: str
+) -> None:
+    """A crash after a passing check must not leave a report that says passed."""
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    reporter = namespace["Reporter"]()
+    reporter.record(checkpoint, "check", "PASS", "ok")
+    reporter.write(tmp_path, {})
+    report = json.loads((tmp_path / "preflight-report.json").read_text())
+    assert report["status"] == status

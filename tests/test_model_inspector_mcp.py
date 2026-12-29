@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import sys
@@ -15,6 +16,10 @@ import pytest
 from mcp.client.stdio import stdio_client
 
 from mcp import ClientSession, StdioServerParameters
+from sightkit_learn.models.ModelProperties import ModelProperties
+from sightkit_learn.models.sources.HFAdapter import HFAdapter
+from sightkit_learn.models.sources.UltralyticsAdapter import UltralyticsAdapter
+from sightkit_learn.tasks import CVTask
 
 # ---------------------------------------------------------------------------
 # Helpers / local fixtures
@@ -393,6 +398,39 @@ def test_model_inspector_gathers_and_saves_all_providers_offline(
 ) -> None:
     """Use this function to verify prep ends with provider metadata and usable Hydra config."""
     asyncio.run(asyncio.wait_for(_exercise_prep(tmp_path), timeout=60))
+
+
+@pytest.mark.parametrize(
+    ("adapter_class", "source", "expected"),
+    [
+        (UltralyticsAdapter, "ultralytics", ["details.size_divisor"]),
+        (HFAdapter, "hf_hub", []),
+    ],
+)
+def test_inspection_names_only_requirements_that_the_provider_documents(
+    adapter_class, source, expected, monkeypatch
+):
+    """Verify a documented size multiple is named, and an undocumented one is not mentioned."""
+    path = Path(__file__).parents[1] / "mcp/server/main.py"
+    spec = importlib.util.spec_from_file_location("model_inspector_server", path)
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    details = {"in_channels": 3, "input_size": [640, 640]}
+    inspected = (
+        ModelProperties(cv_task=[CVTask.DETECTION]),
+        {"details": details},
+    )
+    monkeypatch.setattr(
+        adapter_class,
+        "inspect",
+        create_autospec(adapter_class.inspect, return_value=inspected),
+    )
+    monkeypatch.setattr(server, "_resolve_adapter", lambda source: adapter_class())
+
+    result = json.loads(server.inspect_model(source, "yolo11n.pt"))
+
+    assert result["config"]["details"] == details
+    assert [item.split(":")[0] for item in result["missing"]] == expected
 
 
 def test_offline_registry_preserves_saved_data_when_replacement_fails(

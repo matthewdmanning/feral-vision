@@ -1,0 +1,25 @@
+# Written by the model inspector's save_model. details leaves out what the provider
+# does not state; read_from names its sources. output_size sets the training head.
+defaults:
+  - model_schema
+  - _self_
+
+architecture:
+  source: ultralytics
+  id: yolov8l-pose-p6.yaml
+  location: ultralytics.YOLO
+  location_type: import_path
+  output_size: {}
+  num_classes: null
+  kwargs: {}
+weights: null
+details:
+  in_channels: 3
+  output_size: {}
+  size_divisor: 64
+  read_from:
+  - architecture YAML
+  - small build
+  - https://docs.ultralytics.com/models/yolov8
+  - https://docs.ultralytics.com/tasks/pose
+  - https://docs.ultralytics.com/reference/utils/checks/

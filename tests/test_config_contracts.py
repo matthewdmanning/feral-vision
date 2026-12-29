@@ -75,6 +75,7 @@ def test_recipe_composes_without_missing_values(recipe_path: Path) -> None:
 
     assert _REQUIRED_CONCERNS <= set(cfg)
     assert isinstance(resolved_config, dict)
+    assert type(resolved_config["train"]["seed"]) is int
 
 
 @pytest.mark.parametrize("recipe_path", _recipe_paths(), ids=_config_name)
@@ -91,6 +92,12 @@ def test_recipe_rejects_unknown_structured_override() -> None:
         ConfigCompositionException, match="Could not override 'train.nope'"
     ):
         _compose_recipe(_CANONICAL_RECIPE, ["train.nope=1"])
+
+
+def test_recipe_requires_a_training_seed() -> None:
+    """A run without a seed cannot be repeated, so null is not a value."""
+    with pytest.raises(ConfigCompositionException, match="train.seed"):
+        _compose_recipe(_CANONICAL_RECIPE, ["train.seed=null"])
 
 
 def test_recipe_accepts_only_known_image_fits() -> None:
@@ -193,10 +200,10 @@ def test_model_variant_has_a_resolvable_source_location_and_schema(
     [path for root in _CONF_ROOTS for path in sorted((root / "model").glob("*.yaml"))],
     ids=lambda path: path.relative_to(_REPOSITORY_ROOT).as_posix(),
 )
-def test_model_variant_declares_the_input_channels_of_its_model(
+def test_model_variant_declares_the_input_facts_of_its_model(
     model_path: Path,
 ) -> None:
-    """The declared channel count is the one that the source's own model takes."""
+    """The declared channels and size facts are those that the source states."""
     with initialize_config_dir(
         version_base=None, config_dir=str(model_path.parents[1])
     ):
@@ -207,8 +214,30 @@ def test_model_variant_declares_the_input_channels_of_its_model(
     if cfg.model.architecture.source == "local":
         model_class = _resolve_dotted_name(cfg.model.architecture.location)
         facts = module_details(meta_build(model_class))
+        size_facts = ()  # a class states no image size
     else:
         _, metadata = get_adapter(cfg.model.architecture.source).inspect(cfg.model)
         facts = metadata["details"]
+        size_facts = ("input_size", "size_divisor", "fixed_input_size")
 
     assert required_image_channels(cfg) == facts["in_channels"]
+    for name in size_facts:
+        assert cfg.model.details[name] == facts.get(name)
+
+
+@pytest.mark.parametrize(
+    "model_path",
+    [
+        path
+        for root in _CONF_ROOTS
+        for path in sorted((root / "model").glob("*.yaml"))
+        if OmegaConf.load(path).architecture.source == "ultralytics"
+    ],
+    ids=lambda path: path.relative_to(_REPOSITORY_ROOT).as_posix(),
+)
+def test_ultralytics_model_variant_links_its_official_docs(model_path: Path) -> None:
+    """Each Ultralytics model config names the Ultralytics docs it was built from."""
+    sources = OmegaConf.load(model_path).details.get("read_from") or []
+    assert any(
+        str(source).startswith("https://docs.ultralytics.com/") for source in sources
+    )

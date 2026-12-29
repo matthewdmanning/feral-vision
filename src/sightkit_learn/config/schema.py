@@ -89,8 +89,10 @@ class ArchitectureDetails:
     """Architecture facts recorded by the model inspector or by hand.
 
     ``in_channels`` is required for training: see
-    :func:`~sightkit_learn.config.requirements.required_image_channels`. Training
-    does not read the other facts.
+    :func:`~sightkit_learn.config.requirements.required_image_channels`. The other
+    facts are optional, and are set only from what the provider documents.
+    :func:`~sightkit_learn.models.architecture.check_image_size` compares an image
+    size with the size facts.
 
     ``output_size`` holds the pretrained model's output sizes by name, such as
     ``classes`` and ``keypoints``, or ``out_features`` (the last layer's size)
@@ -103,6 +105,8 @@ class ArchitectureDetails:
     output_size: dict[str, int] = field(default_factory=dict)
     input_size: Optional[list[int]] = None  # [height, width] the weights expect
     min_input_size: Optional[list[int]] = None  # [height, width]
+    size_divisor: Optional[int] = None  # each image side must be a multiple of it
+    fixed_input_size: Optional[bool] = None  # True: only input_size is accepted
     num_params: Optional[int] = None
     read_from: list[str] = field(default_factory=list)
 
@@ -325,6 +329,7 @@ class TrainConfig:
     optim: OptimConfig = MISSING
     loss_fn: Optional[LossFnConfig] = None
     scheduler: Optional[SchedulerConfig] = None
+    seed: int = 0  # the only seed of a training run
 
 
 # --- Inference --------------------------------------------------------------

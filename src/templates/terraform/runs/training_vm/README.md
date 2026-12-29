@@ -89,9 +89,10 @@ The published Dataset Artifact is the input boundary:
 A `.dvc` tracker or `dvc.lock` is not created, required, or uploaded by this GPU
 workflow. Upstream dataset publication owns those concerns where applicable.
 
-No annotation format is assumed. COCO JSON, per-image YOLO or VOC files, CSV
+Staging assumes no annotation format. COCO JSON, per-image YOLO or VOC files, CSV
 lists, masks, and class directories without annotation files all stage the
-same way. The Run Recipe selects a reader that understands the format. A
+same way. The Run Recipe selects a reader that understands the format, and
+preflight blocks a Dataset that the built-in loader cannot read. A
 manifest without each file's `generation` and `sha256` is refused: publish that
 Dataset again under a new version.
 
@@ -104,7 +105,7 @@ scripts/cloud/build_training_image.sh \
   --project <project> \
   --region <region> \
   --repository <artifact-registry-repository> \
-  --image feral-vision-training \
+  --image feral-vision-gcp \
   --tag <immutable-build-tag> \
   --service-account <build-service-account-email>
 ```
@@ -155,7 +156,10 @@ terminal run record.
 
 The startup script logs major stages to the serial console:
 
+- `startup`
 - `mount_local_ssd`
+- `verify_container_runtime`
+- `authenticate_training_registry`
 - `pull_training_image`
 - `verify_dataset_artifact`
 - `stage_dataset_payload`

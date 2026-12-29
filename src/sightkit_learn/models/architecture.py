@@ -11,7 +11,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from omegaconf import OmegaConf
 from torch import nn
+
+from sightkit_learn.config.schema import ArchitectureDetails
 
 
 def meta_build(builder: Callable[[], nn.Module]) -> nn.Module:
@@ -88,6 +91,51 @@ def module_details(model: nn.Module) -> dict[str, Any]:
     return details
 
 
+def check_image_size(details: Any, image_size: int) -> None:
+    """Use this function to check a square image size against a model's recorded size facts.
+
+    Parameters
+    ----------
+    details : Any
+        ``model.details``: an :class:`~sightkit_learn.config.schema.ArchitectureDetails`,
+        a config node or mapping of that shape, or ``None``. Unknown facts are ignored.
+    image_size : int
+        Height and width of every image.
+
+    Raises
+    ------
+    ValueError
+        If the size is not positive, or if the model accepts only another size,
+        needs larger images, or needs sides that are a multiple of ``size_divisor``.
+    """
+    if image_size < 1:
+        raise ValueError(f"image size must be positive, not {image_size}")
+    if details is None:
+        return
+    # Merging onto the schema reads mappings too, and rejects misspelled facts.
+    facts: Any = OmegaConf.merge(OmegaConf.structured(ArchitectureDetails), details)
+    size, smallest = facts.input_size, facts.min_input_size
+    if (
+        facts.fixed_input_size
+        and size is not None
+        and any(side != image_size for side in size)
+    ):
+        raise ValueError(
+            f"image size {image_size} breaks model.details.fixed_input_size: the model"
+            f" accepts only input_size {list(size)} (height, width)"
+        )
+    if smallest is not None and image_size < max(smallest):
+        raise ValueError(
+            f"image size {image_size} is below model.details.min_input_size"
+            f" {list(smallest)} (height, width)"
+        )
+    if facts.size_divisor is not None and image_size % facts.size_divisor:
+        raise ValueError(
+            f"image size {image_size} is not a multiple of model.details.size_divisor"
+            f" {facts.size_divisor}"
+        )
+
+
 def _size(value: Any) -> list[int] | None:
     if value is None:
         return None
@@ -98,7 +146,7 @@ def _size(value: Any) -> list[int] | None:
 
 
 def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
-    """Use this function to read class, keypoint and input-size facts from a TorchVision weights enum.
+    """Use this function to read class, keypoint, channel and input-size facts from a TorchVision weights enum.
 
     Reads ``meta`` and ``transforms()`` of the default weights, which are part
     of the installed package; nothing is downloaded.
@@ -113,6 +161,8 @@ def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
         sizes["keypoints"] = len(meta["keypoint_names"])
     if sizes:
         details["output_size"] = sizes
+    if meta.get("num_params"):
+        details["num_params"] = meta["num_params"]
     if meta.get("min_size"):
         details["min_input_size"] = _size(meta["min_size"])
     transforms = weights.transforms()
@@ -121,4 +171,27 @@ def torchvision_weight_details(weights_enum: Any) -> dict[str, Any]:
     )
     if size:
         details["input_size"] = _size(size)
+    mean = getattr(transforms, "mean", None)
+    if mean is not None:
+        details["in_channels"] = len(mean)  # one mean for each channel
     return details
+
+
+def torchvision_detection_details(transform: Any) -> dict[str, Any]:
+    """Use this function to read the input size of a TorchVision detection model from its own resize step.
+
+    TorchVision documents that these models take images of any size and resize
+    them: SSD to ``fixed_size`` (width, height), and the others so that the
+    shorter side is ``min_size``. Several ``min_size`` values are for training;
+    inference uses the last one.
+
+    Parameters
+    ----------
+    transform : torchvision.models.detection.transform.GeneralizedRCNNTransform
+        ``model.transform`` of the detection model.
+    """
+    if transform.fixed_size is not None:
+        size = _size(transform.fixed_size[::-1])
+    else:
+        size = _size(transform.min_size[-1])
+    return {"input_size": size, "size_divisor": 1, "fixed_input_size": False}
