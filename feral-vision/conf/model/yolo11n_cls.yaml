@@ -15,6 +15,10 @@ details:
   in_channels: 3
   input_size: [224, 224]
   size_divisor: 1  # any size
-  read_from: [architecture YAML, Ultralytics defaults]
+  read_from:
+    - architecture YAML
+    - Ultralytics defaults
+    - https://docs.ultralytics.com/models/yolo11
+    - https://docs.ultralytics.com/tasks/classify
 
 weights: null

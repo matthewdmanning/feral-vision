@@ -1,0 +1,22 @@
+# Written by the model inspector's save_model. details leaves out what the provider
+# does not state; read_from names its sources. output_size sets the training head.
+defaults:
+  - model_schema
+  - _self_
+
+architecture:
+  source: ultralytics
+  id: yolo26m-obb.pt
+  location: ultralytics.YOLO
+  location_type: import_path
+  output_size: {}
+  num_classes: null
+  kwargs: {}
+weights: null
+details:
+  in_channels: 3
+  output_size: {}
+  read_from:
+  - architecture YAML
+  - https://docs.ultralytics.com/models/yolo26
+  - https://docs.ultralytics.com/tasks/obb

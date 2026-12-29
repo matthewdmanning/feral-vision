@@ -174,6 +174,14 @@ The type of model decides which method gives its facts:
   pose. ``size_divisor`` is the largest stride of a small random-weight build of
   the YAML on the CPU. It is 1 for classifiers, and it is left out for
   a YAML with a ``TorchVision`` layer, whose build would download weights.
+  ``read_from`` also gets the model and task docs pages that the YAML's
+  ``Model docs`` and ``Task docs`` header comments name, and, with a
+  ``size_divisor``, the ``check_imgsz`` reference that states the stride rule.
+  Other tasks, such as OBB, get no size facts, and a checkpoint with no matching
+  YAML, such as ``yolov8n-oiv7.pt``, gets no details. A P6 model, whose
+  ``size_divisor`` is 64, gets no ``input_size``: the default is for P3-P5
+  models, and the docs list P6 models at other sizes, such as 1280 for
+  ``yolov8x-pose-p6.pt``.
 * Torch Hub reads the published ``hubconf.py`` as text and parses declarations
   without importing or executing it. For ``pytorch/vision``, inspection also
   reads the installed TorchVision's builder documentation and weight enums,

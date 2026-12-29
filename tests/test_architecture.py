@@ -244,8 +244,25 @@ def test_ultralytics_details_come_from_architecture_yaml():
         "output_size": {},
         "input_size": [640, 640],
         "size_divisor": 32,
-        "read_from": ["architecture YAML", "Ultralytics defaults", "small build"],
+        "read_from": [
+            "architecture YAML",
+            "Ultralytics defaults",
+            "small build",
+            "https://docs.ultralytics.com/models/yolo11",
+            "https://docs.ultralytics.com/tasks/pose",
+            "https://docs.ultralytics.com/reference/utils/checks/",
+        ],
     }
+
+
+def test_ultralytics_p6_inspection_records_no_default_input_size():
+    """Use this function to verify a P6 model does not get the P3-P5 default size."""
+    cfg = OmegaConf.create(
+        {"architecture": {"id": "yolov8x-pose-p6.pt", "location": "ultralytics.YOLO"}}
+    )
+    _, metadata = UltralyticsAdapter().inspect(cfg)
+    assert "input_size" not in metadata["details"]
+    assert metadata["details"]["size_divisor"] == 64
 
 
 def test_ultralytics_inspection_never_builds_a_layer_that_downloads_weights():
@@ -279,9 +296,12 @@ def test_model_config_yaml_round_trips_and_refuses_silent_overwrite(tmp_path: Pa
     assert text.splitlines()[2:5] == ["defaults:", "  - model_schema", "  - _self_"]
     loaded = OmegaConf.load(path)
     del loaded["defaults"]
+    assert "input_size" not in loaded.details
+    assert "num_params" not in loaded.details
     merged = OmegaConf.merge(OmegaConf.structured(ModelConfig), loaded)
     assert merged.architecture.location_type.value == "url"
     assert merged.details.output_size == {"classes": 2}
+    assert merged.details.input_size is None
     with pytest.raises(ValueError, match="overwrite=True"):
         write_model_config(tmp_path, "classifier", config)
     config["architecture"]["location_type"] = "bogus"
