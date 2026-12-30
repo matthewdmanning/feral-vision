@@ -66,9 +66,10 @@ Repository-wide `dvc status --json` now succeeds. See
   `.dvc` metadata durably, and link the immutable training input to that version
   and its provenance. A pipeline lockfile is not required. Do not restore the
   removed broad output ownership or mutable whole-data synchronization.
-- **Build Dataset Variant publication on DVC (issue #138).**
-  No workflow produces a detection Variant. DVC is the only way to record a
-  Dataset modification or Variant. The removed
+- **Finish Dataset Variant publication on DVC (issue #138).**
+  `scripts/data/make_variant.py` corrects a Dataset and registers it with DVC by
+  hand. Open: start it from deployment preflight, and update the run's Parameter
+  Manager version to the new Artifact. The removed
   `scripts/cloud/materialize_detection_variant.sh` published straight through
   `publish_dataset_artifact` without DVC. Acceptance: start from the Hydra
   augmentation and data configs, register each Variant with DVC before

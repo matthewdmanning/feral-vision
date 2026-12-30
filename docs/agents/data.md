@@ -290,6 +290,34 @@ non-overlapping Dataset roots; retain the generated sibling `.dvc` metadata and
 Git ignore changes in Git. Ignore rules allow these metadata files under
 `data/` without including data files.
 
+## Correct a Dataset to fit its model
+
+Use `feral-vision/scripts/data/make_variant.py` on a CPU machine, never on a GPU
+VM. It compares a published Dataset with `model.details` of a Run Recipe, and
+reads no requirement from anywhere else:
+
+| Model fact | What the images must have | Correction |
+| --- | --- | --- |
+| `input_size` with `fixed_input_size` | That height and width | Shrink to fit, then pad |
+| `min_input_size` | At least that size | Pad |
+| `size_divisor` | Sides that are a multiple of it | Pad |
+| `in_channels` | That many channels, 1 or 3 | `ToGray` or `ToRGB` |
+
+A fact that the model config leaves unset is not corrected. `--kinds` selects
+`size`, `channels`, or both. A fitting Dataset changes nothing. Otherwise:
+
+1. The command derives an augmentation (name, `--seed`, Albumentations operations)
+   and applies it with `materialize_detection_variant`. Boxes stay valid.
+2. It checks that the Variant now fits. If not, nothing is registered.
+3. `scripts/data/register.sh` registers the Variant with DVC.
+4. It publishes a new Artifact. `dataset-artifact.json` holds the DVC `md5`, the
+   source Artifact URI, the operations, the seed, and the model.
+5. It logs the same record to MLflow.
+6. You commit the printed `.dvc` file and set the run's Dataset to the new
+   Artifact in its Parameter Manager version.
+
+GPU training reads only the published manifest.
+
 ## Remaining publication gaps
 
 - `feral-vision/deploy/cloudbuild.prepare.yaml` still calls the retained payload/manifest
@@ -298,10 +326,9 @@ Git ignore changes in Git. Ignore rules allow these metadata files under
   GPU training must continue consuming the published manifest without DVC.
 - `publish_dataset_artifact` checks directories and basic metadata, not
   annotation semantics, non-empty payloads, or full provenance.
-- No workflow produces a detection Dataset Variant. DVC is the only way to
-  record a Dataset modification or Variant, and the removed
-  `materialize_detection_variant.sh` published without it. Issue #138 tracks a
-  Variant workflow that registers each Variant with DVC.
+- The Variant workflow runs by hand. Preflight does not start it, and the
+  Parameter Manager version that names the Dataset is not updated by it: see
+  [Correct a Dataset to fit its model](#correct-a-dataset-to-fit-its-model).
 
 The publication Dockerfile is
 [`feral-vision/deploy/dataset-publisher/Dockerfile`](../../feral-vision/deploy/dataset-publisher/Dockerfile).

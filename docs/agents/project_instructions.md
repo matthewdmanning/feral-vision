@@ -149,6 +149,7 @@ Other agents route live cloud work to `google-cloud-engineer`.
 | project code or authored documentation | [Coding standards](coding-standards.md) | Documentation and code-quality requirements. |
 | user-facing chat, summaries, or an operator command | [User interactions](user-interactions.md) | User-facing collaboration preferences, CLI ownership, and copy-pasteable command requirements. Tool ownership: **Scripts and source code**. |
 | Python tests, fixtures, or model examples | [Test writing and review](testing.md) | Pytest best practices, mocking scope, and test-data rules. |
+| a published Dataset that does not fit the recipe's model, or a new Dataset Variant | [Correct a Dataset to fit its model](data.md#correct-a-dataset-to-fit-its-model) | Derive a correction from `model.details`, register the Variant with DVC, publish it. Tool ownership: **DVC**. |
 | a Cloud Storage path: where a raw source, Dataset version, model checkpoint, or run output goes | [Bucket layout](bucket-layout.md) | One folder rule named after Hydra config groups and files; earlier paths. |
 | data ingestion, dataset layout, or publication | [Data and ingestion](data.md) | Dataset layout, publication, lineage, and acquisition. Tool ownership: **DVC**. |
 | choosing an Ultralytics YOLO family or model config | [Ultralytics YOLO model families](../external_refs/ultralytics_yolo_models.md) | Tasks, benchmarks, strengths and weaknesses of YOLOv8, YOLO11 and YOLO26, and the YOLOv8 architecture variants, from the official docs. |

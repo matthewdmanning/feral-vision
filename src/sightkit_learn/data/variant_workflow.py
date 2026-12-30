@@ -1,0 +1,155 @@
+"""Correct a Dataset to fit its model, register the result with DVC, and publish it.
+
+DVC records the modification: the new Dataset Variant gets a ``.dvc`` file, and
+the published manifest links to it. Run this on a CPU machine; GPU training reads
+only the published manifest. Registration and publication are passed in, so the
+steps are tested with local stand-ins.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Callable, Collection
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from sightkit_learn.data.augmentations import materialize_detection_variant
+from sightkit_learn.data.image_measurements import read_image_measurements
+from sightkit_learn.data.variant_correction import (
+    CORRECTION_KINDS,
+    derive_correction,
+    find_mismatches,
+)
+
+Register = Callable[[Path], None]
+Publish = Callable[[Path, Path], str]
+LogRun = Callable[[dict[str, Any]], None]
+
+
+def dvc_md5(variant_root: Path) -> str:
+    """Use this function to read the DVC hash of a registered Dataset root.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the root has no sibling ``.dvc`` file, so it was not registered.
+    """
+    record = Path(f"{variant_root}.dvc")
+    outs = yaml.safe_load(record.read_text())["outs"]
+    return str(outs[0]["md5"])
+
+
+def correct_and_register(
+    *,
+    source_root: Path,
+    source_artifact_uri: str,
+    source_manifest: dict[str, Any],
+    details: Any,
+    variant_root: Path,
+    input_path: Path,
+    model_name: str,
+    name: str,
+    seed: int,
+    register: Register,
+    publish: Publish,
+    log_run: LogRun,
+    kinds: Collection[str] = CORRECTION_KINDS,
+) -> str | None:
+    """Use this function to make, register, and publish a corrected Dataset Variant.
+
+    The sizes and channels that the model states in ``details`` are compared with
+    the images of ``source_root``. A fitting Dataset changes nothing. Otherwise the
+    derived augmentation makes ``variant_root``, which must then fit; if it does
+    not, nothing is registered or published. DVC registration comes before
+    publication, and the manifest links to it.
+
+    Parameters
+    ----------
+    source_root : Path
+        Source Dataset with ``images/`` and YOLO ``annotations/``.
+    source_artifact_uri : str
+        Published Artifact that ``source_root`` came from.
+    source_manifest : dict[str, Any]
+        Its ``dataset-artifact.json``; ``files`` is not copied.
+    details : Any
+        ``model.details`` of the Run Recipe's model.
+    variant_root : Path
+        Empty folder for the new Dataset.
+    input_path : Path
+        Where to write ``dataset-input.json`` for the publisher.
+    model_name : str
+        Model config that stated the requirements, recorded as lineage.
+    name, seed : str, int
+        Name and seed of the derived augmentation, recorded with the Variant.
+    register : Callable[[Path], None]
+        Registers a Dataset root with DVC, such as ``scripts/data/register.sh``.
+    publish : Callable[[Path, Path], str]
+        Publishes ``(variant_root, input_path)`` and returns the Artifact URI.
+    log_run : Callable[[dict[str, Any]], None]
+        Records the lineage in MLflow.
+    kinds : Collection[str]
+        Which corrections are enabled.
+
+    Returns
+    -------
+    str or None
+        URI of the new Artifact, or ``None`` when the source already fits.
+
+    Raises
+    ------
+    ValueError
+        If the corrected Dataset still breaks a model fact.
+    """
+    measurements = read_image_measurements(source_root)
+    correction = derive_correction(
+        details, measurements, name=name, seed=seed, kinds=kinds
+    )
+    if correction is None:
+        return None
+    materialize_detection_variant(
+        source_root, variant_root, correction["ops"], seed=correction["seed"]
+    )
+    remaining = find_mismatches(details, read_image_measurements(variant_root), kinds)
+    if remaining:
+        raise ValueError(
+            "the correction does not fit the model: "
+            + "; ".join(f"{m.rule}: {m.images} image(s)" for m in remaining)
+        )
+
+    register(variant_root)
+    lineage = {
+        key: value for key, value in source_manifest.items() if key != "files"
+    } | {
+        "source_artifact_uri": source_artifact_uri,
+        "dvc": {"md5": dvc_md5(variant_root)},
+        "correction": {
+            **correction,
+            "model": model_name,
+            "mismatches": [
+                {"rule": m.rule, "images": m.images}
+                for m in find_mismatches(details, measurements, kinds)
+            ],
+        },
+    }
+    input_path.write_text(json.dumps(lineage, indent=2, sort_keys=True) + "\n")
+    uri = publish(variant_root, input_path)
+    log_run({**lineage, "artifact_uri": uri})
+    return uri
+
+
+def register_with_script(script: Path, cwd: Path) -> Register:
+    """Use this function to register Dataset roots with ``scripts/data/register.sh``."""
+    import subprocess
+
+    def register(root: Path) -> None:
+        subprocess.run(
+            ["bash", str(script), str(root)],
+            cwd=cwd,
+            check=True,
+            env=os.environ.copy(),
+        )
+
+    return register

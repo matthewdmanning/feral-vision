@@ -331,8 +331,10 @@ needs integration with the exact registered DVC Dataset version.
 Remaining training seam
 -----------------------
 
-No workflow produces a detection Dataset Variant yet. Issue #138 tracks one
-that registers each Variant with DVC before publication.
+``feral-vision/scripts/data/make_variant.py`` corrects a published Dataset to
+fit the model of a Run Recipe. It reads every requirement from ``model.details``,
+registers the new Variant with DVC, then publishes it. See
+``docs/agents/data.md``, section "Correct a Dataset to fit its model".
 
 VM staging accepts any annotation format, including class directories with
 no annotation files. Preflight checks that the stored payload is exactly the
