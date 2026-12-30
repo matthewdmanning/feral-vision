@@ -30,6 +30,8 @@ The harness fails before apply for repository or deployment drift including:
 - unreadable or malformed `dataset-artifact.json`;
 - a dataset payload with missing, replaced, or unlisted files compared with the
   pinned `dataset-artifact.json`, or with no images;
+- with a configured `train.dataloader`, image files whose sizes or channels break
+  a fact of `model.details`. The message names `scripts/data/make_variant.py`;
 - an image with two annotation files of the same type, when the built-in loader
   would read both;
 - insufficient observable CPU/GPU/external-IP/Local-SSD quota;

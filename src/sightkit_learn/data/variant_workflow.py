@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -153,3 +153,123 @@ def register_with_script(script: Path, cwd: Path) -> Register:
         )
 
     return register
+
+
+def loader_reads_file_sizes(cfg: Any) -> bool:
+    """Use this function to tell whether image file sizes reach the model.
+
+    The built-in loader resizes every image to ``data.image_size`` and converts it
+    to ``model.details.in_channels``, so the sizes and channels in the files do
+    not matter to it. A configured ``train.dataloader`` reads the files itself.
+
+    Parameters
+    ----------
+    cfg : Any
+        Composed recipe with ``train``.
+    """
+    return getattr(cfg.train, "dataloader", None) is not None
+
+
+def run_settings_for_variant(
+    settings: Mapping[str, Any], artifact_prefix: str, manifest_generation: int | str
+) -> dict[str, Any]:
+    """Use this function to point a run's settings at a new Dataset Artifact.
+
+    Parameters
+    ----------
+    settings : Mapping[str, Any]
+        The Parameter Manager version of the run: ``training_image``,
+        ``dataset_artifact_prefix``, and ``dataset_manifest_generation``.
+    artifact_prefix : str
+        ``data/<data config>/<version>`` of the new Artifact.
+    manifest_generation : int or str
+        Generation of the new ``dataset-artifact.json``. Kept as digits in a string.
+
+    Returns
+    -------
+    dict[str, Any]
+        A copy of ``settings`` with the Dataset replaced.
+
+    Raises
+    ------
+    KeyError
+        If ``settings`` lacks a key that a run needs.
+    """
+    for key in (
+        "training_image",
+        "dataset_artifact_prefix",
+        "dataset_manifest_generation",
+    ):
+        settings[key]
+    return {
+        **settings,
+        "dataset_artifact_prefix": artifact_prefix,
+        "dataset_manifest_generation": str(manifest_generation),
+    }
+
+
+def correct_published_dataset(
+    *,
+    storage: Any,
+    source_uri: str,
+    details: Any,
+    variant_root: Path,
+    model_name: str,
+    name: str,
+    seed: int,
+    register: Register,
+    publish: Publish,
+    log_run: LogRun,
+    kinds: Collection[str] = CORRECTION_KINDS,
+) -> tuple[str, int] | None:
+    """Use this function to correct a published Dataset Artifact and publish the Variant.
+
+    Parameters
+    ----------
+    storage : Any
+        Cloud Storage JSON API client from ``google_cloud.create_service``.
+    source_uri : str
+        Published Artifact to correct, without a trailing slash.
+    details, variant_root, model_name, name, seed, register, publish, log_run, kinds
+        As in :func:`correct_and_register`.
+
+    Returns
+    -------
+    tuple[str, int] or None
+        The new Artifact URI and the generation of its ``dataset-artifact.json``,
+        or ``None`` when the Dataset already fits.
+    """
+    import tempfile
+
+    from sightkit_learn.google_cloud import (
+        download_object,
+        download_prefix,
+        get_object,
+    )
+
+    source_uri = source_uri.rstrip("/")
+    with tempfile.TemporaryDirectory() as workspace:
+        workspace = Path(workspace)
+        download_prefix(storage, f"{source_uri}/payload", workspace / "source")
+        manifest = download_object(
+            storage, f"{source_uri}/dataset-artifact.json", workspace / "manifest.json"
+        )
+        uri = correct_and_register(
+            source_root=workspace / "source",
+            source_artifact_uri=source_uri,
+            source_manifest=json.loads(manifest.read_text()),
+            details=details,
+            variant_root=variant_root,
+            input_path=workspace / "dataset-input.json",
+            model_name=model_name,
+            name=name,
+            seed=seed,
+            register=register,
+            publish=publish,
+            log_run=log_run,
+            kinds=kinds,
+        )
+    if uri is None:
+        return None
+    generation = int(get_object(storage, f"{uri}/dataset-artifact.json")["generation"])
+    return uri, generation

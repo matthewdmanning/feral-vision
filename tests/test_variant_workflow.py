@@ -166,3 +166,37 @@ def test_registration_with_real_dvc_restores_the_variant(tmp_path: Path) -> None
         ["dvc", "checkout", "data/variant.dvc"], cwd=repo, check=True, timeout=60
     )
     assert (variant / "images/a.png").is_file()
+
+
+def test_run_settings_point_at_the_new_artifact() -> None:
+    from sightkit_learn.data.variant_workflow import run_settings_for_variant
+
+    old = {
+        "training_image": "image@sha256:abc",
+        "dataset_artifact_prefix": "data/raw/v1",
+        "dataset_manifest_generation": "5",
+    }
+
+    new = run_settings_for_variant(old, "data/fixed/v1", 99)
+
+    assert new == {
+        **old,
+        "dataset_artifact_prefix": "data/fixed/v1",
+        "dataset_manifest_generation": "99",
+    }
+    assert old["dataset_artifact_prefix"] == "data/raw/v1"
+    with pytest.raises(KeyError):
+        run_settings_for_variant({"training_image": "x"}, "data/fixed/v1", 1)
+
+
+def test_only_a_configured_dataloader_reads_file_sizes() -> None:
+    from omegaconf import OmegaConf
+
+    from sightkit_learn.data.variant_workflow import loader_reads_file_sizes
+
+    assert not loader_reads_file_sizes(
+        OmegaConf.create({"train": {"dataloader": None}})
+    )
+    assert loader_reads_file_sizes(
+        OmegaConf.create({"train": {"dataloader": {"_target_": "x.y"}}})
+    )

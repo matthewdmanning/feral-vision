@@ -68,8 +68,8 @@ Repository-wide `dvc status --json` now succeeds. See
   removed broad output ownership or mutable whole-data synchronization.
 - **Finish Dataset Variant publication on DVC (issue #138).**
   `scripts/data/make_variant.py` corrects a Dataset and registers it with DVC by
-  hand. Open: start it from deployment preflight, and update the run's Parameter
-  Manager version to the new Artifact. The removed
+  hand. Preflight blocks a mismatch and names the command; starting the command from
+  preflight is open. The removed
   `scripts/cloud/materialize_detection_variant.sh` published straight through
   `publish_dataset_artifact` without DVC. Acceptance: start from the Hydra
   augmentation and data configs, register each Variant with DVC before

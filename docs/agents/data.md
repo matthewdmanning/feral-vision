@@ -303,6 +303,13 @@ reads no requirement from anywhere else:
 | `size_divisor` | Sides that are a multiple of it | Pad |
 | `in_channels` | That many channels, 1 or 3 | `ToGray` or `ToRGB` |
 
+Only a recipe with its own `train.dataloader` reads image files as they are. The
+built-in loader resizes every image to `data.image_size` and converts it to
+`in_channels`, so for it the command changes nothing. Deployment preflight
+(`dataset_fits_model_files`) blocks a Dataset whose files break a model fact when
+the recipe has a `train.dataloader`, and names this command. Preflight never
+changes a Dataset.
+
 A fact that the model config leaves unset is not corrected. `--kinds` selects
 `size`, `channels`, or both. A fitting Dataset changes nothing. Otherwise:
 
@@ -313,8 +320,10 @@ A fact that the model config leaves unset is not corrected. `--kinds` selects
 4. It publishes a new Artifact. `dataset-artifact.json` holds the DVC `md5`, the
    source Artifact URI, the operations, the seed, and the model.
 5. It logs the same record to MLflow.
-6. You commit the printed `.dvc` file and set the run's Dataset to the new
-   Artifact in its Parameter Manager version.
+6. You commit the printed `.dvc` file. With `--run-parameter`, `--project`,
+   `--from-run-id` and `--new-run-id`, the command also creates a Parameter
+   Manager version that copies the old run settings and names the new Artifact
+   and its manifest generation. Plan with the new `run_id`.
 
 GPU training reads only the published manifest.
 
@@ -326,8 +335,8 @@ GPU training reads only the published manifest.
   GPU training must continue consuming the published manifest without DVC.
 - `publish_dataset_artifact` checks directories and basic metadata, not
   annotation semantics, non-empty payloads, or full provenance.
-- The Variant workflow runs by hand. Preflight does not start it, and the
-  Parameter Manager version that names the Dataset is not updated by it: see
+- The Variant workflow runs by hand. Preflight detects a mismatch but does not
+  start it: see
   [Correct a Dataset to fit its model](#correct-a-dataset-to-fit-its-model).
 
 The publication Dockerfile is

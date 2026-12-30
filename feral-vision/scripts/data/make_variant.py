@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import argparse
 import json
-import tempfile
 from pathlib import Path
 
 import mlflow
+import yaml
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
@@ -26,19 +26,48 @@ from sightkit_learn.config.store import register_configs
 from sightkit_learn.data.dataset_artifact import publish_dataset_artifact
 from sightkit_learn.data.variant_correction import CORRECTION_KINDS
 from sightkit_learn.data.variant_workflow import (
-    correct_and_register,
+    correct_published_dataset,
+    loader_reads_file_sizes,
     register_with_script,
+    run_settings_for_variant,
 )
 from sightkit_learn.google_cloud import (
     create_service,
-    download_object,
-    download_prefix,
+    execute,
+    render_parameter,
     storage_client,
 )
 
 PRODUCTION_ROOT = Path(__file__).resolve().parents[2]
 CONF = PRODUCTION_ROOT / "conf"
 REGISTER_SCRIPT = Path(__file__).with_name("register.sh")
+
+
+def write_run_settings(args: argparse.Namespace, generation: int) -> None:
+    """Create a run-settings version that names the new Artifact; copy the rest."""
+    import base64
+
+    old = yaml.safe_load(
+        render_parameter(args.project, args.run_parameter, args.from_run_id)
+    )
+    new = run_settings_for_variant(old, args.artifact_prefix, generation)
+    versions = (
+        create_service("parametermanager", "v1")
+        .projects()
+        .locations()
+        .parameters()
+        .versions()
+    )
+    parent = f"projects/{args.project}/locations/global/parameters/{args.run_parameter}"
+    data = base64.b64encode(yaml.safe_dump(new).encode()).decode()
+    execute(
+        versions.create(
+            parent=parent,
+            parameterVersionId=args.new_run_id,
+            body={"payload": {"data": data}},
+        )
+    )
+    print(f"Created run settings version {args.new_run_id}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +95,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--retention-days", type=int, default=365)
     parser.add_argument(
         "--kinds", nargs="+", default=list(CORRECTION_KINDS), choices=CORRECTION_KINDS
+    )
+    parser.add_argument(
+        "--run-parameter", help="Parameter Manager parameter of the run settings."
+    )
+    parser.add_argument("--project", help="Project that owns the parameter.")
+    parser.add_argument("--from-run-id", help="Existing version to copy.")
+    parser.add_argument(
+        "--new-run-id", help="Version to create, pointing at the new Artifact."
     )
     parser.add_argument("overrides", nargs="*", help="Hydra overrides.")
     args = parser.parse_args(argv)
@@ -112,32 +149,32 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
 
-    with tempfile.TemporaryDirectory() as workspace:
-        workspace = Path(workspace)
-        source_root = workspace / "source"
-        download_prefix(storage, f"{source_uri}/payload", source_root)
-        manifest_path = download_object(
-            storage, f"{source_uri}/dataset-artifact.json", workspace / "manifest.json"
+    if not loader_reads_file_sizes(cfg):
+        print(
+            "Recipe uses the built-in loader. It resizes every image to data.image_size"
+            " and converts channels, so file sizes do not matter. Nothing was changed."
         )
-        uri = correct_and_register(
-            source_root=source_root,
-            source_artifact_uri=source_uri,
-            source_manifest=json.loads(manifest_path.read_text()),
-            details=details,
-            variant_root=variant_root,
-            input_path=workspace / "dataset-input.json",
-            model_name=str(cfg.model.architecture.id),
-            name=f"correct_{args.recipe}",
-            seed=args.seed,
-            register=register_with_script(REGISTER_SCRIPT, args.dvc_repo),
-            publish=publish,
-            log_run=log_run,
-            kinds=args.kinds,
-        )
+        return 0
+    result = correct_published_dataset(
+        storage=storage,
+        source_uri=source_uri,
+        details=details,
+        variant_root=variant_root,
+        model_name=str(cfg.model.architecture.id),
+        name=f"correct_{args.recipe}",
+        seed=args.seed,
+        register=register_with_script(REGISTER_SCRIPT, args.dvc_repo),
+        publish=publish,
+        log_run=log_run,
+        kinds=args.kinds,
+    )
+    uri = None if result is None else result[0]
     if uri is None:
         print("The Dataset already fits the model. Nothing was registered.")
         return 0
     print(f"Published {uri}")
+    if args.run_parameter:
+        write_run_settings(args, result[1])
     print(f"git add {variant_root}.dvc")
     return 0
 

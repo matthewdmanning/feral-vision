@@ -42,7 +42,10 @@ from sightkit_learn.config.requirements import (
 )
 from sightkit_learn.config.store import register_configs
 from sightkit_learn.data.annotations import ANNOTATION_TYPES, group_annotation_files
+from sightkit_learn.data.image_measurements import read_image_measurements
 from sightkit_learn.data.stage_dataset_artifact import check_payload, manifest_files
+from sightkit_learn.data.variant_correction import find_mismatches
+from sightkit_learn.data.variant_workflow import loader_reads_file_sizes
 from sightkit_learn.google_cloud import (
     CLOUD_PLATFORM,
     create_service,
@@ -763,6 +766,72 @@ def _dataset_fit_checks(
         _record_finding(checkpoint, check_box_files(cfg, labels), reporter)
 
 
+def _variant_fit_check(
+    storage: Any,
+    dataset_uri: str,
+    cfg: Any,
+    files: dict[str, dict[str, Any]],
+    reporter: Reporter,
+) -> None:
+    """Block a Dataset whose image files break a fact of ``model.details``.
+
+    Only a configured ``train.dataloader`` reads the files as they are. The
+    built-in loader resizes and converts them, so this check does not apply to it.
+    On a mismatch, the detail names the command that corrects and registers a
+    Variant with DVC; preflight never changes a Dataset itself.
+
+    Parameters
+    ----------
+    storage : Any
+        Cloud Storage JSON API client.
+    dataset_uri : str
+        Dataset Artifact URI, without a trailing slash.
+    cfg : Any
+        Composed recipe.
+    files : dict[str, dict[str, Any]]
+        Payload files that ``dataset-artifact.json`` lists.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+    """
+    checkpoint, name = "GCP_PREREQUISITES", "dataset_fits_model_files"
+    if not loader_reads_file_sizes(cfg):
+        reporter.record(
+            checkpoint,
+            name,
+            "PASS",
+            "the built-in loader resizes and converts every image",
+        )
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        reporter.api(
+            checkpoint,
+            "dataset_images_download",
+            lambda: [
+                download_object(
+                    storage,
+                    f"{dataset_uri}/payload/{file}#{files[file]['generation']}",
+                    root / file,
+                )
+                for file in files
+                if file.startswith(("images/", "annotations/"))
+            ],
+            lambda paths: f"{len(paths)} files",
+        )
+        mismatches = find_mismatches(cfg.model.details, read_image_measurements(root))
+    if not mismatches:
+        reporter.record(checkpoint, name, "PASS", "image sizes and channels fit")
+        return
+    found = "; ".join(f"{m.rule}: {m.images} image(s)" for m in mismatches)
+    reporter.assertion(
+        checkpoint,
+        name,
+        False,
+        f"{found}. Correct and register a Variant with feral-vision/scripts/data/"
+        f"make_variant.py {cfg.get('recipe', '<recipe>')} {dataset_uri} <data/name/version>",
+    )
+
+
 def _annotation_checks(cfg: Any, files: Iterable[str], reporter: Reporter) -> None:
     """Check images that have more than one annotation file.
 
@@ -946,6 +1015,7 @@ def _cloud_checks(
     _dataset_fit_checks(
         storage, dataset_uri, cfg, manifest["files"], reporter, report_dir
     )
+    _variant_fit_check(storage, dataset_uri, cfg, manifest["files"], reporter)
 
     region_info = get(
         "regional_quota_snapshot",

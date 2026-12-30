@@ -408,3 +408,54 @@ def test_report_passes_only_after_the_last_check(
     reporter.write(tmp_path, {})
     report = json.loads((tmp_path / "preflight-report.json").read_text())
     assert report["status"] == status
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+@pytest.mark.parametrize(
+    ("dataloader", "image_size", "statuses"),
+    [
+        (None, (50, 70), ["PASS"]),
+        ({"_target_": "x.y"}, (64, 96), ["PASS", "PASS"]),
+        ({"_target_": "x.y"}, (50, 70), ["PASS", "FAIL"]),
+    ],
+    ids=["built-in loader", "files fit", "files break size_divisor"],
+)
+def test_preflight_blocks_files_that_break_the_model_facts(
+    tree: Path,
+    tmp_path: Path,
+    dataloader: dict | None,
+    image_size: tuple[int, int],
+    statuses: list[str],
+) -> None:
+    """Only a configured dataloader reads file sizes, so only it can be blocked."""
+    import cv2
+    import numpy as np
+    from omegaconf import OmegaConf
+
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    check = namespace["_variant_fit_check"]
+
+    def fake_download(storage, uri, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.suffix == ".png":
+            image = np.zeros((*image_size, 3), dtype=np.uint8)
+            cv2.imwrite(str(path), image)
+        else:
+            path.write_text("0 0.5 0.5 0.4 0.4\n")
+        return path
+
+    check.__globals__["download_object"] = fake_download
+    cfg = OmegaConf.create(
+        {
+            "model": {"details": {"size_divisor": 32}},
+            "train": {"dataloader": dataloader},
+        }
+    )
+    files = {"images/a.png": {"generation": 1}, "annotations/a.txt": {"generation": 2}}
+    reporter = namespace["Reporter"]()
+
+    blocked = pytest.raises(namespace["PreflightFailure"])
+    with blocked if "FAIL" in statuses else nullcontext():
+        check(None, "gs://bucket/data/d/v1", cfg, files, reporter)
+
+    assert [result.status for result in reporter.results][-len(statuses) :] == statuses
