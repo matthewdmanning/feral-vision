@@ -2,7 +2,10 @@
 
 This directory contains the **pre-deployment** gate for the canonical single-VM
 GPU training job. It runs before `terraform apply`. It needs no local Docker.
-It never creates a GPU VM.
+It never creates a GPU VM. It never applies Terraform. With
+`--variant-dvc-repo` and `--variant-run-id` it may also change its output: it corrects
+a Dataset that breaks `model.details`, registers the Variant with DVC, publishes it,
+and creates a run-settings version, then fails so you repeat it with the new `run_id`.
 
 ## What it catches
 
@@ -31,7 +34,8 @@ The harness fails before apply for repository or deployment drift including:
 - a dataset payload with missing, replaced, or unlisted files compared with the
   pinned `dataset-artifact.json`, or with no images;
 - with a configured `train.dataloader`, image files whose sizes or channels break
-  a fact of `model.details`. The message names `scripts/data/make_variant.py`;
+  a fact of `model.details`. With the flags above, preflight corrects it; without
+  them the message names `scripts/data/make_variant.py`;
 - an image with two annotation files of the same type, when the built-in loader
   would read both;
 - insufficient observable CPU/GPU/external-IP/Local-SSD quota;

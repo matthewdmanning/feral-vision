@@ -307,8 +307,13 @@ Only a recipe with its own `train.dataloader` reads image files as they are. The
 built-in loader resizes every image to `data.image_size` and converts it to
 `in_channels`, so for it the command changes nothing. Deployment preflight
 (`dataset_fits_model_files`) blocks a Dataset whose files break a model fact when
-the recipe has a `train.dataloader`, and names this command. Preflight never
-changes a Dataset.
+the recipe has a `train.dataloader`. Preflight may change its output: with
+`--variant-dvc-repo` and `--variant-run-id` it runs this workflow itself, names
+the Variant `data/<data config>-fit/<version>`, and creates a run-settings
+version called `--variant-run-id`. The saved plan then names the old Dataset, so
+preflight still fails; commit the printed `.dvc` file and repeat it with
+`--var run_id=<that run id>`. Without the flags, preflight only names this
+command.
 
 A fact that the model config leaves unset is not corrected. `--kinds` selects
 `size`, `channels`, or both. A fitting Dataset changes nothing. Otherwise:

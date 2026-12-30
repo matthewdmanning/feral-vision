@@ -14,11 +14,8 @@ Afterwards, commit the printed ``.dvc`` file and point the run at the new Artifa
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
-import mlflow
-import yaml
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
@@ -28,46 +25,15 @@ from sightkit_learn.data.variant_correction import CORRECTION_KINDS
 from sightkit_learn.data.variant_workflow import (
     correct_published_dataset,
     loader_reads_file_sizes,
+    log_variant_to_mlflow,
     register_with_script,
-    run_settings_for_variant,
+    write_run_settings,
 )
-from sightkit_learn.google_cloud import (
-    create_service,
-    execute,
-    render_parameter,
-    storage_client,
-)
+from sightkit_learn.google_cloud import create_service, storage_client
 
 PRODUCTION_ROOT = Path(__file__).resolve().parents[2]
 CONF = PRODUCTION_ROOT / "conf"
 REGISTER_SCRIPT = Path(__file__).with_name("register.sh")
-
-
-def write_run_settings(args: argparse.Namespace, generation: int) -> None:
-    """Create a run-settings version that names the new Artifact; copy the rest."""
-    import base64
-
-    old = yaml.safe_load(
-        render_parameter(args.project, args.run_parameter, args.from_run_id)
-    )
-    new = run_settings_for_variant(old, args.artifact_prefix, generation)
-    versions = (
-        create_service("parametermanager", "v1")
-        .projects()
-        .locations()
-        .parameters()
-        .versions()
-    )
-    parent = f"projects/{args.project}/locations/global/parameters/{args.run_parameter}"
-    data = base64.b64encode(yaml.safe_dump(new).encode()).decode()
-    execute(
-        versions.create(
-            parent=parent,
-            parameterVersionId=args.new_run_id,
-            body={"payload": {"data": data}},
-        )
-    )
-    print(f"Created run settings version {args.new_run_id}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -111,9 +77,6 @@ def main(argv: list[str] | None = None) -> int:
     with initialize_config_dir(version_base=None, config_dir=str(CONF)):
         cfg = compose(config_name=f"runs/{args.recipe}", overrides=args.overrides)
     details = OmegaConf.to_container(cfg.model.details, resolve=True)
-    tracking = cfg.tracking
-    mlflow.set_tracking_uri(tracking.tracking_uri)
-    mlflow.set_experiment(tracking.experiment_name)
 
     source_uri = args.source_uri.rstrip("/")
     variant_root = args.variant_root or (
@@ -132,22 +95,12 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     def log_run(record: dict) -> None:
-        with mlflow.start_run(run_name=f"variant-{args.artifact_prefix}"):
-            mlflow.log_params(
-                {
-                    "source_artifact_uri": record["source_artifact_uri"],
-                    "model": record["correction"]["model"],
-                    "seed": record["correction"]["seed"],
-                    "operations": json.dumps(record["correction"]["ops"]),
-                    "mismatches": json.dumps(record["correction"]["mismatches"]),
-                }
-            )
-            mlflow.set_tags(
-                {
-                    "dvc_md5": record["dvc"]["md5"],
-                    "artifact_uri": record["artifact_uri"],
-                }
-            )
+        log_variant_to_mlflow(
+            record,
+            tracking_uri=cfg.tracking.tracking_uri,
+            experiment_name=cfg.tracking.experiment_name,
+            run_name=f"variant-{args.artifact_prefix}",
+        )
 
     if not loader_reads_file_sizes(cfg):
         print(
@@ -174,7 +127,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(f"Published {uri}")
     if args.run_parameter:
-        write_run_settings(args, result[1])
+        write_run_settings(
+            project=args.project,
+            parameter=args.run_parameter,
+            from_run_id=args.from_run_id,
+            new_run_id=args.new_run_id,
+            artifact_prefix=args.artifact_prefix,
+            manifest_generation=result[1],
+        )
+        print(f"Created run settings version {args.new_run_id}")
     print(f"git add {variant_root}.dvc")
     return 0
 

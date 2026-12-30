@@ -459,3 +459,69 @@ def test_preflight_blocks_files_that_break_the_model_facts(
         check(None, "gs://bucket/data/d/v1", cfg, files, reporter)
 
     assert [result.status for result in reporter.results][-len(statuses) :] == statuses
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+def test_preflight_corrects_the_dataset_and_stops_the_stale_run(
+    tree: Path, tmp_path: Path
+) -> None:
+    """With a correction configured, preflight publishes a Variant and re-points the run."""
+    import cv2
+    import numpy as np
+    from omegaconf import OmegaConf
+
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    check = namespace["_variant_fit_check"]
+    globals_ = check.__globals__
+    calls: dict[str, object] = {}
+
+    def fake_download(storage, uri, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.suffix == ".png":
+            cv2.imwrite(str(path), np.zeros((50, 70, 3), dtype=np.uint8))
+        else:
+            path.write_text("0 0.5 0.5 0.4 0.4\n")
+        return path
+
+    def fake_correct(**kwargs):
+        calls["variant_root"] = kwargs["variant_root"]
+        calls["details"] = kwargs["details"]
+        return "gs://bucket/data/d-fit/v1", 42
+
+    def fake_write(**kwargs):
+        calls["settings"] = kwargs
+
+    globals_.update(
+        download_object=fake_download,
+        correct_published_dataset=fake_correct,
+        write_run_settings=fake_write,
+    )
+    cfg = OmegaConf.create(
+        {
+            "model": {"details": {"size_divisor": 32}, "architecture": {"id": "m"}},
+            "train": {"dataloader": {"_target_": "x.y"}},
+            "tracking": {"tracking_uri": "x", "experiment_name": "e"},
+        }
+    )
+    files = {"images/a.png": {"generation": 1}, "annotations/a.txt": {"generation": 2}}
+    facts = {"project_id": "p", "run_id": "old-run", "run_parameter": "settings"}
+    correction = namespace["VariantCorrection"](
+        dvc_repo=tmp_path, new_run_id="new-run", seed=3
+    )
+    reporter = namespace["Reporter"]()
+
+    with pytest.raises(namespace["PreflightFailure"]):
+        check(None, "gs://bucket/data/d/v1", cfg, files, reporter, facts, correction)
+
+    assert calls["variant_root"] == tmp_path / "data" / "d-fit" / "v1"
+    assert calls["settings"] == {
+        "project": "p",
+        "parameter": "settings",
+        "from_run_id": "old-run",
+        "new_run_id": "new-run",
+        "artifact_prefix": "data/d-fit/v1",
+        "manifest_generation": 42,
+    }
+    last = reporter.results[-1]
+    assert (last.name, last.status) == ("rerun_with_corrected_dataset", "FAIL")
+    assert "--var run_id=new-run" in last.detail

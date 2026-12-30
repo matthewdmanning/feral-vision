@@ -273,3 +273,77 @@ def correct_published_dataset(
         return None
     generation = int(get_object(storage, f"{uri}/dataset-artifact.json")["generation"])
     return uri, generation
+
+
+def log_variant_to_mlflow(
+    record: Mapping[str, Any], *, tracking_uri: str, experiment_name: str, run_name: str
+) -> None:
+    """Use this function to record how a Variant was made, with its DVC version.
+
+    Parameters
+    ----------
+    record : Mapping[str, Any]
+        The lineage that :func:`correct_and_register` passes to ``log_run``.
+    tracking_uri, experiment_name : str
+        MLflow tracking settings of the recipe.
+    run_name : str
+        Name of the MLflow run.
+    """
+    import mlflow
+
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_experiment(experiment_name)
+    correction = record["correction"]
+    with mlflow.start_run(run_name=run_name):
+        mlflow.log_params(
+            {
+                "source_artifact_uri": record["source_artifact_uri"],
+                "model": correction["model"],
+                "seed": correction["seed"],
+                "operations": json.dumps(correction["ops"]),
+                "mismatches": json.dumps(correction["mismatches"]),
+            }
+        )
+        mlflow.set_tags(
+            {"dvc_md5": record["dvc"]["md5"], "artifact_uri": record["artifact_uri"]}
+        )
+
+
+def write_run_settings(
+    *,
+    project: str,
+    parameter: str,
+    from_run_id: str,
+    new_run_id: str,
+    artifact_prefix: str,
+    manifest_generation: int,
+) -> None:
+    """Use this function to create a run-settings version that names a new Artifact.
+
+    The new Parameter Manager version copies the settings of ``from_run_id`` and
+    replaces the Dataset prefix and manifest generation.
+    """
+    import base64
+
+    from sightkit_learn.google_cloud import create_service, execute, render_parameter
+
+    old = yaml.safe_load(render_parameter(project, parameter, from_run_id))
+    new = run_settings_for_variant(old, artifact_prefix, manifest_generation)
+    versions = (
+        create_service("parametermanager", "v1")
+        .projects()
+        .locations()
+        .parameters()
+        .versions()
+    )
+    execute(
+        versions.create(
+            parent=f"projects/{project}/locations/global/parameters/{parameter}",
+            parameterVersionId=new_run_id,
+            body={
+                "payload": {
+                    "data": base64.b64encode(yaml.safe_dump(new).encode()).decode()
+                }
+            },
+        )
+    )

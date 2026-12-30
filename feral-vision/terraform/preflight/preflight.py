@@ -3,7 +3,11 @@
 
 This command never applies Terraform. It validates the repository layout,
 Terraform configuration and saved plan, required GCP resources, and the exact
-published Dataset Artifact manifest. A passing run writes a hash-pinned
+published Dataset Artifact manifest. With ``--variant-dvc-repo`` it may also
+change its output: when a recipe's own dataloader reads image files that break
+``model.details``, it makes a corrected Dataset Variant, registers it with DVC,
+publishes it, and creates a new run-settings version. The saved plan is then
+stale, so the run fails until it is repeated with the new ``run_id``. A passing run writes a hash-pinned
 deployment-manifest.json consumed by scripts/runs/deploy_training_vm.sh.
 """
 
@@ -46,7 +50,17 @@ from sightkit_learn.data.annotations import ANNOTATION_TYPES, group_annotation_f
 from sightkit_learn.data.image_measurements import read_image_measurements
 from sightkit_learn.data.stage_dataset_artifact import check_payload, manifest_files
 from sightkit_learn.data.variant_correction import find_mismatches
-from sightkit_learn.data.variant_workflow import loader_reads_file_sizes
+from sightkit_learn.data.variant_workflow import (
+    correct_published_dataset,
+    loader_reads_file_sizes,
+    log_variant_to_mlflow,
+    register_with_script,
+    write_run_settings,
+)
+from sightkit_learn.storage_layout import (
+    dataset_artifact_prefix,
+    parse_dataset_artifact_prefix,
+)
 from sightkit_learn.google_cloud import (
     CLOUD_PLATFORM,
     create_service,
@@ -78,6 +92,25 @@ class CheckResult:
     detail: str
     duration_seconds: float = 0.0
     command: list[str] | None = None
+
+
+@dataclass(frozen=True)
+class VariantCorrection:
+    """Settings that let preflight correct a Dataset and re-point the run.
+
+    Parameters
+    ----------
+    dvc_repo : Path
+        DVC repository that registers the Variant.
+    new_run_id : str
+        ``run_id`` of the run-settings version that names the new Artifact.
+    seed : int
+        Seed of the correction, recorded with the Variant.
+    """
+
+    dvc_repo: Path
+    new_run_id: str
+    seed: int
 
 
 class PreflightFailure(RuntimeError):
@@ -631,6 +664,9 @@ def _plan_checks(plan: dict[str, Any], reporter: Reporter) -> dict[str, Any]:
 
     return {
         "run_id": _output(plan, "run_id"),
+        "run_parameter": plan.get("variables", {})
+        .get("run_parameter", {})
+        .get("value"),
         "project_id": _output(plan, "project_id"),
         "zone": _output(plan, "trainer_zone"),
         "network_name": _output(plan, "network_name"),
@@ -780,13 +816,17 @@ def _variant_fit_check(
     cfg: Any,
     files: dict[str, dict[str, Any]],
     reporter: Reporter,
+    facts: dict[str, Any] | None = None,
+    correction: VariantCorrection | None = None,
 ) -> None:
     """Block a Dataset whose image files break a fact of ``model.details``.
 
     Only a configured ``train.dataloader`` reads the files as they are. The
     built-in loader resizes and converts them, so this check does not apply to it.
-    On a mismatch, the detail names the command that corrects and registers a
-    Variant with DVC; preflight never changes a Dataset itself.
+    On a mismatch the run fails, because its Dataset does not fit. With
+    ``correction``, preflight first makes a corrected Variant, registers it with
+    DVC, publishes it, and creates a run-settings version for it. Without it, the
+    detail names the command that does the same by hand.
 
     Parameters
     ----------
@@ -800,6 +840,11 @@ def _variant_fit_check(
         Payload files that ``dataset-artifact.json`` lists.
     reporter : Reporter
         Blocking preflight checkpoint recorder.
+    facts : dict[str, Any] or None
+        Plan facts: ``project_id``, ``run_id``, and ``run_parameter``. Needed with
+        ``correction``.
+    correction : VariantCorrection or None
+        Makes preflight correct the Dataset itself.
     """
     checkpoint, name = "GCP_PREREQUISITES", "dataset_fits_model_files"
     if not loader_reads_file_sizes(cfg):
@@ -831,12 +876,104 @@ def _variant_fit_check(
         reporter.record(checkpoint, name, "PASS", "image sizes and channels fit")
         return
     found = "; ".join(f"{m.rule}: {m.images} image(s)" for m in mismatches)
+    if correction is not None and facts is not None:
+        _correct_variant(storage, dataset_uri, cfg, facts, correction, reporter, found)
     reporter.assertion(
         checkpoint,
         name,
         False,
         f"{found}. Correct and register a Variant with feral-vision/scripts/data/"
         f"make_variant.py {cfg.get('recipe', '<recipe>')} {dataset_uri} <data/name/version>",
+    )
+
+
+def _correct_variant(
+    storage: Any,
+    dataset_uri: str,
+    cfg: Any,
+    facts: dict[str, Any],
+    correction: VariantCorrection,
+    reporter: Reporter,
+    found: str,
+) -> None:
+    """Correct a Dataset, register the Variant with DVC, and re-point the run.
+
+    Always ends the run: the saved plan names the old Dataset, so preflight has
+    to be repeated with ``run_id`` set to ``correction.new_run_id``.
+    """
+    checkpoint, name = "GCP_PREREQUISITES", "dataset_corrected"
+    bucket, source_prefix, _ = split_gcs_uri(dataset_uri)
+    data_config, version = parse_dataset_artifact_prefix(source_prefix)
+    new_prefix = dataset_artifact_prefix(f"{data_config}-fit", version)
+
+    variant_root = correction.dvc_repo / "data" / f"{data_config}-fit" / version
+
+    def publish(root: Path, input_path: Path) -> str:
+        from sightkit_learn.data.dataset_artifact import publish_dataset_artifact
+        from sightkit_learn.google_cloud import storage_client
+
+        return publish_dataset_artifact(
+            storage_client(),
+            bucket_name=bucket,
+            artifact_prefix=new_prefix,
+            payload_root=root,
+            input_path=input_path,
+            retention_days=365,
+        )
+
+    def log_run(record: dict[str, Any]) -> None:
+        log_variant_to_mlflow(
+            record,
+            tracking_uri=cfg.tracking.tracking_uri,
+            experiment_name=cfg.tracking.experiment_name,
+            run_name=f"variant-{new_prefix}",
+        )
+
+    result = reporter.api(
+        checkpoint,
+        name,
+        lambda: correct_published_dataset(
+            storage=storage,
+            source_uri=dataset_uri,
+            details=cfg.model.details,
+            variant_root=variant_root,
+            model_name=str(cfg.model.architecture.id),
+            name=f"correct_{data_config}",
+            seed=correction.seed,
+            register=register_with_script(
+                Path(__file__).resolve().parents[2]
+                / "scripts"
+                / "data"
+                / "register.sh",
+                correction.dvc_repo,
+            ),
+            publish=publish,
+            log_run=log_run,
+        ),
+        lambda made: f"{found}; published {made[0] if made else 'nothing'}",
+    )
+    if result is None:
+        return
+    uri, generation = result
+    reporter.api(
+        checkpoint,
+        "run_settings_written",
+        lambda: write_run_settings(
+            project=str(facts["project_id"]),
+            parameter=str(facts["run_parameter"]),
+            from_run_id=str(facts["run_id"]),
+            new_run_id=correction.new_run_id,
+            artifact_prefix=new_prefix,
+            manifest_generation=generation,
+        ),
+        lambda _: f"run_id {correction.new_run_id} names {uri}",
+    )
+    reporter.assertion(
+        checkpoint,
+        "rerun_with_corrected_dataset",
+        False,
+        f"the Dataset was corrected and registered: git add {variant_root}.dvc, then"
+        f" repeat preflight with --var run_id={correction.new_run_id}",
     )
 
 
@@ -900,6 +1037,7 @@ def _cloud_checks(
     cfg: Any,
     reporter: Reporter,
     report_dir: Path,
+    correction: VariantCorrection | None = None,
 ) -> None:
     checkpoint = "GCP_PREREQUISITES"
     project = str(facts["project_id"])
@@ -1023,7 +1161,9 @@ def _cloud_checks(
     _dataset_fit_checks(
         storage, dataset_uri, cfg, manifest["files"], reporter, report_dir
     )
-    _variant_fit_check(storage, dataset_uri, cfg, manifest["files"], reporter)
+    _variant_fit_check(
+        storage, dataset_uri, cfg, manifest["files"], reporter, facts, correction
+    )
 
     region_info = get(
         "regional_quota_snapshot",
@@ -1221,11 +1361,28 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--variant-dvc-repo",
+        type=Path,
+        help=(
+            "DVC repository. With it, preflight corrects a Dataset whose image files"
+            " break model.details, registers the Variant, and creates a run-settings"
+            " version. The run then fails until repeated with --variant-run-id."
+        ),
+    )
+    parser.add_argument(
+        "--variant-run-id",
+        help="run_id of the new run-settings version. Required with --variant-dvc-repo.",
+    )
+    parser.add_argument("--variant-seed", type=int, default=0)
+    parser.add_argument(
         "--skip-write-probe",
         action="store_true",
         help="Skip the reversible artifact-prefix write/delete probe.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.variant_dvc_repo and not args.variant_run_id:
+        parser.error("--variant-dvc-repo needs --variant-run-id")
+    return args
 
 
 def main() -> int:
@@ -1359,7 +1516,16 @@ def main() -> int:
         facts = _plan_checks(plan, reporter)
         metadata.update(facts)
 
-        _cloud_checks(facts, cfg, reporter, report_dir)
+        correction = (
+            VariantCorrection(
+                dvc_repo=args.variant_dvc_repo.resolve(),
+                new_run_id=args.variant_run_id,
+                seed=args.variant_seed,
+            )
+            if args.variant_dvc_repo
+            else None
+        )
+        _cloud_checks(facts, cfg, reporter, report_dir, correction)
         metadata.update(facts)
         _run_id_unused(facts, reporter)
 
