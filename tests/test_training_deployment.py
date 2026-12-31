@@ -525,6 +525,7 @@ def test_preflight_corrects_the_dataset_and_stops_the_stale_run(
     def fake_correct(**kwargs):
         calls["variant_root"] = kwargs["variant_root"]
         calls["details"] = kwargs["details"]
+        calls["seed"] = kwargs["seed"]
         return "gs://bucket/data/d-fit/v1", 42
 
     def fake_write(**kwargs):
@@ -538,21 +539,20 @@ def test_preflight_corrects_the_dataset_and_stops_the_stale_run(
     cfg = OmegaConf.create(
         {
             "model": {"details": {"size_divisor": 32}, "architecture": {"id": "m"}},
-            "train": {"dataloader": {"_target_": "x.y"}},
+            "train": {"dataloader": {"_target_": "x.y"}, "seed": 3},
             "tracking": {"tracking_uri": "x", "experiment_name": "e"},
         }
     )
     files = {"images/a.png": {"generation": 1}, "annotations/a.txt": {"generation": 2}}
     facts = {"project_id": "p", "run_id": "old-run", "run_parameter": "settings"}
-    correction = namespace["VariantCorrection"](
-        dvc_repo=tmp_path, new_run_id="new-run", seed=3
-    )
+    correction = namespace["VariantCorrection"](dvc_repo=tmp_path, new_run_id="new-run")
     reporter = namespace["Reporter"]()
 
     with pytest.raises(namespace["PreflightFailure"]):
         check(None, "gs://bucket/data/d/v1", cfg, files, reporter, facts, correction)
 
     assert calls["variant_root"] == tmp_path / "data" / "d-fit" / "v1"
+    assert calls["seed"] == 3
     assert calls["settings"] == {
         "project": "p",
         "parameter": "settings",

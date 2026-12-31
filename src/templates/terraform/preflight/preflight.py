@@ -108,13 +108,10 @@ class VariantCorrection:
         DVC repository that registers the Variant.
     new_run_id : str
         ``run_id`` of the run-settings version that names the new Artifact.
-    seed : int
-        Seed of the correction, recorded with the Variant.
     """
 
     dvc_repo: Path
     new_run_id: str
-    seed: int
 
 
 class PreflightFailure(RuntimeError):
@@ -982,7 +979,7 @@ def _correct_variant(
             variant_root=variant_root,
             model_name=str(cfg.model.architecture.id),
             name=f"correct_{data_config}",
-            seed=correction.seed,
+            seed=int(cfg.train.seed),
             register=register_with_script(
                 Path(__file__).resolve().parents[2]
                 / "scripts"
@@ -1417,7 +1414,6 @@ def parse_args() -> argparse.Namespace:
         "--variant-run-id",
         help="run_id of the new run-settings version. Required with --variant-dvc-repo.",
     )
-    parser.add_argument("--variant-seed", type=int, default=0)
     parser.add_argument(
         "--skip-write-probe",
         action="store_true",
@@ -1523,7 +1519,6 @@ def main() -> int:
             VariantCorrection(
                 dvc_repo=args.variant_dvc_repo.resolve(),
                 new_run_id=args.variant_run_id,
-                seed=args.variant_seed,
             )
             if args.variant_dvc_repo
             else None
