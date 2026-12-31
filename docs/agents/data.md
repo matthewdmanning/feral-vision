@@ -97,8 +97,14 @@ a VM exists. The rules are in `config.requirements`, and return a `Finding` with
 | `image_normalization` | `model.details.image_mean` and `image_std` with `in_channels`. Only for `classification` with `data.fit=crop_to_box` and the built-in loader | One is missing, a count differs, or a standard deviation is not positive | A Hugging Face or Torch Hub model config states neither |
 | `image_files` | Names of the files in `images/` with what the built-in loader reads | No image is directly in `images/`, or a file name there is not JPEG, PNG, GIF, or WebP: see [Image formats](#image-formats) | Images in subfolders, which the loader ignores, or `train.dataloader` reads the images |
 | `annotation_type` | File names with the type that the task needs | An image has no annotation of that type | `train.dataloader` reads the annotations, or the task has no rule in the table above |
+| `recipe_paths` | Each path under `data.root` in `train.dataloader` with the `files` list of `dataset-artifact.json` | A path is not a file or a folder of the Dataset; the message names the first and the count | None |
+| `label_file_names` | The `file_name` of each image in a COCO JSON file, or the file-name column of a CSV label list, that the recipe reads, with the files in its image folder | An image is missing; the message names the first and the count. A converted image keeps its old name in these lists. Also: the file is not valid JSON, has no COCO `images` list, or a CSV has none of `file_name`, `filename`, `image`, `image_path`, `path`, or `file` | None |
 | `dataset_classes` | `train.num_classes` with `annotations/names.yaml`, or the class folders that `ImageFolder` reads | They differ, or `names.yaml` does not number its classes from 0 without gaps | The Dataset does not name its classes |
 | `box_files` | Up to 20 label files, when the built-in loader trains on boxes | A row is not a box, such as a polygon, a box passes the image edge, or a class ID is not below `train.num_classes` | No sampled file has a box |
+
+The image folder of a label list is the folder that the recipe names next to it,
+or `images/`. `recipe_paths` and `label_file_names` read only the paths and
+names, never the images, and run only when the recipe has a `train.dataloader`.
 
 [`check_recipe.py`](../../feral-vision/scripts/check_recipe.py) runs the first four
 checks without a cloud call, while you write a recipe. `cloud_preflight.py` runs

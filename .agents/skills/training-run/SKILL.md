@@ -241,8 +241,8 @@ Route the live read to
 [`google-cloud-engineer`](../../../.claude/agents/google-cloud-engineer.md).
 Find the published `data/<data config>/<version>` prefix and read the
 generation of its `dataset-artifact.json`. The manifest must have `files`
-entries, and each path under `data.root` in the recipe must exist under
-`payload/`. For the built-in loader, each image also needs an annotation file of
+entries. Preflight checks the recipe's paths and label file names against it.
+For the built-in loader, each image also needs an annotation file of
 the type that the task reads; see
 [Annotation files per image](../../../docs/agents/data.md#annotation-files-per-image).
 It must also hold no BMP, TIFF, AVIF, or HEIC image: see

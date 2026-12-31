@@ -462,6 +462,45 @@ def test_preflight_blocks_files_that_break_the_model_facts(
 
 
 @pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
+@pytest.mark.parametrize(
+    ("listed", "statuses"),
+    [(["a.png"], ["PASS", "PASS", "PASS"]), (["a.tif"], ["PASS", "PASS", "FAIL"])],
+    ids=["names match", "converted image keeps its old name"],
+)
+def test_preflight_matches_recipe_paths_and_label_names_to_the_dataset(
+    tree: Path, listed: list[str], statuses: list[str]
+) -> None:
+    """A path in the recipe and a name in a COCO list must exist in the payload."""
+    from omegaconf import OmegaConf
+
+    namespace = runpy.run_path(str(tree / "terraform" / "preflight" / "preflight.py"))
+    check = namespace["_recipe_path_checks"]
+
+    def fake_download(storage, uri, path):
+        path.write_text(json.dumps({"images": [{"file_name": n} for n in listed]}))
+        return path
+
+    check.__globals__["download_object"] = fake_download
+    loader = {
+        "_target_": "x.y",
+        "images": "${data.root}/images",
+        "labels": "${data.root}/annotations/train.json",
+    }
+    cfg = OmegaConf.create({"data": {"root": "/d"}, "train": {"dataloader": loader}})
+    files = {
+        "images/a.png": {"generation": 1},
+        "annotations/train.json": {"generation": 2},
+    }
+    reporter = namespace["Reporter"]()
+
+    blocked = pytest.raises(namespace["PreflightFailure"])
+    with blocked if "FAIL" in statuses else nullcontext():
+        check(None, "gs://bucket/data/d/v1", cfg, files, reporter)
+
+    assert [result.status for result in reporter.results][-len(statuses) :] == statuses
+
+
+@pytest.mark.parametrize("tree", [ROOT, REPOSITORY_ROOT / "src" / "templates"])
 def test_preflight_corrects_the_dataset_and_stops_the_stale_run(
     tree: Path, tmp_path: Path
 ) -> None:

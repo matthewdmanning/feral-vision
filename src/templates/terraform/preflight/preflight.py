@@ -33,6 +33,11 @@ from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 from hydra import compose, initialize_config_dir
 
+from sightkit_learn.config.dataset_paths import (
+    check_label_file_names,
+    check_recipe_paths,
+    list_label_files,
+)
 from sightkit_learn.config.requirements import (
     Finding,
     check_annotation_type,
@@ -802,6 +807,52 @@ def _dataset_fit_checks(
         _record_finding(checkpoint, check_box_files(cfg, labels), reporter)
 
 
+def _recipe_path_checks(
+    storage: Any,
+    dataset_uri: str,
+    cfg: Any,
+    files: dict[str, dict[str, Any]],
+    reporter: Reporter,
+) -> None:
+    """Block a recipe whose paths or label file names are not in the Dataset.
+
+    Parameters
+    ----------
+    storage : Any
+        Cloud Storage JSON API client.
+    dataset_uri : str
+        Dataset Artifact URI, without a trailing slash.
+    cfg : Any
+        Composed recipe.
+    files : dict[str, dict[str, Any]]
+        Payload files that ``dataset-artifact.json`` lists.
+    reporter : Reporter
+        Blocking preflight checkpoint recorder.
+    """
+    checkpoint = "GCP_PREREQUISITES"
+    _record_finding(checkpoint, check_recipe_paths(cfg, files), reporter)
+    listed = list_label_files(cfg, files)
+    if not listed:
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        labels = reporter.api(
+            checkpoint,
+            "dataset_label_lists_download",
+            lambda: {
+                file: download_object(
+                    storage,
+                    f"{dataset_uri}/payload/{file}#{files[file]['generation']}",
+                    Path(folder) / PurePosixPath(file).name,
+                )
+                for file in listed
+            },
+            lambda found: f"{len(found)} label lists",
+        )
+        _record_finding(
+            checkpoint, check_label_file_names(cfg, files, labels), reporter
+        )
+
+
 def _variant_fit_check(
     storage: Any,
     dataset_uri: str,
@@ -1150,6 +1201,7 @@ def _cloud_checks(
 
     _dataset_payload_checks(storage, dataset_uri, manifest, reporter)
     _annotation_checks(cfg, manifest["files"], reporter)
+    _recipe_path_checks(storage, dataset_uri, cfg, manifest["files"], reporter)
     _dataset_fit_checks(
         storage, dataset_uri, cfg, manifest["files"], reporter, report_dir
     )
