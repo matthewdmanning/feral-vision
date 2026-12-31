@@ -14,7 +14,10 @@ Date: 2026-12-31
 - Use "model input requirements", not "model fit". "Fit" clashes with domain terms.
 - The preflight correction reads its seed from `cfg.train.seed`. A CLI seed broke the rule in `project_instructions.md` ("Random seeds"). `make_variant.py` keeps its `--seed` flag; the agent's change there was reverted.
 - Whether a training-workflow correction counts as a Dataset Variant is still open.
-- The "Correct a Dataset to fit its model" section belongs in the training docs, not `data.md`.
+- The "Correct a Dataset to fit its model" section belongs in the training docs, not `data.md`. Rename `data.md`, and possibly split it. Track this in #152 with broad items and little editorializing.
+- Drop the "fit" wording item and the removed-flags item from #152. The agent may have invented their reason.
+- Create `GLOSSARY.md` with only the 10 terms of highest combined importance, rarity, and difference from common usage.
+- Push the changes to PR #151 with a note that it needs review.
 
 ## Files Changed
 
