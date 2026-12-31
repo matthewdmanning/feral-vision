@@ -317,7 +317,7 @@ the recipe has a `train.dataloader`. Preflight may change its output: with
 `--variant-dvc-repo` and `--variant-run-id` it runs this workflow itself, names
 the Variant `data/<data config>-fit/<version>`, and creates a run-settings
 version called `--variant-run-id`. The saved plan then names the old Dataset, so
-preflight still fails; commit the printed `.dvc` file and repeat it with
+preflight still fails; repeat it with
 `--var run_id=<that run id>`. Without the flags, preflight only names this
 command.
 
@@ -331,7 +331,7 @@ A fact that the model config leaves unset is not corrected. `--kinds` selects
 4. It publishes a new Artifact. `dataset-artifact.json` holds the DVC `md5`, the
    source Artifact URI, the operations, the seed, and the model.
 5. It logs the same record to MLflow.
-6. You commit the printed `.dvc` file. With `--run-parameter`, `--project`,
+6. The `.dvc` file stays out of Git. With `--run-parameter`, `--project`,
    `--from-run-id` and `--new-run-id`, the command also creates a Parameter
    Manager version that copies the old run settings and names the new Artifact
    and its manifest generation. Plan with the new `run_id`.

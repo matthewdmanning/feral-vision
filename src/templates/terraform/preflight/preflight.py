@@ -1015,8 +1015,8 @@ def _correct_variant(
         checkpoint,
         "rerun_with_corrected_dataset",
         False,
-        f"the Dataset was corrected and registered: git add {variant_root}.dvc, then"
-        f" repeat preflight with --var run_id={correction.new_run_id}",
+        f"the Dataset was corrected and registered at {variant_root}; repeat"
+        f" preflight with --var run_id={correction.new_run_id}",
     )
 
 

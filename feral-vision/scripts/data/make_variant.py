@@ -8,7 +8,7 @@ as a new Dataset Artifact, and records the lineage in MLflow::
     uv run --frozen python feral-vision/scripts/data/make_variant.py detection \
         gs://BUCKET/data/raw/v1 data/raw_fixed/v1 --dvc-repo .
 
-Afterwards, commit the printed ``.dvc`` file and point the run at the new Artifact.
+Afterwards, point the run at the new Artifact. Keep the ``.dvc`` file out of Git.
 """
 
 from __future__ import annotations
@@ -136,7 +136,6 @@ def main(argv: list[str] | None = None) -> int:
             manifest_generation=result[1],
         )
         print(f"Created run settings version {args.new_run_id}")
-    print(f"git add {variant_root}.dvc")
     return 0
 
 
