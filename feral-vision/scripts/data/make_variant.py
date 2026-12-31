@@ -8,7 +8,7 @@ as a new Dataset Artifact, and records the lineage in MLflow::
     uv run --frozen python feral-vision/scripts/data/make_variant.py detection \
         gs://BUCKET/data/raw/v1 data/raw_fixed/v1 --dvc-repo .
 
-Afterwards, point the run at the new Artifact. Keep the ``.dvc`` file out of Git.
+Afterwards, point the run at the new Artifact.
 """
 
 from __future__ import annotations

@@ -292,9 +292,7 @@ containment and the two Dataset directories, then runs `dvc add` and a targeted
 `dvc push`. It does not validate annotations or provenance, run acquisition,
 synchronize unrelated data, publish the retained manifest, or create `dvc.lock`.
 The producer must validate its Dataset before registration. Select independent,
-non-overlapping Dataset roots; retain the generated sibling `.dvc` metadata and
-Git ignore changes in Git. Ignore rules allow these metadata files under
-`data/` without including data files.
+non-overlapping Dataset roots.
 
 ## Correct a Dataset to fit its model
 
@@ -331,7 +329,7 @@ A fact that the model config leaves unset is not corrected. `--kinds` selects
 4. It publishes a new Artifact. `dataset-artifact.json` holds the DVC `md5`, the
    source Artifact URI, the operations, the seed, and the model.
 5. It logs the same record to MLflow.
-6. The `.dvc` file stays out of Git. With `--run-parameter`, `--project`,
+6. With `--run-parameter`, `--project`,
    `--from-run-id` and `--new-run-id`, the command also creates a Parameter
    Manager version that copies the old run settings and names the new Artifact
    and its manifest generation. Plan with the new `run_id`.

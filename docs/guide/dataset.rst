@@ -179,10 +179,7 @@ DVC's error. It does not automatically retry or publish a success manifest.
 
 Outputs are the sibling ``.dvc`` metadata, a Git ignore update, local cache
 entries, and uploaded DVC cache objects. No ``dvc.lock`` is created or required.
-Retain the ``.dvc`` and ignore changes in Git using the normal commit/PR workflow.
-The repository's ignore rules allow these files under ``data/`` while keeping
-Dataset contents ignored. ``dvc push`` transfers data; it does not publish Git
-metadata. See the official `add reference
+``dvc push`` transfers data. See the official `add reference
 <https://dvc.org/doc/command-reference/add>`_ and `push reference
 <https://dvc.org/doc/command-reference/push>`_.
 
