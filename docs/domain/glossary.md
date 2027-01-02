@@ -32,7 +32,7 @@ training consumes and hashes. Each prepared Dataset is registered independently 
 `dvc push`. The cloud publisher still needs to link its published input to that
 DVC version; GPU training does not use DVC metadata.
 
-_Avoid_: Dataset, Model Artifact
+_Avoid_: Dataset, Artifact
 
 ### Dataset
 
@@ -40,6 +40,19 @@ A collection of images, with or without annotations. Its adjective specifies
 its contents and provenance.
 
 _Avoid_: Dataset Artifact, data path
+
+### Original data source
+
+The persistent, unmodified data that every Dataset Variant starts from.
+
+_Avoid_: raw data store, Dataset Variant
+
+### Modification
+
+A change to data set in the Hydra config, such as conversion or augmentation.
+Every modification records its parameters and seeds.
+
+_Avoid_: stage, hand edit
 
 ### Data Source Adapter
 
@@ -50,10 +63,11 @@ _Avoid_: Model Source Adapter, Dataset Variant
 
 ### Dataset Variant
 
-A modification of a Dataset through subsetting, combination, and/or
-augmentation. A Dataset Variant is itself a Dataset.
+An original data source plus any modifications, with all their parameters and
+seeds. A Dataset Variant is itself a Dataset. MLflow records it as a dataset
+input of the run, with a `digest` and a `source`.
 
-_Avoid_: Configuration Variant
+_Avoid_: Configuration Variant, data ID
 
 ### Publish
 
@@ -169,9 +183,9 @@ _Avoid_: Loss function, Annotation-aware Augmentation
 
 ### Fine-tuning Baseline
 
-The first Training Script execution for a scope that starts from downloaded
-pretrained weights, uses a selected Dataset Variant, and establishes the
-reference Run Record and Model Artifact for later comparison.
+The first run for a scope that starts from downloaded pretrained weights, uses a
+selected Dataset Variant, and establishes the reference run for later
+comparison.
 
 _Avoid_: From-scratch baseline, downloaded model
 
@@ -257,7 +271,7 @@ The record Terraform uses to manage Cloud Resources.
 The training VM root keeps state locally in
 `feral-vision/terraform/runs/training_vm/terraform.tfstate`.
 
-_Avoid_: Run Record, Data Lineage link
+_Avoid_: run metadata, Data Lineage link
 
 ### Training Image Digest
 
@@ -275,34 +289,52 @@ _Avoid_: Mutable image tag, Dataset Artifact
 
 ## Experiment tracking
 
+Terms in this section follow MLflow.
+
 ### Experiment
 
-A named grouping of related Training Script executions used to compare attempts
-toward a shared objective.
+A named group of runs that share a research question. You compare their runs to
+answer it.
 
-_Avoid_: Training Script execution, model
+_Avoid_: run, model
 
-### Run Record
+### Run
 
-The durable evidence about a Training Script execution, including its resolved
-parameters, metrics, metadata, artifacts, and lineage.
+One training of one model, from start to finish. It uses one resolved Hydra
+config, one Dataset Variant and fixed seeds. Earlier project documents used
+"experiment" for this.
 
-_Avoid_: Run Recipe, log file
+_Avoid_: experiment, Run Record
 
-### Model Artifact
+### Run metadata
 
-#### General
+Info fields that describe a run, stored in MLflow's `runs`, `params`, `tags`,
+`datasets` and `inputs` tables. It holds the resolved Hydra config as `params`,
+the Dataset Variant, commits, the fingerprint and hardware info. It excludes
+metrics, weights and logs.
 
-An internal implementation term for a product of a Training Script execution.
-In human-facing communication, name the concrete output first.
+_Avoid_: Run Record, canonical config, database output
 
-#### Feral Vision backend
+### Metrics
 
-MLflow records the selected best PyTorch model together with Run Record
-evidence. Intermediate checkpoints remain local unless another operation
-explicitly publishes them.
+Results of a run, such as losses and scores, stored in MLflow's `metrics` table.
+Each value has a `step`; the step is the epoch.
 
-_Avoid_: Dataset Artifact, Checkpoint, human-facing status language
+_Avoid_: run metadata
+
+### Database entry
+
+A record in the tracking database. The database stores entries; it does not
+produce output.
+
+_Avoid_: database output
+
+### Artifact
+
+MLflow's term: an output file of a run, such as model weights or images.
+Artifacts live in the artifact store, not in the tracking database.
+
+_Avoid_: Model Artifact, run metadata, Dataset Artifact
 
 ### Checkpoint
 
@@ -310,11 +342,11 @@ Model weights emitted by the training framework at a specific epoch during a
 Training Script execution, usually as a `.pt` file. It does not explicitly
 contain the model architecture or configuration.
 
-_Avoid_: Model Artifact, model configuration
+_Avoid_: Artifact, model configuration
 
 ### Experiment Tracking
 
-The practice of recording and comparing Run Records.
+The practice of recording and comparing runs.
 
 _Avoid_: Model Lifecycle Management, model tracking
 
@@ -324,23 +356,23 @@ _Avoid_: Model Lifecycle Management, model tracking
 
 The database containing Registered Models.
 
-_Avoid_: Experiment tracker, Run Record
+_Avoid_: Experiment tracker, run metadata
 
 ### Registered Model
 
-A named identity in the MLflow Model Registry that groups its related Model
-Versions and their lineage. Training names it after `model.architecture.id`,
-with `/` and `:` replaced by `--`.
+An architecture, without weights, in the MLflow Model Registry. It groups its
+Model Versions. Training names it after `model.architecture.id`, with `/` and
+`:` replaced by `--`.
 
-_Avoid_: Model Artifact, Training Script execution
+_Avoid_: Artifact, run
 
 ### Model Version
 
-A distinct pairing of an architecture revision and a learned weight set under a
-Registered Model. A change to the architecture's shape or to its weights creates
-a different Model Version.
+The weights at one step of one run, under a Registered Model. Weights change
+during a run, so the step matters. Seeded training can rebuild them, so storing
+them is optional.
 
-_Avoid_: Checkpoint, Training Script execution, Registered Model
+_Avoid_: Checkpoint, run, Registered Model
 
 ### Model Family
 
@@ -359,9 +391,9 @@ _Avoid_: Model Family, MLflow Model Registry
 
 The boundary that obtains an external model definition and exposes it as a
 PyTorch ``nn.Module`` to Feral Vision. The source is distinct from the model's
-training task and from the resulting Model Artifact.
+training task and from the resulting Model Version.
 
-_Avoid_: Model architecture, Model Artifact
+_Avoid_: Model architecture, Artifact
 
 ### Model Lifecycle Management
 
